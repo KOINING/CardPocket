@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -204,8 +205,6 @@ fun VaultHomeScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
                     top = topPadding,
                     bottom = 114.dp
                 ),
@@ -217,24 +216,25 @@ fun VaultHomeScreen(
                         query = uiState.searchQuery,
                         onQueryChange = onSearchChange,
                         placeholder = "搜索银行卡、谷歌账号、密码或标签...",
-                        modifier = Modifier.graphicsLayer {
-                            val p = searchCollapseProgress
-                            alpha = (1f - p * 1.18f).coerceIn(0f, 1f)
-                            scaleX = 1f - 0.08f * p
-                            scaleY = 1f - 0.10f * p
-                            translationY = -p * 18.dp.toPx()
-                        }
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .graphicsLayer {
+                                val p = searchCollapseProgress
+                                alpha = (1f - p * 1.18f).coerceIn(0f, 1f)
+                                scaleX = 1f - 0.08f * p
+                                scaleY = 1f - 0.10f * p
+                                translationY = -p * 18.dp.toPx()
+                            }
                     )
                 }
 
                 item(key = "filter_chips") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        VaultFilter.entries.forEach { filter ->
+                        items(VaultFilter.entries, key = { it.name }) { filter ->
                             LiquidGlassChip(
                                 label = filter.label,
                                 selected = uiState.activeFilter == filter,
@@ -247,7 +247,9 @@ fun VaultHomeScreen(
                 if (reminders.isNotEmpty() && uiState.searchQuery.isBlank()) {
                     item(key = "reminders_section") {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             reminders.take(2).forEach { rem ->
@@ -392,7 +394,7 @@ fun VaultHomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 48.dp),
+                                .padding(horizontal = 32.dp, vertical = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             LiquidGlassCard(
@@ -440,7 +442,8 @@ fun VaultHomeScreen(
                                 onToggleExpanded = { isBankDeckExpanded = !isBankDeckExpanded },
                                 onOpenItem = onOpenItem,
                                 onToggleFavorite = onToggleFavorite,
-                                onCopyCardNumber = { number -> onCopySensitive("银行卡号", number) }
+                                onCopyCardNumber = { number -> onCopySensitive("银行卡号", number) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     } else if (bankCards.isNotEmpty()) {
@@ -456,7 +459,8 @@ fun VaultHomeScreen(
                                     onToggleFavorite = { onToggleFavorite(item.id) },
                                     onCopyCardNumber = {
                                         onCopySensitive("银行卡号", bankData.cardNumber)
-                                    }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
                         }
@@ -468,7 +472,7 @@ fun VaultHomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    .padding(horizontal = 20.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -506,20 +510,22 @@ fun VaultHomeScreen(
                             }
                         }
                         items(googleAccounts, key = { it.id }) { item ->
-                            GoogleAccountListCard(
-                                item = item,
-                                onClick = { onOpenItem(item.id) },
-                                onToggleFavorite = { onToggleFavorite(item.id) },
-                                onQuickCopy = {
-                                    val g = item.googleAccount
-                                    if (g != null) {
-                                        when {
-                                            g.email.isNotBlank() -> onCopySensitive("Gmail 邮箱", g.email)
-                                            g.password.isNotBlank() -> onCopySensitive("谷歌密码", g.password)
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                GoogleAccountListCard(
+                                    item = item,
+                                    onClick = { onOpenItem(item.id) },
+                                    onToggleFavorite = { onToggleFavorite(item.id) },
+                                    onQuickCopy = {
+                                        val g = item.googleAccount
+                                        if (g != null) {
+                                            when {
+                                                g.email.isNotBlank() -> onCopySensitive("Gmail 邮箱", g.email)
+                                                g.password.isNotBlank() -> onCopySensitive("谷歌密码", g.password)
+                                            }
                                         }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
 
@@ -532,46 +538,48 @@ fun VaultHomeScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
                                 )
                             }
                         }
                         items(otherItems, key = { it.id }) { item ->
-                            when (item.type) {
-                                ItemType.ACCOUNT -> {
-                                    AccountOrCustomListCard(
-                                        item = item,
-                                        onClick = { onOpenItem(item.id) },
-                                        onToggleFavorite = { onToggleFavorite(item.id) },
-                                        onQuickCopy = {
-                                            val acc = item.account
-                                            if (acc != null) {
-                                                when {
-                                                    acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
-                                                    acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                when (item.type) {
+                                    ItemType.ACCOUNT -> {
+                                        AccountOrCustomListCard(
+                                            item = item,
+                                            onClick = { onOpenItem(item.id) },
+                                            onToggleFavorite = { onToggleFavorite(item.id) },
+                                            onQuickCopy = {
+                                                val acc = item.account
+                                                if (acc != null) {
+                                                    when {
+                                                        acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
+                                                        acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        copyContentDescription = "复制密码"
-                                    )
-                                }
+                                            },
+                                            copyContentDescription = "复制密码"
+                                        )
+                                    }
 
-                                ItemType.CUSTOM_CARD -> {
-                                    AccountOrCustomListCard(
-                                        item = item,
-                                        onClick = { onOpenItem(item.id) },
-                                        onToggleFavorite = { onToggleFavorite(item.id) },
-                                        onQuickCopy = {
-                                            val custom = item.customCard
-                                            if (custom != null && custom.identifierNumber.isNotBlank()) {
-                                                onCopySensitive("编号/卡号", custom.identifierNumber)
-                                            }
-                                        },
-                                        copyContentDescription = "复制编号"
-                                    )
-                                }
+                                    ItemType.CUSTOM_CARD -> {
+                                        AccountOrCustomListCard(
+                                            item = item,
+                                            onClick = { onOpenItem(item.id) },
+                                            onToggleFavorite = { onToggleFavorite(item.id) },
+                                            onQuickCopy = {
+                                                val custom = item.customCard
+                                                if (custom != null && custom.identifierNumber.isNotBlank()) {
+                                                    onCopySensitive("编号/卡号", custom.identifierNumber)
+                                                }
+                                            },
+                                            copyContentDescription = "复制编号"
+                                        )
+                                    }
 
-                                ItemType.BANK_CARD, ItemType.GOOGLE_ACCOUNT -> Unit
+                                    ItemType.BANK_CARD, ItemType.GOOGLE_ACCOUNT -> Unit
+                                }
                             }
                         }
                     }
