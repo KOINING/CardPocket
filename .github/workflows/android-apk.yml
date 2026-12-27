@@ -23,6 +23,18 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Restore persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "ERROR: DEBUG_KEYSTORE_BASE64 secret is missing!"
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          echo "Restored persistent debug.keystore"
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -43,11 +55,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -n1)
+          TITLE="CardPocket Debug APK (v${VERSION_NAME})"
+          NOTES="自动构建的 CardPocket Android Debug APK（版本：v${VERSION_NAME} / Build ${VERSION_CODE}，已启用固定签名证书，同系列后续版本支持直接覆盖安装保留数据）。"
           if gh release view latest-debug >/dev/null 2>&1; then
+            gh release edit latest-debug --title "$TITLE" --notes "$NOTES"
             gh release upload latest-debug CardPocket-debug.apk --clobber
           else
             gh release create latest-debug CardPocket-debug.apk \
               --prerelease \
-              --title "CardPocket Debug APK (Latest)" \
-              --notes "自动构建的 CardPocket Android Debug APK（ColorOS 17 视觉、纯离线 AES-256-GCM 加密、BIN 识别 + ML Kit OCR、加密证件照防盗水印、定期备份提醒与防暴力破解冷却）。"
+              --title "$TITLE" \
+              --notes "$NOTES"
           fi
