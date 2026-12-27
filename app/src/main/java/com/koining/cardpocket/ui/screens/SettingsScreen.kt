@@ -1,0 +1,590 @@
+package com.koining.cardpocket.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.VaultSettings
+import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
+import com.koining.cardpocket.ui.components.FloatingIslandTopBar
+import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LiquidGlassChip
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(
+    settings: VaultSettings,
+    biometricAvailable: Boolean,
+    auditScore: Int,
+    trashedCount: Int,
+    onBack: (() -> Unit)? = null,
+    onUpdateSettings: ((VaultSettings) -> VaultSettings) -> Unit,
+    onEnableBiometric: () -> Unit,
+    onDisableBiometric: () -> Unit,
+    onOpenSecurityAudit: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
+    onBuildBackup: (backupPwd: String, onResult: (Result<String>) -> Unit) -> Unit,
+    onImportBackup: (json: String, backupPwd: String, replaceExisting: Boolean, onResult: (Boolean, String) -> Unit) -> Unit,
+    onLockNow: () -> Unit,
+    onNotify: (String) -> Unit
+) {
+    val context = LocalContext.current
+
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
+
+    var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
+
+    val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+    val exportFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        val content = pendingExportJson
+        pendingExportJson = null
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                onNotify("加密备份已成功导出")
+            }.onFailure {
+                onNotify("导出备份文件失败：${it.message}")
+            }
+        }
+    }
+
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                }
+            }.onSuccess { text ->
+                if (!text.isNullOrBlank()) {
+                    pendingImportJson = text
+                    showImportDialog = true
+                } else {
+                    onNotify("所选备份文件为空")
+                }
+            }.onFailure {
+                onNotify("读取备份文件失败：${it.message}")
+            }
+        }
+    }
+
+    ColorOs17AmbientBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            FloatingIslandTopBar(
+                title = "安全与备份设置",
+                subtitle = "本地加密策略、生物识别与离线备份管理",
+                onBack = onBack
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "安全与隐私",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("指纹 / 面部快速解锁") },
+                            supportingContent = {
+                                Text(
+                                    if (biometricAvailable) {
+                                        "基于 Android Keystore 硬件安全区保护，不保存明文主密码"
+                                    } else {
+                                        "当前设备未录入或不支持强生物识别"
+                                    }
+                                )
+                            },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Fingerprint, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = settings.biometricEnabled,
+                                    enabled = biometricAvailable,
+                                    onCheckedChange = { checked ->
+                                        if (checked) onEnableBiometric() else onDisableBiometric()
+                                    }
+                                )
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "无操作自动锁定",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(1 to "1分钟", 3 to "3分钟", 5 to "5分钟", 15 to "15分钟", 0 to "关闭").forEach { (mins, label) ->
+                                    LiquidGlassChip(
+                                        label = label,
+                                        selected = settings.autoLockMinutes == mins,
+                                        onClick = { onUpdateSettings { it.copy(autoLockMinutes = mins) } }
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("切至后台立即锁定") },
+                            supportingContent = { Text("切换应用或锁屏时自动清空内存中的解密数据") },
+                            trailingContent = {
+                                Switch(
+                                    checked = settings.lockOnBackground,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(lockOnBackground = checked) }
+                                    }
+                                )
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("禁止截屏与录屏保护") },
+                            supportingContent = { Text("启用 FLAG_SECURE 防止截屏及最近任务预览泄露密码") },
+                            trailingContent = {
+                                Switch(
+                                    checked = settings.preventScreenshots,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(preventScreenshots = checked) }
+                                    }
+                                )
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("修改主密码") },
+                            supportingContent = { Text("使用新主密码重新生成密钥并加密卡包") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Key, contentDescription = null)
+                            },
+                            modifier = Modifier.clickable { showChangePasswordDialog = true }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "体检与数据管理",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("密码安全体检中心") },
+                            supportingContent = { Text("当前安全评分：$auditScore 分 · 检测弱密码、重复密码与 2FA 配置") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Security, contentDescription = null)
+                            },
+                            modifier = Modifier.clickable { onOpenSecurityAudit() }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("回收站") },
+                            supportingContent = { Text("当前有 $trashedCount 项已删除卡片（保留 30 天，支持随时恢复）") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.DeleteOutline, contentDescription = null)
+                            },
+                            modifier = Modifier.clickable { onOpenTrash() }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "离线加密备份",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("导出加密备份文件 (.cpbak)") },
+                            supportingContent = { Text("采用独立备份密码 AES-256-GCM 加密导出，可用于换机迁移") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Upload, contentDescription = null)
+                            },
+                            modifier = Modifier.clickable { showExportDialog = true }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("从加密备份文件导入") },
+                            supportingContent = { Text("选择之前导出的 .cpbak / .json 备份文件，支持合并或覆盖") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Download, contentDescription = null)
+                            },
+                            modifier = Modifier.clickable {
+                                importFileLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                            }
+                        )
+                    }
+                }
+
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = CircleShape,
+                    tintColor = MaterialTheme.colorScheme.primary,
+                    onClick = onLockNow
+                ) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "立即锁定卡包",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Text(
+                    text = "CardPocket v1.0.0 · ColorOS 17 凝光液态玻璃设计 · PBKDF2-HMAC-SHA256 + AES-256-GCM",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(104.dp))
+            }
+        }
+    }
+
+    if (showChangePasswordDialog) {
+        ChangeMasterPasswordDialog(
+            onDismiss = { showChangePasswordDialog = false },
+            onConfirm = { oldPwd, newPwd, cb ->
+                onChangeMasterPassword(oldPwd, newPwd) { ok, msg ->
+                    if (ok) showChangePasswordDialog = false
+                    cb(ok, msg)
+                }
+            }
+        )
+    }
+
+    if (showExportDialog) {
+        BackupPasswordDialog(
+            title = "设置备份文件加密密码",
+            subtitle = "导出文件将使用此密码通过 AES-256-GCM 加密。导入恢复时需要输入相同密码。",
+            confirmLabel = "选择保存位置",
+            onDismiss = { showExportDialog = false },
+            onConfirm = { backupPwd, setError ->
+                onBuildBackup(backupPwd) { res ->
+                    res.onSuccess { json ->
+                        showExportDialog = false
+                        pendingExportJson = json
+                        val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                        exportFileLauncher.launch("CardPocket_Backup_$ts.cpbak.json")
+                    }.onFailure { err ->
+                        setError(err.message ?: "生成备份失败")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showImportDialog && pendingImportJson != null) {
+        ImportBackupDialog(
+            onDismiss = {
+                showImportDialog = false
+                pendingImportJson = null
+            },
+            onConfirm = { backupPwd, replaceExisting, setError ->
+                val raw = pendingImportJson ?: return@ImportBackupDialog
+                onImportBackup(raw, backupPwd, replaceExisting) { ok, msg ->
+                    if (ok) {
+                        showImportDialog = false
+                        pendingImportJson = null
+                    } else {
+                        setError(msg)
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChangeMasterPasswordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, (Boolean, String) -> Unit) -> Unit
+) {
+    var oldPwd by remember { mutableStateOf("") }
+    var newPwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("修改主密码") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = oldPwd,
+                    onValueChange = { oldPwd = it; error = null },
+                    label = { Text("当前主密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = newPwd,
+                    onValueChange = { newPwd = it; error = null },
+                    label = { Text("新主密码（至少 6 位）") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = confirmPwd,
+                    onValueChange = { confirmPwd = it; error = null },
+                    label = { Text("确认新主密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                if (error != null) {
+                    Text(
+                        text = error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        newPwd.length < 6 -> error = "新主密码长度至少需要 6 位"
+                        newPwd != confirmPwd -> error = "两次输入的新密码不一致"
+                        else -> onConfirm(oldPwd, newPwd) { ok, msg ->
+                            if (!ok) error = msg
+                        }
+                    }
+                }
+            ) {
+                Text("确认修改")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun BackupPasswordDialog(
+    title: String,
+    subtitle: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, (String) -> Unit) -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    label = { Text("备份密码（至少 6 位）") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                if (error != null) {
+                    Text(
+                        text = error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (password.length < 6) {
+                        error = "备份密码长度至少需要 6 位"
+                    } else {
+                        onConfirm(password) { error = it }
+                    }
+                }
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun ImportBackupDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (password: String, replaceExisting: Boolean, setError: (String) -> Unit) -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var replaceExisting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("解密并导入备份") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    label = { Text("输入备份文件密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { replaceExisting = false }
+                ) {
+                    RadioButton(selected = !replaceExisting, onClick = { replaceExisting = false })
+                    Text("合并到当前卡包（保留已有数据）", style = MaterialTheme.typography.bodySmall)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { replaceExisting = true }
+                ) {
+                    RadioButton(selected = replaceExisting, onClick = { replaceExisting = true })
+                    Text("覆盖当前卡包（替换全部数据）", style = MaterialTheme.typography.bodySmall)
+                }
+                if (error != null) {
+                    Text(
+                        text = error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (password.isEmpty()) {
+                        error = "请输入备份密码"
+                    } else {
+                        onConfirm(password, replaceExisting) { error = it }
+                    }
+                }
+            ) {
+                Text("开始导入")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}

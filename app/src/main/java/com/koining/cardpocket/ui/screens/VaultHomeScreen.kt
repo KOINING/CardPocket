@@ -1,0 +1,392 @@
+package com.koining.cardpocket.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.ItemType
+import com.koining.cardpocket.data.VaultItem
+import com.koining.cardpocket.ui.VaultFilter
+import com.koining.cardpocket.ui.VaultUiState
+import com.koining.cardpocket.ui.components.BankCardVisual
+import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
+import com.koining.cardpocket.ui.components.FloatingGlassIconButton
+import com.koining.cardpocket.ui.components.FloatingIslandTopBar
+import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LiquidGlassChip
+import com.koining.cardpocket.ui.components.LiquidGlassSearchBar
+
+@Composable
+fun VaultHomeScreen(
+    uiState: VaultUiState,
+    onSearchChange: (String) -> Unit,
+    onSelectFilter: (VaultFilter) -> Unit,
+    onOpenItem: (String) -> Unit,
+    onAddItem: (ItemType) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onCopySensitive: (label: String, value: String) -> Unit,
+    onOpenSecurityAudit: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLockNow: () -> Unit,
+    onLoadSamples: () -> Unit
+) {
+    val active = uiState.activeItems
+    val filtered = uiState.filteredItems
+    val reminders = uiState.reminders
+    val totalCount = active.size
+    val bankCount = active.count { it.type == ItemType.BANK_CARD }
+    val accountCount = active.count { it.type == ItemType.ACCOUNT }
+    val customCount = active.count { it.type == ItemType.CUSTOM_CARD }
+
+    ColorOs17AmbientBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            FloatingIslandTopBar(
+                title = "CardPocket 卡包",
+                subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 账号 $accountCount · 证件 $customCount",
+                actions = {
+                    FloatingGlassIconButton(
+                        icon = Icons.Filled.Lock,
+                        contentDescription = "立即锁定",
+                        onClick = onLockNow
+                    )
+                }
+            )
+
+            LiquidGlassSearchBar(
+                query = uiState.searchQuery,
+                onQueryChange = onSearchChange,
+                placeholder = "搜索银行卡、账号、标签或备注...",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VaultFilter.entries.forEach { filter ->
+                    LiquidGlassChip(
+                        label = filter.label,
+                        selected = uiState.activeFilter == filter,
+                        onClick = { onSelectFilter(filter) }
+                    )
+                }
+            }
+
+            if (reminders.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    reminders.take(2).forEach { rem ->
+                        val tint = if (rem.isUrgent) Color(0xFFEF4444) else MaterialTheme.colorScheme.secondary
+                        LiquidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            tintColor = tint,
+                            elevation = 6.dp,
+                            onClick = { onOpenItem(rem.itemId) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rem.cardTitle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = rem.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 32.dp, end = 32.dp, bottom = 104.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = if (active.isEmpty()) "卡包还是空的" else "没有找到匹配的卡片",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (active.isEmpty()) {
+                                    "点击右下角悬浮「+」按钮添加您的第一张银行卡、账号密码或证件卡片"
+                                } else {
+                                    "请尝试更换搜索关键词或切换分类筛选"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (active.isEmpty()) {
+                                OutlinedButton(onClick = onLoadSamples) {
+                                    Text("加载示例卡片体验")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 6.dp,
+                        bottom = 114.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(filtered, key = { it.id }) { item ->
+                        when (item.type) {
+                            ItemType.BANK_CARD -> {
+                                val bankData = item.bankCard
+                                if (bankData != null) {
+                                    BankCardVisual(
+                                        title = item.title,
+                                        bankCard = bankData,
+                                        isFavorite = item.isFavorite,
+                                        revealNumber = false,
+                                        onClick = { onOpenItem(item.id) },
+                                        onToggleFavorite = { onToggleFavorite(item.id) },
+                                        onCopyCardNumber = {
+                                            onCopySensitive("银行卡号", bankData.cardNumber)
+                                        }
+                                    )
+                                }
+                            }
+
+                            ItemType.ACCOUNT -> {
+                                AccountOrCustomListCard(
+                                    item = item,
+                                    onClick = { onOpenItem(item.id) },
+                                    onToggleFavorite = { onToggleFavorite(item.id) },
+                                    onQuickCopy = {
+                                        val acc = item.account
+                                        if (acc != null) {
+                                            when {
+                                                acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
+                                                acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
+                                            }
+                                        }
+                                    },
+                                    copyContentDescription = "复制密码"
+                                )
+                            }
+
+                            ItemType.CUSTOM_CARD -> {
+                                AccountOrCustomListCard(
+                                    item = item,
+                                    onClick = { onOpenItem(item.id) },
+                                    onToggleFavorite = { onToggleFavorite(item.id) },
+                                    onQuickCopy = {
+                                        val custom = item.customCard
+                                        if (custom != null && custom.identifierNumber.isNotBlank()) {
+                                            onCopySensitive("编号/卡号", custom.identifierNumber)
+                                        }
+                                    },
+                                    copyContentDescription = "复制编号"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountOrCustomListCard(
+    item: VaultItem,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onQuickCopy: () -> Unit,
+    copyContentDescription: String
+) {
+    val isAccount = item.type == ItemType.ACCOUNT
+    val icon = if (isAccount) Icons.Filled.Key else Icons.Filled.Badge
+    val accentBg = if (isAccount) {
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+    }
+    val accentTint = if (isAccount) {
+        MaterialTheme.colorScheme.secondary
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+
+    val primarySub = when (item.type) {
+        ItemType.ACCOUNT -> item.account?.username?.ifBlank { item.account.email }
+            ?: item.subtitle
+        ItemType.CUSTOM_CARD -> item.customCard?.let {
+            listOf(it.categoryLabel, it.identifierNumber).filter { s -> s.isNotBlank() }.joinToString(" · ")
+        } ?: item.subtitle
+        else -> item.subtitle
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        elevation = 8.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(accentBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (primarySub.isNotBlank()) {
+                    Text(
+                        text = primarySub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (item.tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.tags.take(3).forEach { tag ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "#$tag",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            IconButton(onClick = onQuickCopy) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = copyContentDescription,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = "收藏",
+                    tint = if (item.isFavorite) Color(0xFFEAB308) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}

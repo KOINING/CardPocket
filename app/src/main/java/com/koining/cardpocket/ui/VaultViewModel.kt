@@ -1,0 +1,594 @@
+package com.koining.cardpocket.ui
+
+import android.app.Application
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.koining.cardpocket.data.EncryptedVaultRepository
+import com.koining.cardpocket.data.ItemType
+import com.koining.cardpocket.data.SampleDataProvider
+import com.koining.cardpocket.data.UnlockedVault
+import com.koining.cardpocket.data.VaultData
+import com.koining.cardpocket.data.VaultItem
+import com.koining.cardpocket.data.VaultSettings
+import com.koining.cardpocket.security.BiometricKeyManager
+import com.koining.cardpocket.security.CardReminder
+import com.koining.cardpocket.security.CardReminderAnalyzer
+import com.koining.cardpocket.security.ClipboardGuard
+import com.koining.cardpocket.security.SecurityAuditAnalyzer
+import com.koining.cardpocket.security.SecurityAuditReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class VaultFilter(val label: String) {
+    ALL("全部"),
+    FAVORITES("收藏"),
+    BANK_CARD("银行卡"),
+    ACCOUNT("账号密码"),
+    CUSTOM_CARD("证件卡片")
+}
+
+sealed interface AppScreen {
+    data object Home : AppScreen
+    data object TotpHub : AppScreen
+    data class Detail(val itemId: String) : AppScreen
+    data class Edit(val itemId: String? = null, val defaultType: ItemType = ItemType.BANK_CARD) : AppScreen
+    data object Settings : AppScreen
+    data object SecurityAudit : AppScreen
+    data object Trash : AppScreen
+}
+
+data class VaultUiState(
+    val hasVault: Boolean = false,
+    val isUnlocked: Boolean = false,
+    val isLoading: Boolean = false,
+    val authError: String? = null,
+    val items: List<VaultItem> = emptyList(),
+    val searchQuery: String = "",
+    val activeFilter: VaultFilter = VaultFilter.ALL,
+    val currentScreen: AppScreen = AppScreen.Home,
+    val settings: VaultSettings = VaultSettings(),
+    val biometricAvailable: Boolean = false,
+    val biometricReadyToUnlock: Boolean = false
+) {
+    val activeItems: List<VaultItem>
+        get() = items.filterNot { it.isTrashed }
+
+    val trashedItems: List<VaultItem>
+        get() = items.filter { it.isTrashed }.sortedByDescending { it.deletedAt ?: 0L }
+
+    val reminders: List<CardReminder>
+        get() = CardReminderAnalyzer.analyze(activeItems)
+
+    val auditReport: SecurityAuditReport
+        get() = SecurityAuditAnalyzer.analyze(activeItems)
+
+    val filteredItems: List<VaultItem>
+        get() {
+            val q = searchQuery.trim().lowercase()
+            return activeItems
+                .filter { item ->
+                    val matchesFilter = when (activeFilter) {
+                        VaultFilter.ALL -> true
+                        VaultFilter.FAVORITES -> item.isFavorite
+                        VaultFilter.BANK_CARD -> item.type == ItemType.BANK_CARD
+                        VaultFilter.ACCOUNT -> item.type == ItemType.ACCOUNT
+                        VaultFilter.CUSTOM_CARD -> item.type == ItemType.CUSTOM_CARD
+                    }
+                    if (!matchesFilter) return@filter false
+                    if (q.isEmpty()) return@filter true
+
+                    item.title.lowercase().contains(q) ||
+                        item.subtitle.lowercase().contains(q) ||
+                        item.notes.lowercase().contains(q) ||
+                        item.tags.any { it.lowercase().contains(q) } ||
+                        (item.bankCard?.bankName?.lowercase()?.contains(q) == true) ||
+                        (item.bankCard?.cardNumber?.contains(q) == true) ||
+                        (item.account?.serviceName?.lowercase()?.contains(q) == true) ||
+                        (item.account?.username?.lowercase()?.contains(q) == true) ||
+                        (item.account?.email?.lowercase()?.contains(q) == true) ||
+                        (item.customCard?.categoryLabel?.lowercase()?.contains(q) == true) ||
+                        (item.customCard?.identifierNumber?.lowercase()?.contains(q) == true)
+                }
+                .sortedWith(
+                    compareByDescending<VaultItem> { it.isFavorite }
+                        .thenByDescending { it.updatedAt }
+                )
+        }
+}
+
+class VaultViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = EncryptedVaultRepository(application.filesDir)
+    private val clipboardGuard = ClipboardGuard(application, viewModelScope)
+    private val biometricKeyManager = BiometricKeyManager(application)
+
+    private var unlockedSession: UnlockedVault? = null
+    private var autoLockJob: Job? = null
+
+    private val _uiState = MutableStateFlow(buildInitialState())
+    val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private fun buildInitialState(): VaultUiState {
+        val settings = repository.loadSettings()
+        val bioAvailable = biometricKeyManager.canUseBiometrics()
+        val bioReady = bioAvailable && settings.biometricEnabled && biometricKeyManager.hasEnrolledKey()
+        return VaultUiState(
+            hasVault = repository.hasVault(),
+            settings = settings,
+            biometricAvailable = bioAvailable,
+            biometricReadyToUnlock = bioReady
+        )
+    }
+
+    fun refreshBiometricStatus() {
+        val bioAvailable = biometricKeyManager.canUseBiometrics()
+        _uiState.update { state ->
+            state.copy(
+                biometricAvailable = bioAvailable,
+                biometricReadyToUnlock = bioAvailable && state.settings.biometricEnabled && biometricKeyManager.hasEnrolledKey()
+            )
+        }
+    }
+
+    fun createMasterVault(password: String, includeSampleData: Boolean) {
+        if (password.length < 6) {
+            _uiState.update { it.copy(authError = "主密码长度至少需要 6 位") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, authError = null) }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val initialItems = if (includeSampleData) {
+                        SampleDataProvider.createSampleItems()
+                    } else {
+                        emptyList()
+                    }
+                    val chars = password.toCharArray()
+                    try {
+                        repository.createVault(chars, VaultData(items = initialItems))
+                    } finally {
+                        chars.fill('\u0000')
+                    }
+                }
+            }
+            result.onSuccess { session ->
+                completeUnlock(session, toast = "加密卡包创建成功")
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, authError = err.message ?: "创建卡包失败")
+                }
+            }
+        }
+    }
+
+    fun unlockVault(password: String) {
+        if (password.isEmpty()) {
+            _uiState.update { it.copy(authError = "请输入主密码") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, authError = null) }
+            val result = withContext(Dispatchers.IO) {
+                val chars = password.toCharArray()
+                try {
+                    repository.unlockVault(chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
+            }
+            result.onSuccess { session ->
+                completeUnlock(session, toast = null)
+            }.onFailure {
+                _uiState.update {
+                    it.copy(isLoading = false, authError = "主密码错误，无法解密卡包")
+                }
+            }
+        }
+    }
+
+    fun unlockWithBiometric(activity: FragmentActivity) {
+        _uiState.update { it.copy(authError = null) }
+        biometricKeyManager.authenticateAndUnwrapKey(
+            activity = activity,
+            onSuccess = { unwrappedKey ->
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, authError = null) }
+                    val result = withContext(Dispatchers.IO) {
+                        repository.unlockVaultWithKey(unwrappedKey)
+                    }
+                    result.onSuccess { session ->
+                        completeUnlock(session, toast = "生物识别解锁成功")
+                    }.onFailure {
+                        biometricKeyManager.clearBiometricKey()
+                        updateSettings { s -> s.copy(biometricEnabled = false) }
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                biometricReadyToUnlock = false,
+                                authError = "生物识别密钥已失效，请使用主密码解锁"
+                            )
+                        }
+                    }
+                }
+            },
+            onError = { errMsg ->
+                refreshBiometricStatus()
+                _uiState.update { it.copy(authError = errMsg) }
+            }
+        )
+    }
+
+    fun enableBiometric(activity: FragmentActivity) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        biometricKeyManager.enrollBiometricKey(
+            activity = activity,
+            vaultKey = session.key,
+            onSuccess = {
+                updateSettings { it.copy(biometricEnabled = true) }
+                refreshBiometricStatus()
+                _messages.tryEmit("已开启指纹/面部快速解锁")
+            },
+            onError = { msg ->
+                _messages.tryEmit(msg)
+            }
+        )
+    }
+
+    fun disableBiometric() {
+        recordUserActivity()
+        biometricKeyManager.clearBiometricKey()
+        updateSettings { it.copy(biometricEnabled = false) }
+        refreshBiometricStatus()
+        _messages.tryEmit("已关闭生物识别解锁")
+    }
+
+    private suspend fun completeUnlock(session: UnlockedVault, toast: String?) {
+        // Automatically purge trashed items older than 30 days
+        val cutoff = System.currentTimeMillis() - TRASH_RETENTION_MS
+        val purgedItems = session.data.items.filterNot { item ->
+            val del = item.deletedAt
+            del != null && del < cutoff
+        }
+        val finalSession = if (purgedItems.size != session.data.items.size) {
+            val cleanedData = session.data.copy(items = purgedItems)
+            withContext(Dispatchers.IO) {
+                repository.saveVault(cleanedData, session.key, session.salt, session.iterations)
+            }
+            session.copy(data = cleanedData)
+        } else {
+            session
+        }
+
+        unlockedSession = finalSession
+        _uiState.update {
+            it.copy(
+                hasVault = true,
+                isUnlocked = true,
+                isLoading = false,
+                authError = null,
+                items = finalSession.data.items,
+                currentScreen = AppScreen.Home
+            )
+        }
+        refreshBiometricStatus()
+        resetAutoLockTimer()
+        if (toast != null) {
+            _messages.tryEmit(toast)
+        }
+    }
+
+    fun lockVault(reason: String? = null) {
+        autoLockJob?.cancel()
+        autoLockJob = null
+        unlockedSession = null
+        clipboardGuard.clearNow()
+        _uiState.update {
+            it.copy(
+                isUnlocked = false,
+                items = emptyList(),
+                searchQuery = "",
+                authError = null,
+                currentScreen = AppScreen.Home
+            )
+        }
+        refreshBiometricStatus()
+        if (reason != null) {
+            _messages.tryEmit(reason)
+        }
+    }
+
+    fun onAppBackgrounded() {
+        val state = _uiState.value
+        if (state.isUnlocked && state.settings.lockOnBackground) {
+            lockVault()
+        }
+    }
+
+    fun recordUserActivity() {
+        if (_uiState.value.isUnlocked) {
+            resetAutoLockTimer()
+        }
+    }
+
+    private fun resetAutoLockTimer() {
+        autoLockJob?.cancel()
+        val minutes = _uiState.value.settings.autoLockMinutes
+        if (minutes <= 0) return
+        autoLockJob = viewModelScope.launch {
+            delay(minutes * 60_000L)
+            lockVault("超时未操作，卡包已自动锁定")
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        recordUserActivity()
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun selectFilter(filter: VaultFilter) {
+        recordUserActivity()
+        _uiState.update { it.copy(activeFilter = filter) }
+    }
+
+    fun navigateTo(screen: AppScreen) {
+        recordUserActivity()
+        _uiState.update { it.copy(currentScreen = screen) }
+    }
+
+    fun navigateBack(): Boolean {
+        recordUserActivity()
+        return when (_uiState.value.currentScreen) {
+            AppScreen.Home -> false
+            AppScreen.TotpHub,
+            is AppScreen.Detail,
+            is AppScreen.Edit,
+            AppScreen.Settings,
+            AppScreen.SecurityAudit,
+            AppScreen.Trash -> {
+                _uiState.update { it.copy(currentScreen = AppScreen.Home) }
+                true
+            }
+        }
+    }
+
+    fun saveItem(item: VaultItem) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val now = System.currentTimeMillis()
+        val updatedItem = item.copy(updatedAt = now, deletedAt = null)
+        val currentList = _uiState.value.items.toMutableList()
+        val existingIdx = currentList.indexOfFirst { it.id == updatedItem.id }
+        if (existingIdx >= 0) {
+            currentList[existingIdx] = updatedItem
+        } else {
+            currentList.add(0, updatedItem)
+        }
+        persistItems(session, currentList, targetScreen = AppScreen.Detail(updatedItem.id), toast = "已加密保存")
+    }
+
+    fun toggleFavorite(itemId: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updatedList = _uiState.value.items.map {
+            if (it.id == itemId) it.copy(isFavorite = !it.isFavorite, updatedAt = System.currentTimeMillis()) else it
+        }
+        persistItems(session, updatedList, targetScreen = null, toast = null)
+    }
+
+    fun moveToTrash(itemId: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val now = System.currentTimeMillis()
+        val updatedList = _uiState.value.items.map {
+            if (it.id == itemId) {
+                it.copy(deletedAt = now, isFavorite = false, updatedAt = now)
+            } else {
+                it
+            }
+        }
+        persistItems(
+            session = session,
+            newItems = updatedList,
+            targetScreen = AppScreen.Home,
+            toast = "已移入回收站（30 天内可恢复）"
+        )
+    }
+
+    fun restoreFromTrash(itemId: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updatedList = _uiState.value.items.map {
+            if (it.id == itemId) it.copy(deletedAt = null, updatedAt = System.currentTimeMillis()) else it
+        }
+        persistItems(session, updatedList, targetScreen = null, toast = "已恢复卡片")
+    }
+
+    fun permanentlyDelete(itemId: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updatedList = _uiState.value.items.filterNot { it.id == itemId }
+        persistItems(session, updatedList, targetScreen = null, toast = "已彻底删除")
+    }
+
+    fun emptyTrash() {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updatedList = _uiState.value.items.filterNot { it.isTrashed }
+        persistItems(session, updatedList, targetScreen = null, toast = "已清空回收站")
+    }
+
+    fun loadSampleItems() {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val merged = SampleDataProvider.createSampleItems() + _uiState.value.items
+        persistItems(session, merged, targetScreen = AppScreen.Home, toast = "已加载示例卡片")
+    }
+
+    private fun persistItems(
+        session: UnlockedVault,
+        newItems: List<VaultItem>,
+        targetScreen: AppScreen?,
+        toast: String?
+    ) {
+        viewModelScope.launch {
+            val newData = session.data.copy(items = newItems)
+            withContext(Dispatchers.IO) {
+                repository.saveVault(newData, session.key, session.salt, session.iterations)
+            }
+            unlockedSession = session.copy(data = newData)
+            _uiState.update { state ->
+                state.copy(
+                    items = newItems,
+                    currentScreen = targetScreen ?: state.currentScreen
+                )
+            }
+            if (toast != null) {
+                _messages.tryEmit(toast)
+            }
+        }
+    }
+
+    fun copySensitive(label: String, value: String) {
+        recordUserActivity()
+        if (value.isBlank()) return
+        clipboardGuard.copySensitive(label, value)
+        _messages.tryEmit("已复制「$label」，30 秒后自动清空剪贴板")
+    }
+
+    fun updateSettings(transform: (VaultSettings) -> VaultSettings) {
+        recordUserActivity()
+        val updated = transform(_uiState.value.settings)
+        _uiState.update { it.copy(settings = updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSettings(updated)
+        }
+        resetAutoLockTimer()
+    }
+
+    fun changeMasterPassword(
+        oldPassword: String,
+        newPassword: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        recordUserActivity()
+        if (newPassword.length < 6) {
+            onResult(false, "新主密码长度至少需要 6 位")
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val oldChars = oldPassword.toCharArray()
+                val newChars = newPassword.toCharArray()
+                try {
+                    repository.changeMasterPassword(oldChars, newChars)
+                } finally {
+                    oldChars.fill('\u0000')
+                    newChars.fill('\u0000')
+                }
+            }
+            result.onSuccess { newSession ->
+                unlockedSession = newSession
+                if (_uiState.value.settings.biometricEnabled) {
+                    biometricKeyManager.clearBiometricKey()
+                    updateSettings { it.copy(biometricEnabled = false) }
+                    refreshBiometricStatus()
+                }
+                onResult(true, "主密码已更新并重新加密卡包（若已开启生物识别请重新开启）")
+                _messages.tryEmit("主密码已更新")
+            }.onFailure {
+                onResult(false, "原主密码不正确")
+            }
+        }
+    }
+
+    fun buildEncryptedBackup(
+        backupPassword: String,
+        onResult: (Result<String>) -> Unit
+    ) {
+        recordUserActivity()
+        val session = unlockedSession
+        if (session == null) {
+            onResult(Result.failure(IllegalStateException("卡包未解锁")))
+            return
+        }
+        if (backupPassword.length < 6) {
+            onResult(Result.failure(IllegalArgumentException("备份密码长度至少需要 6 位")))
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val chars = backupPassword.toCharArray()
+                    try {
+                        repository.exportEncryptedBackup(session.data, chars)
+                    } finally {
+                        chars.fill('\u0000')
+                    }
+                }
+            }
+            onResult(res)
+        }
+    }
+
+    fun importEncryptedBackup(
+        backupJson: String,
+        backupPassword: String,
+        replaceExisting: Boolean,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val chars = backupPassword.toCharArray()
+                try {
+                    repository.importEncryptedBackup(backupJson, chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
+            }
+            res.onSuccess { importedData ->
+                val mergedItems = if (replaceExisting) {
+                    importedData.items
+                } else {
+                    val existingIds = _uiState.value.items.map { it.id }.toSet()
+                    val newOnes = importedData.items.filterNot { it.id in existingIds }
+                    newOnes + _uiState.value.items
+                }
+                persistItems(
+                    session = session,
+                    newItems = mergedItems,
+                    targetScreen = null,
+                    toast = "成功导入 ${importedData.items.size} 条记录"
+                )
+                onResult(true, "导入成功（共 ${importedData.items.size} 条记录）")
+            }.onFailure {
+                onResult(false, "解密失败：备份密码错误或文件已损坏")
+            }
+        }
+    }
+
+    fun notifyMessage(message: String) {
+        _messages.tryEmit(message)
+    }
+
+    companion object {
+        const val TRASH_RETENTION_DAYS = 30
+        const val TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24L * 60L * 60L * 1000L
+    }
+}

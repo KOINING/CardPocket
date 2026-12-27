@@ -1,0 +1,370 @@
+package com.koining.cardpocket
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.koining.cardpocket.data.ItemType
+import com.koining.cardpocket.ui.AppScreen
+import com.koining.cardpocket.ui.VaultViewModel
+import com.koining.cardpocket.ui.components.ColorOsFloatingNavBar
+import com.koining.cardpocket.ui.components.MainTab
+import com.koining.cardpocket.ui.screens.EditItemScreen
+import com.koining.cardpocket.ui.screens.ItemDetailScreen
+import com.koining.cardpocket.ui.screens.LockScreen
+import com.koining.cardpocket.ui.screens.SecurityAuditScreen
+import com.koining.cardpocket.ui.screens.SettingsScreen
+import com.koining.cardpocket.ui.screens.TotpHubScreen
+import com.koining.cardpocket.ui.screens.TrashScreen
+import com.koining.cardpocket.ui.screens.VaultHomeScreen
+import com.koining.cardpocket.ui.theme.CardPocketTheme
+
+class MainActivity : FragmentActivity() {
+
+    private val viewModel: VaultViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+                    Lifecycle.Event.ON_RESUME -> viewModel.refreshBiometricStatus()
+                    else -> Unit
+                }
+            }
+        )
+
+        setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiState.settings.preventScreenshots) {
+                if (uiState.settings.preventScreenshots) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            CardPocketTheme {
+                CardPocketAppRoot(
+                    activity = this@MainActivity,
+                    viewModel = viewModel
+                )
+            }
+        }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        viewModel.recordUserActivity()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CardPocketAppRoot(
+    activity: FragmentActivity,
+    viewModel: VaultViewModel
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showAddSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    BackHandler(enabled = uiState.isUnlocked && uiState.currentScreen != AppScreen.Home) {
+        viewModel.navigateBack()
+    }
+
+    val activeMainTab: MainTab? = if (!uiState.isUnlocked) {
+        null
+    } else {
+        when (uiState.currentScreen) {
+            AppScreen.Home -> MainTab.VAULT
+            AppScreen.TotpHub -> MainTab.TOTP
+            AppScreen.SecurityAudit -> MainTab.AUDIT
+            AppScreen.Settings -> MainTab.SETTINGS
+            else -> null
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!uiState.isUnlocked) {
+            LockScreen(
+                hasVault = uiState.hasVault,
+                isLoading = uiState.isLoading,
+                authError = uiState.authError,
+                biometricReadyToUnlock = uiState.biometricReadyToUnlock,
+                onCreateVault = { pwd, includeSample ->
+                    viewModel.createMasterVault(pwd, includeSample)
+                },
+                onUnlockVault = { pwd ->
+                    viewModel.unlockVault(pwd)
+                },
+                onBiometricUnlock = {
+                    viewModel.unlockWithBiometric(activity)
+                }
+            )
+        } else {
+            AnimatedContent(
+                targetState = uiState.currentScreen,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.975f, animationSpec = tween(240)))
+                        .togetherWith(fadeOut(animationSpec = tween(160)))
+                },
+                label = "coloros17_fluid_screen_transition"
+            ) { screen ->
+                when (screen) {
+                    AppScreen.Home -> {
+                        VaultHomeScreen(
+                            uiState = uiState,
+                            onSearchChange = viewModel::updateSearchQuery,
+                            onSelectFilter = viewModel::selectFilter,
+                            onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
+                            onAddItem = { type -> viewModel.navigateTo(AppScreen.Edit(null, type)) },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onCopySensitive = viewModel::copySensitive,
+                            onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
+                            onOpenSettings = { viewModel.navigateTo(AppScreen.Settings) },
+                            onLockNow = { viewModel.lockVault("卡包已锁定") },
+                            onLoadSamples = viewModel::loadSampleItems
+                        )
+                    }
+
+                    AppScreen.TotpHub -> {
+                        TotpHubScreen(
+                            items = uiState.activeItems,
+                            onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
+                            onAddAccount = { viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT)) },
+                            onCopyCode = viewModel::copySensitive
+                        )
+                    }
+
+                    is AppScreen.Detail -> {
+                        val item = uiState.activeItems.find { it.id == screen.itemId }
+                        if (item == null) {
+                            LaunchedEffect(screen.itemId) {
+                                viewModel.navigateTo(AppScreen.Home)
+                            }
+                        } else {
+                            ItemDetailScreen(
+                                item = item,
+                                onBack = { viewModel.navigateTo(AppScreen.Home) },
+                                onEdit = {
+                                    viewModel.navigateTo(AppScreen.Edit(item.id, item.type))
+                                },
+                                onToggleFavorite = { viewModel.toggleFavorite(item.id) },
+                                onDelete = { viewModel.moveToTrash(item.id) },
+                                onCopySensitive = viewModel::copySensitive
+                            )
+                        }
+                    }
+
+                    is AppScreen.Edit -> {
+                        val existing = screen.itemId?.let { id ->
+                            uiState.activeItems.find { it.id == id }
+                        }
+                        EditItemScreen(
+                            existingItem = existing,
+                            defaultType = screen.defaultType,
+                            onBack = {
+                                if (existing != null) {
+                                    viewModel.navigateTo(AppScreen.Detail(existing.id))
+                                } else {
+                                    viewModel.navigateTo(AppScreen.Home)
+                                }
+                            },
+                            onSave = viewModel::saveItem
+                        )
+                    }
+
+                    AppScreen.Settings -> {
+                        SettingsScreen(
+                            settings = uiState.settings,
+                            biometricAvailable = uiState.biometricAvailable,
+                            auditScore = uiState.auditReport.score,
+                            trashedCount = uiState.trashedItems.size,
+                            onBack = null,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onEnableBiometric = { viewModel.enableBiometric(activity) },
+                            onDisableBiometric = viewModel::disableBiometric,
+                            onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
+                            onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
+                            onChangeMasterPassword = viewModel::changeMasterPassword,
+                            onBuildBackup = viewModel::buildEncryptedBackup,
+                            onImportBackup = viewModel::importEncryptedBackup,
+                            onLockNow = { viewModel.lockVault("卡包已锁定") },
+                            onNotify = viewModel::notifyMessage
+                        )
+                    }
+
+                    AppScreen.SecurityAudit -> {
+                        SecurityAuditScreen(
+                            report = uiState.auditReport,
+                            onBack = null,
+                            onFixItem = { id, type ->
+                                viewModel.navigateTo(AppScreen.Edit(id, type))
+                            }
+                        )
+                    }
+
+                    AppScreen.Trash -> {
+                        TrashScreen(
+                            trashedItems = uiState.trashedItems,
+                            onBack = { viewModel.navigateTo(AppScreen.Settings) },
+                            onRestore = viewModel::restoreFromTrash,
+                            onDeletePermanently = viewModel::permanentlyDelete,
+                            onEmptyTrash = viewModel::emptyTrash
+                        )
+                    }
+                }
+            }
+        }
+
+        // ColorOS 17 Floating Liquid-Glass Bottom Navigation Bar
+        AnimatedVisibility(
+            visible = activeMainTab != null,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            if (activeMainTab != null) {
+                ColorOsFloatingNavBar(
+                    selectedTab = activeMainTab,
+                    hasAuditWarning = uiState.auditReport.score < 75,
+                    onSelectTab = { tab ->
+                        val target = when (tab) {
+                            MainTab.VAULT -> AppScreen.Home
+                            MainTab.TOTP -> AppScreen.TotpHub
+                            MainTab.AUDIT -> AppScreen.SecurityAudit
+                            MainTab.SETTINGS -> AppScreen.Settings
+                        }
+                        viewModel.navigateTo(target)
+                    },
+                    onAddClick = { showAddSheet = true }
+                )
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (activeMainTab != null) 88.dp else 8.dp)
+        )
+    }
+
+    if (showAddSheet) {
+        ModalBottomSheet(onDismissRequest = { showAddSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 28.dp)
+            ) {
+                Text(
+                    text = "选择要添加的卡片类型",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                ListItem(
+                    headlineContent = { Text("银行卡", fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text("保存储蓄卡/信用卡卡号、有效期、CVV 与卡面样式") },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.CreditCard,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        showAddSheet = false
+                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.BANK_CARD))
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("账号与密码", fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text("保存网站/应用登录信息，支持 TOTP 动态码与强密码生成") },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.Key,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        showAddSheet = false
+                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT))
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("证件与自定义卡片", fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text("身份证、会员卡、Wi-Fi、安全笔记，支持自定义敏感字段") },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.Badge,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        showAddSheet = false
+                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.CUSTOM_CARD))
+                    }
+                )
+            }
+        }
+    }
+}
