@@ -219,12 +219,8 @@ fun TotpHubScreen(
                                             }
                                         )
                                     }
-                                    LinearProgressIndicator(
-                                        progress = { totp.progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(5.dp)
-                                            .clip(CircleShape),
+                                    com.koining.cardpocket.ui.components.LuminousLinearProgress(
+                                        progress = totp.progress,
                                         color = if (totp.remainingSeconds <= 5) {
                                             MaterialTheme.colorScheme.error
                                         } else {

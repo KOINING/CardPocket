@@ -801,28 +801,26 @@ private fun ImportBackupDialog(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { replaceExisting = false }
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { replaceExisting = false }
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
-                RadioButton(
-                    selected = !replaceExisting,
-                    onClick = { replaceExisting = false },
-                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                        selectedColor = androidx.compose.ui.graphics.Color(0xFF0066FF)
-                    )
-                )
+                com.koining.cardpocket.ui.components.LuminousRadioCircle(selected = !replaceExisting)
                 Text("合并到当前卡包（保留已有数据）", style = MaterialTheme.typography.bodySmall)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { replaceExisting = true }
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { replaceExisting = true }
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
-                RadioButton(
-                    selected = replaceExisting,
-                    onClick = { replaceExisting = true },
-                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                        selectedColor = androidx.compose.ui.graphics.Color(0xFF0066FF)
-                    )
-                )
+                com.koining.cardpocket.ui.components.LuminousRadioCircle(selected = replaceExisting)
                 Text("覆盖当前卡包（替换全部数据）", style = MaterialTheme.typography.bodySmall)
             }
             if (error != null) {

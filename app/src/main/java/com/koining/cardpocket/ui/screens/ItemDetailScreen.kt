@@ -63,6 +63,7 @@ import com.koining.cardpocket.ui.components.BankCardVisual
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassActionPill
+import com.koining.cardpocket.ui.components.FloatingGlassIconButton
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
@@ -469,7 +470,7 @@ fun ItemDetailScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(8.dp)
+                                shape = CircleShape
                             ) {
                                 Text(
                                     text = custom.categoryLabel.ifBlank { "自定义卡片" },
@@ -750,7 +751,10 @@ private fun LiveTotpCard(
                             color = Color(0xFF0066FF)
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Text(
                             text = "${totp.remainingSeconds}s",
                             style = MaterialTheme.typography.labelLarge,
@@ -761,21 +765,23 @@ private fun LiveTotpCard(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
-                        IconButton(onClick = { onCopyCode(totp.code) }) {
-                            Icon(
-                                imageVector = Icons.Filled.ContentCopy,
-                                contentDescription = "复制动态码",
-                                tint = Color(0xFF0066FF)
-                            )
+                        val copyBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                            Color(0xFF2C2C2E)
+                        } else {
+                            Color(0xFFF2F2F5)
                         }
+                        FloatingGlassIconButton(
+                            icon = Icons.Filled.ContentCopy,
+                            contentDescription = "复制动态码",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            containerColor = copyBtnBg,
+                            size = 38.dp,
+                            onClick = { onCopyCode(totp.code) }
+                        )
                     }
                 }
-                androidx.compose.material3.LinearProgressIndicator(
-                    progress = { totp.progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(CircleShape),
+                com.koining.cardpocket.ui.components.LuminousLinearProgress(
+                    progress = totp.progress,
                     color = if (totp.remainingSeconds <= 5) {
                         MaterialTheme.colorScheme.error
                     } else {

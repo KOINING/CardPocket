@@ -372,6 +372,84 @@ fun LuminousCheckCircle(
 }
 
 /**
+ * Circular luminous radio indicator matching [LuminousCheckCircle]
+ * (replaces native Material 3 RadioButton).
+ */
+@Composable
+fun LuminousRadioCircle(
+    selected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.94f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "radio_circle_scale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> Color(0xFF0066FF)
+            isDark -> Color(0xFF3A3A3C)
+            else -> Color(0xFFE5E5EA)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "radio_circle_bg"
+    )
+
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
+    }
+}
+
+/**
+ * Smooth capsule progress bar without native Material 3 stop indicator dot or track gap.
+ */
+@Composable
+fun LuminousLinearProgress(
+    progress: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    height: Dp = 5.dp
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(trackColor)
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(height)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
+}
+
+/**
  * ColorOS 17 Floating Island Top Bar:
  * Clean monochrome typography + circular glass Back button + floating glass action controls.
  */

@@ -334,12 +334,8 @@ fun LockScreen(
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
-                                        LinearProgressIndicator(
-                                            progress = { strength.score },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(5.dp)
-                                                .clip(CircleShape),
+                                        com.koining.cardpocket.ui.components.LuminousLinearProgress(
+                                            progress = strength.score,
                                             color = barColor
                                         )
                                     }

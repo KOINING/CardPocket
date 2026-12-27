@@ -318,12 +318,8 @@ private fun OnboardingTotpAuditVisual() {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                LinearProgressIndicator(
-                    progress = { 0.8f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(CircleShape),
+                com.koining.cardpocket.ui.components.LuminousLinearProgress(
+                    progress = 0.8f,
                     color = Color(0xFF0066FF),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
