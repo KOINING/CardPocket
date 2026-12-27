@@ -1019,12 +1019,6 @@ fun EditItemScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    Text(
-                        text = "照片经 AES-256-GCM 加密保存至应用私有目录，不会进入系统相册，详情页支持一键加防盗水印分享。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
                     val attachBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
                         Color(0xFF2C2C2E)
                     } else {

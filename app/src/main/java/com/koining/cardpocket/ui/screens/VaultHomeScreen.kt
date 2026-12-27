@@ -335,6 +335,7 @@ fun VaultHomeScreen(
                                             shape = RoundedCornerShape(18.dp),
                                             elevation = 2.dp,
                                             onClick = {
+                                                onDismissReminder(rem.reminderKey)
                                                 if (rem.kind == com.koining.cardpocket.security.ReminderKind.BACKUP_RECOMMENDED) {
                                                     onOpenSettings()
                                                 } else {

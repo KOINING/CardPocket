@@ -356,8 +356,7 @@ private fun CardPocketAppRoot(
             dragHandle = null
         ) {
             com.koining.cardpocket.ui.components.FloatingSheetContainer(
-                title = "添加新卡片",
-                subtitle = "选择卡片类型，均以 AES-256-GCM 纯本地加密"
+                title = "添加新卡片"
             ) {
                 com.koining.cardpocket.ui.components.LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),

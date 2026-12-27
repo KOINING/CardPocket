@@ -166,11 +166,6 @@ fun ItemDetailScreen(
                             onClick = { revealCardNumber = !revealCardNumber },
                             onCopyCardNumber = { onCopySensitive("银行卡号", bank.cardNumber) }
                         )
-                        Text(
-                            text = "点击卡面可切换显示完整卡号",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
 
                         DetailSectionCard {
                             DetailFieldRow(
@@ -528,7 +523,7 @@ fun ItemDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "加密证件照 / 附件（点击预览或加防盗水印分享）",
+                            text = "加密证件照 / 附件",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
