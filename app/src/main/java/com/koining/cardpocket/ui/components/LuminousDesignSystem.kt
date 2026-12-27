@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -470,7 +471,7 @@ fun FloatingGlassTextButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f,
+        targetValue = if (pressed) 0.94f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -479,11 +480,9 @@ fun FloatingGlassTextButton(
     )
     val baseBg = containerColor ?: if (isDark) Color(0xFF2C2C2E) else Color.White
     val pressedBg = if (isDark) {
-        Color(0xFF3E3E42)
-    } else if (containerColor != null) {
-        Color(0xFFE3E4EA)
+        Color(0xFF48484D)
     } else {
-        Color(0xFFECECF0)
+        Color(0xFFD9D9DF)
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
@@ -512,7 +511,10 @@ fun FloatingGlassTextButton(
             )
             .clickable(
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(
+                    bounded = true,
+                    color = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF6E6E73).copy(alpha = 0.30f)
+                ),
                 onClick = onClick
             )
             .padding(horizontal = 18.dp),
@@ -689,7 +691,7 @@ fun LiquidGlassPrimaryButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.965f else 1f,
+        targetValue = if (enabled && pressed) 0.94f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -697,11 +699,18 @@ fun LiquidGlassPrimaryButton(
         label = "primary_btn_scale"
     )
 
-    val bgColor = when {
+    val targetBgColor = when {
         !enabled -> MaterialTheme.colorScheme.outline
+        pressed && isDark -> Color(0xFFC8C8CE)
+        pressed && !isDark -> Color(0xFF5A5A60)
         isDark -> Color(0xFFF5F5F7)
         else -> Color(0xFF111111)
     }
+    val bgColor by animateColorAsState(
+        targetValue = targetBgColor,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "primary_btn_bg"
+    )
     val fgColor = if (isDark && enabled) Color(0xFF111111) else Color.White
 
     Box(
@@ -709,7 +718,11 @@ fun LiquidGlassPrimaryButton(
             .scale(scale)
             .height(height)
             .shadow(
-                elevation = if (enabled) 8.dp else 0.dp,
+                elevation = when {
+                    !enabled -> 0.dp
+                    pressed -> 2.dp
+                    else -> 8.dp
+                },
                 shape = CircleShape,
                 ambientColor = Color.Black.copy(alpha = 0.18f),
                 spotColor = Color.Black.copy(alpha = 0.20f)
@@ -719,7 +732,10 @@ fun LiquidGlassPrimaryButton(
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(
+                    bounded = true,
+                    color = if (isDark) Color(0xFF111111).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.28f)
+                ),
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
