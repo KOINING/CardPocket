@@ -120,27 +120,34 @@ fun VaultHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     reminders.take(2).forEach { rem ->
-                        val tint = if (rem.isUrgent) Color(0xFFEF4444) else MaterialTheme.colorScheme.secondary
+                        val accent = if (rem.isUrgent) Color(0xFFE53935) else Color(0xFFF59E0B)
                         LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
-                            tintColor = tint,
-                            elevation = 6.dp,
+                            elevation = 2.dp,
                             onClick = { onOpenItem(rem.itemId) }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = tint,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = rem.cardTitle,

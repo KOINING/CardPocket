@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -57,59 +56,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * ColorOS 17 Ambient Luminous Canvas ("可塑的白昼" / 极光暗夜).
- * Provides soft diffused radial light behind frosted liquid-glass surfaces.
+ * ColorOS 17 Clean Neutral Canvas:
+ * Crisp porcelain off-white (#F5F5F7) in light mode and pure OLED black (#000000) in dark mode,
+ * keeping content cards razor-sharp and readable without colored background wash.
  */
 @Composable
 fun ColorOs17AmbientBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
-    val baseBg = if (isDark) Color(0xFF070B14) else Color(0xFFF1F5FC)
-    val topLeftGlow = if (isDark) Color(0xFF1D4ED8).copy(alpha = 0.24f) else Color(0xFF60A5FA).copy(alpha = 0.20f)
-    val topRightGlow = if (isDark) Color(0xFF0F766E).copy(alpha = 0.20f) else Color(0xFF5EEAD4).copy(alpha = 0.16f)
-    val bottomGlow = if (isDark) Color(0xFF4F46E5).copy(alpha = 0.16f) else Color(0xFFC4B5FD).copy(alpha = 0.18f)
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBg)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(topLeftGlow, Color.Transparent),
-                    center = Offset(120f, 180f),
-                    radius = 780f
-                )
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(topRightGlow, Color.Transparent),
-                    center = Offset(980f, 420f),
-                    radius = 680f
-                )
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(bottomGlow, Color.Transparent),
-                    center = Offset(540f, 1850f),
-                    radius = 880f
-                )
-            ),
+            .background(MaterialTheme.colorScheme.background),
         content = content
     )
 }
 
 /**
- * ColorOS 17 Luminous Liquid-Glass Card ("凝光视效").
- * Acrylic-glass translucent fill + specular top-left rim light + soft ambient shadow + spring press scale.
+ * ColorOS 17 Solid High-Legibility Content Card:
+ * Pure #FFFFFF surface (#1C1C1E dark) with ultra-subtle neutral hairline & soft elevation,
+ * plus fluid spring press-scale feedback.
  */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(22.dp),
     tintColor: Color? = null,
-    elevation: Dp = 10.dp,
+    elevation: Dp = 2.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -117,59 +91,30 @@ fun LiquidGlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed) 0.975f else 1f,
+        targetValue = if (onClick != null && pressed) 0.978f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "glass_card_scale"
+        label = "card_press_scale"
     )
 
-    val fillBrush = if (tintColor != null) {
-        Brush.verticalGradient(
-            colors = listOf(
-                tintColor.copy(alpha = if (isDark) 0.30f else 0.22f),
-                tintColor.copy(alpha = if (isDark) 0.16f else 0.10f)
-            )
-        )
-    } else if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF1F2A3F).copy(alpha = 0.80f),
-                Color(0xFF131B2B).copy(alpha = 0.86f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.86f),
-                Color(0xFFF8FAFF).copy(alpha = 0.74f)
-            )
-        )
+    val bgColor = when {
+        tintColor != null -> tintColor.copy(alpha = if (isDark) 0.16f else 0.08f)
+        isDark -> Color(0xFF1C1C1E)
+        else -> Color(0xFFFFFFFF)
     }
 
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.26f),
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.14f)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color(0xFFCBD5E1).copy(alpha = 0.30f),
-                Color.White.copy(alpha = 0.72f)
-            )
-        )
+    val borderColor = when {
+        tintColor != null -> tintColor.copy(alpha = if (isDark) 0.28f else 0.16f)
+        isDark -> Color.White.copy(alpha = 0.07f)
+        else -> Color(0xFF000000).copy(alpha = 0.04f)
     }
 
     val shadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.50f)
+        Color.Black.copy(alpha = 0.45f)
     } else {
-        Color(0xFF0F172A).copy(alpha = 0.10f)
+        Color.Black.copy(alpha = 0.06f)
     }
 
     Box(
@@ -182,8 +127,8 @@ fun LiquidGlassCard(
                 spotColor = shadowColor
             )
             .clip(shape)
-            .background(fillBrush)
-            .border(width = 1.dp, brush = rimBrush, shape = shape)
+            .background(bgColor)
+            .border(width = 0.8.dp, color = borderColor, shape = shape)
             .let {
                 if (onClick != null) {
                     it.clickable(
@@ -200,7 +145,8 @@ fun LiquidGlassCard(
 }
 
 /**
- * ColorOS 17 Floating Island Circular Glass Icon Button (e.g. Back, Lock).
+ * ColorOS 17 Floating Luminous Glass Circular Icon Button (e.g. Back, Lock).
+ * Uses translucent frosted white + specular rim highlight + crisp #111111 icon.
  */
 @Composable
 fun FloatingGlassIconButton(
@@ -209,30 +155,63 @@ fun FloatingGlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
-    size: Dp = 44.dp
+    size: Dp = 42.dp
 ) {
-    LiquidGlassCard(
-        modifier = modifier.size(size),
-        shape = CircleShape,
-        elevation = 8.dp,
-        onClick = onClick
+    val isDark = isSystemInDarkTheme()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "floating_icon_scale"
+    )
+
+    val fillBrush = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF2C2C2E).copy(alpha = 0.92f), Color(0xFF1C1C1E).copy(alpha = 0.92f)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF7F7F9).copy(alpha = 0.92f)))
+    }
+    val rimBrush = if (isDark) {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f)))
+    } else {
+        Brush.linearGradient(listOf(Color.White, Color(0xFFDCDCE0).copy(alpha = 0.65f)))
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .scale(scale)
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f)
+            )
+            .clip(CircleShape)
+            .background(fillBrush)
+            .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(20.dp)
+            modifier = Modifier.size(20.dp)
         )
     }
 }
 
 /**
  * ColorOS 17 Floating Island Top Bar:
- * - Optional circular liquid-glass Back button on left
- * - Crisp title + optional subtitle
- * - Optional floating liquid-glass action capsule / buttons on right
+ * Clean monochrome typography + circular glass Back button + floating glass action controls.
  */
 @Composable
 fun FloatingIslandTopBar(
@@ -245,7 +224,7 @@ fun FloatingIslandTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
@@ -260,7 +239,7 @@ fun FloatingIslandTopBar(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -289,20 +268,42 @@ fun FloatingIslandTopBar(
 }
 
 /**
- * ColorOS 17 Floating Liquid-Glass Action Pill (groups multiple icon actions inside one glass capsule).
+ * ColorOS 17 Floating Luminous Glass Action Pill (groups multiple icon actions inside one capsule).
  */
 @Composable
 fun FloatingGlassActionPill(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
-    LiquidGlassCard(
-        modifier = modifier.height(44.dp),
-        shape = CircleShape,
-        elevation = 8.dp
+    val isDark = isSystemInDarkTheme()
+    val fillBrush = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF2C2C2E).copy(alpha = 0.92f), Color(0xFF1C1C1E).copy(alpha = 0.92f)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF7F7F9).copy(alpha = 0.92f)))
+    }
+    val rimBrush = if (isDark) {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f)))
+    } else {
+        Brush.linearGradient(listOf(Color.White, Color(0xFFDCDCE0).copy(alpha = 0.65f)))
+    }
+
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f)
+            )
+            .clip(CircleShape)
+            .background(fillBrush)
+            .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
@@ -331,23 +332,23 @@ fun FloatingGlassTextButton(
         ),
         label = "white_pill_scale"
     )
-    val bgColor = if (isDark) Color(0xFF1F2A3F) else Color.White
-    val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFE2E8F0)
+    val bgColor = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE5E5EA)
 
     Box(
         modifier = modifier
             .scale(scale)
             .height(40.dp)
             .shadow(
-                elevation = 8.dp,
+                elevation = 6.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f)
             )
             .clip(CircleShape)
             .background(bgColor)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .border(width = 0.9.dp, color = borderColor, shape = CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -380,7 +381,7 @@ fun FloatingGlassTextButton(
 }
 
 /**
- * ColorOS 17 Floating Liquid-Glass Search Capsule.
+ * ColorOS 17 Soft Neutral Search Capsule.
  */
 @Composable
 fun LiquidGlassSearchBar(
@@ -389,12 +390,17 @@ fun LiquidGlassSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    LiquidGlassCard(
+    val isDark = isSystemInDarkTheme()
+    val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
-        shape = CircleShape,
-        elevation = 8.dp
+            .height(46.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(width = 0.8.dp, color = borderColor, shape = CircleShape)
     ) {
         Row(
             modifier = Modifier
@@ -406,7 +412,7 @@ fun LiquidGlassSearchBar(
                 imageVector = Icons.Filled.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -414,7 +420,7 @@ fun LiquidGlassSearchBar(
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -449,7 +455,9 @@ fun LiquidGlassSearchBar(
 }
 
 /**
- * ColorOS 17 Liquid-Glass Pill Filter Chip with spring scale & luminous active highlight.
+ * ColorOS 17 Minimalist Monochrome Filter Chip:
+ * Selected: Solid Charcoal Black (#111111) with pure white text (inverted in dark mode).
+ * Unselected: Pure White (#FFFFFF) with neutral dark gray text.
  */
 @Composable
 fun LiquidGlassChip(
@@ -460,65 +468,46 @@ fun LiquidGlassChip(
 ) {
     val isDark = isSystemInDarkTheme()
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.03f else 1f,
+        targetValue = if (selected) 1.02f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "chip_scale"
     )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected && isDark -> Color(0xFFF5F5F7)
+            selected -> Color(0xFF111111)
+            isDark -> Color(0xFF1C1C1E)
+            else -> Color.White
+        },
+        label = "chip_bg"
+    )
     val textColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+        targetValue = when {
+            selected && isDark -> Color(0xFF111111)
+            selected -> Color.White
+            isDark -> Color(0xFFD1D1D6)
+            else -> Color(0xFF3A3A3C)
         },
         label = "chip_text"
     )
 
-    val bgBrush = if (selected) {
-        Brush.linearGradient(
-            listOf(
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-            )
-        )
-    } else if (isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF1F2A3F).copy(alpha = 0.72f),
-                Color(0xFF131B2B).copy(alpha = 0.78f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.84f),
-                Color(0xFFF3F6FC).copy(alpha = 0.72f)
-            )
-        )
-    }
-
     val borderColor = if (selected) {
-        Color.White.copy(alpha = 0.40f)
+        Color.Transparent
     } else if (isDark) {
-        Color.White.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.08f)
     } else {
-        Color.White.copy(alpha = 0.90f)
+        Color.Black.copy(alpha = 0.05f)
     }
 
     Box(
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = if (selected) 8.dp else 3.dp,
-                shape = CircleShape,
-                ambientColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.08f),
-                spotColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.40f) else Color.Black.copy(alpha = 0.08f)
-            )
             .clip(CircleShape)
-            .background(bgBrush)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .background(bgColor)
+            .border(width = 0.8.dp, color = borderColor, shape = CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -534,7 +523,8 @@ fun LiquidGlassChip(
 }
 
 /**
- * ColorOS 17 Luminous Gradient Pill Primary Button with specular rim & spring press feedback.
+ * ColorOS 17 Signature Obsidian-Black Pill Primary Button (#111111 light / #FFFFFF dark)
+ * with subtle top specular rim & fluid spring press feedback.
  */
 @Composable
 fun LiquidGlassPrimaryButton(
@@ -544,10 +534,11 @@ fun LiquidGlassPrimaryButton(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null
 ) {
+    val isDark = isSystemInDarkTheme()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.96f else 1f,
+        targetValue = if (enabled && pressed) 0.965f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -555,44 +546,25 @@ fun LiquidGlassPrimaryButton(
         label = "primary_btn_scale"
     )
 
-    val bg = if (enabled) {
-        Brush.linearGradient(
-            listOf(
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.84f)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            listOf(
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-            )
-        )
+    val bgColor = when {
+        !enabled -> MaterialTheme.colorScheme.outline
+        isDark -> Color(0xFFF5F5F7)
+        else -> Color(0xFF111111)
     }
+    val fgColor = if (isDark && enabled) Color(0xFF111111) else Color.White
 
     Box(
         modifier = modifier
             .scale(scale)
             .height(52.dp)
             .shadow(
-                elevation = if (enabled) 12.dp else 0.dp,
+                elevation = if (enabled) 8.dp else 0.dp,
                 shape = CircleShape,
-                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                ambientColor = Color.Black.copy(alpha = 0.18f),
+                spotColor = Color.Black.copy(alpha = 0.20f)
             )
             .clip(CircleShape)
-            .background(bg)
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        Color.White.copy(alpha = 0.12f)
-                    )
-                ),
-                shape = CircleShape
-            )
+            .background(bgColor)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -609,14 +581,14 @@ fun LiquidGlassPrimaryButton(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = fgColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = text,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = fgColor,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp
             )

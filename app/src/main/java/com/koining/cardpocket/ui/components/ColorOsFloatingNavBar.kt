@@ -117,15 +117,15 @@ fun ColorOsFloatingNavBar(
     val glassSurfaceBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF28344B).copy(alpha = 0.88f),
-                Color(0xFF151C2B).copy(alpha = 0.92f)
+                Color(0xFF28282B).copy(alpha = 0.92f),
+                Color(0xFF1C1C1E).copy(alpha = 0.94f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFFFFFFF).copy(alpha = 0.90f),
-                Color(0xFFF1F5FB).copy(alpha = 0.84f)
+                Color(0xFFFFFFFF).copy(alpha = 0.94f),
+                Color(0xFFF8F8FA).copy(alpha = 0.90f)
             )
         )
     }
@@ -133,17 +133,17 @@ fun ColorOsFloatingNavBar(
     val glassRimBrush = if (isDark) {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.16f)
+                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.06f),
+                Color.White.copy(alpha = 0.12f)
             )
         )
     } else {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.98f),
-                Color(0xFFCBD5E1).copy(alpha = 0.35f),
-                Color.White.copy(alpha = 0.78f)
+                Color.White,
+                Color(0xFFDCDCE0).copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.85f)
             )
         )
     }
@@ -151,29 +151,29 @@ fun ColorOsFloatingNavBar(
     val activePillBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.11f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.96f),
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                Color(0xFF111111).copy(alpha = 0.08f),
+                Color(0xFF111111).copy(alpha = 0.05f)
             )
         )
     }
 
     val activePillRim = if (isDark) {
-        Color.White.copy(alpha = 0.22f)
+        Color.White.copy(alpha = 0.14f)
     } else {
-        Color.White.copy(alpha = 0.95f)
+        Color.Black.copy(alpha = 0.04f)
     }
 
     val ambientShadow = if (isDark) {
         Color.Black.copy(alpha = 0.65f)
     } else {
-        Color(0xFF0F172A).copy(alpha = 0.16f)
+        Color.Black.copy(alpha = 0.11f)
     }
 
     Box(
@@ -189,14 +189,14 @@ fun ColorOsFloatingNavBar(
                 .fillMaxWidth()
                 .height(64.dp)
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 16.dp,
                     shape = CircleShape,
                     ambientColor = ambientShadow,
                     spotColor = ambientShadow
                 )
                 .clip(CircleShape)
                 .background(glassSurfaceBrush)
-                .border(width = 1.1.dp, brush = glassRimBrush, shape = CircleShape)
+                .border(width = 1.dp, brush = glassRimBrush, shape = CircleShape)
                 .padding(5.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -258,15 +258,9 @@ fun ColorOsFloatingNavBar(
                             scaleX = pillScaleX
                             scaleY = pillScaleY
                         }
-                        .shadow(
-                            elevation = if (isDark) 4.dp else 6.dp,
-                            shape = CircleShape,
-                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        )
                         .clip(CircleShape)
                         .background(activePillBrush)
-                        .border(width = 0.9.dp, color = activePillRim, shape = CircleShape)
+                        .border(width = 0.8.dp, color = activePillRim, shape = CircleShape)
                 )
 
                 Row(
@@ -301,14 +295,14 @@ fun ColorOsFloatingNavBar(
                         val isSelected = index == hoveredIndex
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onSurface
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                             },
                             label = "tab_content_color"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.1f else 0.95f,
+                            targetValue = if (isSelected) 1.08f else 0.96f,
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioMediumBouncy,
                                 stiffness = Spring.StiffnessMedium
@@ -347,7 +341,7 @@ fun ColorOsFloatingNavBar(
                                                 .offset(x = 3.dp, y = (-2).dp)
                                                 .size(7.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFFEF4444))
+                                                .background(Color(0xFFE53935))
                                         )
                                     }
                                 }
@@ -370,13 +364,14 @@ fun ColorOsFloatingNavBar(
 }
 
 /**
- * Standalone circular floating '+' button placed cleanly above the floating nav bar (not on the same row).
+ * ColorOS 17 Standalone Floating Luminous Glass '+' Island Button (白底黑字高光玻璃圆岛).
  */
 @Composable
 fun FloatingAddIslandButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = isSystemInDarkTheme()
     val addInteraction = remember { MutableInteractionSource() }
     val addPressed by addInteraction.collectIsPressedAsState()
     val addScale by animateFloatAsState(
@@ -388,35 +383,31 @@ fun FloatingAddIslandButton(
         label = "add_island_scale"
     )
 
+    val bgBrush = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF2C2C2E), Color(0xFF1F1F22)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F6F8)))
+    }
+    val rimBrush = if (isDark) {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.06f)))
+    } else {
+        Brush.linearGradient(listOf(Color.White, Color(0xFFDCDCE0).copy(alpha = 0.70f)))
+    }
+    val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+
     Box(
         modifier = modifier
-            .size(56.dp)
+            .size(54.dp)
             .scale(addScale)
             .shadow(
-                elevation = 16.dp,
+                elevation = 14.dp,
                 shape = CircleShape,
-                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
             )
             .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.84f)
-                    )
-                )
-            )
-            .border(
-                width = 1.2.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.65f),
-                        Color.White.copy(alpha = 0.14f)
-                    )
-                ),
-                shape = CircleShape
-            )
+            .background(bgBrush)
+            .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
             .clickable(
                 interactionSource = addInteraction,
                 indication = null,
@@ -427,8 +418,8 @@ fun FloatingAddIslandButton(
         Icon(
             imageVector = Icons.Filled.Add,
             contentDescription = "新增卡片",
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(26.dp)
+            tint = iconTint,
+            modifier = Modifier.size(25.dp)
         )
     }
 }

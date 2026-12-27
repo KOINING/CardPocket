@@ -176,7 +176,7 @@ fun TotpHubScreen(
                                         FloatingGlassIconButton(
                                             icon = Icons.Filled.ContentCopy,
                                             contentDescription = "复制动态码",
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = MaterialTheme.colorScheme.onSurface,
                                             size = 40.dp,
                                             onClick = { onCopyCode("${item.title} 动态码", totp.code) }
                                         )
@@ -194,7 +194,11 @@ fun TotpHubScreen(
                                             style = MaterialTheme.typography.headlineMedium,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = if (totp.remainingSeconds <= 5) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
                                         )
                                         Text(
                                             text = "${totp.remainingSeconds}s",
