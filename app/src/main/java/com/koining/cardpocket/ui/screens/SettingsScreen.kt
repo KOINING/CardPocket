@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,20 +132,28 @@ fun SettingsScreen(
         }
     }
 
-    ColorOs17AmbientBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
-            FloatingIslandTopBar(
-                title = "设置",
-                onBack = onBack
-            )
+    val scrollState = rememberScrollState()
+    val scrollFraction by androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf {
+            (scrollState.value / 130f).coerceIn(0f, 1f)
+        }
+    }
 
+    ColorOs17AmbientBackground {
+        androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Spacer(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(76.dp)
+                )
+
                 Text(
                     text = "安全与隐私",
                     style = MaterialTheme.typography.titleSmall,
@@ -380,6 +389,13 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(104.dp))
             }
+
+            com.koining.cardpocket.ui.components.CollapsingBlurTopBar(
+                title = "设置",
+                scrollFraction = scrollFraction,
+                onBack = onBack,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 

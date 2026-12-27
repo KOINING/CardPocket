@@ -326,88 +326,101 @@ private fun CardPocketAppRoot(
             }
         }
 
-        SnackbarHost(
+        com.koining.cardpocket.ui.components.ColorOs17LuminousToastHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (activeMainTab != null) 88.dp else 8.dp)
+                .padding(bottom = if (activeMainTab != null) 92.dp else 18.dp)
         )
     }
 
     if (showAddSheet) {
-        ModalBottomSheet(onDismissRequest = { showAddSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 28.dp)
+        ModalBottomSheet(
+            onDismissRequest = { showAddSheet = false },
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            dragHandle = null
+        ) {
+            com.koining.cardpocket.ui.components.ColorOs17FloatingSheetContainer(
+                title = "添加新卡片",
+                subtitle = "选择卡片类型，均以 AES-256-GCM 纯本地加密"
             ) {
-                Text(
-                    text = "选择要添加的卡片类型",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                )
-                ListItem(
-                    headlineContent = { Text("银行卡", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("保存储蓄卡/信用卡卡号、有效期、CVV 与卡面样式") },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.CreditCard,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        showAddSheet = false
-                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.BANK_CARD))
-                    }
-                )
-                ListItem(
-                    headlineContent = { Text("谷歌账号", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("专属保存 Gmail、密码、地区/用途、辅助邮箱、2FA 与 8 位备用恢复码") },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.Key,
-                            contentDescription = null,
-                            tint = androidx.compose.ui.graphics.Color(0xFF4285F4)
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        showAddSheet = false
-                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.GOOGLE_ACCOUNT))
-                    }
-                )
-                ListItem(
-                    headlineContent = { Text("账号与密码", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("保存网站/应用登录信息，支持 TOTP 动态码与强密码生成") },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.Key,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        showAddSheet = false
-                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT))
-                    }
-                )
-                ListItem(
-                    headlineContent = { Text("证件与自定义卡片", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("身份证、会员卡、Wi-Fi、安全笔记，支持自定义敏感字段") },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.Badge,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        showAddSheet = false
-                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.CUSTOM_CARD))
-                    }
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ListItem(
+                        headlineContent = { Text("银行卡", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("支持离线 BIN 识别、拍照 OCR 与渐变卡面") },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.CreditCard,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent
+                        ),
+                        modifier = Modifier.clickable {
+                            showAddSheet = false
+                            viewModel.navigateTo(AppScreen.Edit(null, ItemType.BANK_CARD))
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("谷歌账号", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("专属保存 Gmail、密码、地区/用途、辅助邮箱、2FA 与 8 位备用码") },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.Key,
+                                contentDescription = null,
+                                tint = androidx.compose.ui.graphics.Color(0xFF4285F4)
+                            )
+                        },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent
+                        ),
+                        modifier = Modifier.clickable {
+                            showAddSheet = false
+                            viewModel.navigateTo(AppScreen.Edit(null, ItemType.GOOGLE_ACCOUNT))
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("账号与密码", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("保存网站/应用登录信息，支持 TOTP 动态码与强密码生成") },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.Key,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent
+                        ),
+                        modifier = Modifier.clickable {
+                            showAddSheet = false
+                            viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT))
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("证件与自定义卡片", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("身份证、会员卡、Wi-Fi、安全笔记，支持加密证件照与水印分享") },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.Badge,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary
+                            )
+                        },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent
+                        ),
+                        modifier = Modifier.clickable {
+                            showAddSheet = false
+                            viewModel.navigateTo(AppScreen.Edit(null, ItemType.CUSTOM_CARD))
+                        }
+                    )
+                }
             }
         }
     }

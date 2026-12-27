@@ -1,5 +1,6 @@
 package com.koining.cardpocket.ui.components
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,17 +32,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -53,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -595,3 +605,292 @@ fun LiquidGlassPrimaryButton(
         }
     }
 }
+
+/**
+ * ColorOS 17 Textured Visual Effects (质感视效 · 视觉模糊 + 折叠大标题 + 流光轮廓 Contour Glow):
+ * - At rest (scrollFraction = 0f): clean Large Title (26.sp) blending seamlessly into the canvas.
+ * - While scrolling (scrollFraction -> 1f): smoothly collapses to 20.sp, fades in a vertical
+ *   progressive blur / frosted luminous veil (with real RenderEffect blur on Android 12+),
+ *   and reveals a subtle Contour Glow specular bottom edge.
+ */
+@Composable
+fun CollapsingBlurTopBar(
+    title: String,
+    scrollFraction: Float,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null
+) {
+    val isDark = isSystemInDarkTheme()
+    val clamped = scrollFraction.coerceIn(0f, 1f)
+    val smoothProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "collapsing_blur_progress"
+    )
+
+    val titleSizeSp = (26f - 6f * smoothProgress).sp
+    val verticalPad = lerp(14.dp, 8.dp, smoothProgress)
+    val baseBg = if (isDark) Color(0xFF0A0A0C) else Color(0xFFF5F5F7)
+    val glowColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.92f)
+    val dividerTint = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        // Progressive Blur & Luminous Frosted Veil Layer
+        if (smoothProgress > 0.01f) {
+            val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.blur(
+                    radius = (16f * smoothProgress).dp,
+                    edgeTreatment = BlurredEdgeTreatment.Unbounded
+                )
+            } else {
+                Modifier
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(smoothProgress)
+                    .then(blurModifier)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to baseBg.copy(alpha = 0.96f),
+                                0.72f to baseBg.copy(alpha = 0.86f),
+                                0.92f to baseBg.copy(alpha = 0.56f),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // Subtle Contour Glow (流光轮廓) hairline along bottom edge of scrolled header
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(0.8.dp)
+                    .alpha(smoothProgress * 0.85f)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                dividerTint,
+                                glowColor,
+                                dividerTint,
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = verticalPad),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBack != null) {
+                FloatingGlassIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    onClick = onBack
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = titleSizeSp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank() && smoothProgress < 0.85f) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alpha((1f - smoothProgress * 1.4f).coerceIn(0f, 1f))
+                    )
+                }
+            }
+
+            if (actions != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = actions
+                )
+            }
+        }
+    }
+}
+
+/**
+ * ColorOS 17 Luminous Floating Capsule Toast (凝光浮岛胶囊提示):
+ * Replaces the default rectangular Material 3 Snackbar with a centered frosted luminous pill
+ * featuring a subtle Contour Glow specular border and accent indicator icon.
+ */
+@Composable
+fun ColorOs17LuminousToastHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val fillBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(Color(0xFF2C2C30).copy(alpha = 0.94f), Color(0xFF1E1E22).copy(alpha = 0.94f))
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.97f), Color(0xFFF6F6F9).copy(alpha = 0.94f))
+        )
+    }
+    val contourBrush = if (isDark) {
+        Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(Color.White, Color(0xFFD5D5DC).copy(alpha = 0.72f))
+        )
+    }
+    val textColor = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier
+    ) { data ->
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                    )
+                    .clip(CircleShape)
+                    .background(fillBrush)
+                    .border(width = 1.dp, brush = contourBrush, shape = CircleShape)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = Color(0xFF0066FF),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = data.visuals.message,
+                    color = textColor,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * ColorOS 17 Floating Luminous Bottom Sheet Card (悬浮圆角凝光弹窗容器):
+ * Detaches slightly from the screen edges with generous 30.dp corners, Contour Glow rim,
+ * and a centered minimalist drag pill.
+ */
+@Composable
+fun ColorOs17FloatingSheetContainer(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val sheetShape = RoundedCornerShape(30.dp)
+    val fillBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(Color(0xFF222226).copy(alpha = 0.96f), Color(0xFF161619).copy(alpha = 0.98f))
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.98f), Color(0xFFF8F8FA).copy(alpha = 0.96f))
+        )
+    }
+    val contourBrush = if (isDark) {
+        Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f))
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(Color.White, Color(0xFFDCDCE2).copy(alpha = 0.65f))
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .shadow(
+                elevation = 22.dp,
+                shape = sheetShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f)
+            )
+            .clip(sheetShape)
+            .background(fillBrush)
+            .border(width = 1.dp, brush = contourBrush, shape = sheetShape)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            content()
+        }
+    }
+}
+

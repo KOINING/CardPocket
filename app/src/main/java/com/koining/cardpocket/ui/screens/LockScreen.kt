@@ -385,48 +385,112 @@ fun LockScreen(
     }
 
     if (showMoreOptionsSheet) {
-        ModalBottomSheet(onDismissRequest = { showMoreOptionsSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = 24.dp)
+        ModalBottomSheet(
+            onDismissRequest = { showMoreOptionsSheet = false },
+            containerColor = Color.Transparent,
+            dragHandle = null
+        ) {
+            com.koining.cardpocket.ui.components.ColorOs17FloatingSheetContainer(
+                title = "选择解锁方式",
+                subtitle = "所有验证均在本地离线完成"
             ) {
-                Text(
-                    text = "选择解锁方式",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-                ListItem(
-                    headlineContent = { Text("主密码解锁", fontWeight = FontWeight.Medium) },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.Key,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        showMoreOptionsSheet = false
-                        usePasswordMode = true
-                    }
-                )
-                if (biometricReadyToUnlock) {
-                    ListItem(
-                        headlineContent = { Text("指纹 / 面部解锁", fontWeight = FontWeight.Medium) },
-                        leadingContent = {
-                            Icon(
-                                imageVector = Icons.Filled.Fingerprint,
-                                contentDescription = null,
-                                tint = Color(0xFFD63E4D)
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            showMoreOptionsSheet = false
-                            usePasswordMode = false
-                            onBiometricUnlock()
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (biometricReadyToUnlock) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .clickable {
+                                    showMoreOptionsSheet = false
+                                    usePasswordMode = false
+                                    onBiometricUnlock()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFD63E4D).copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Fingerprint,
+                                    contentDescription = null,
+                                    tint = Color(0xFFD63E4D),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "指纹 / 面部快速解锁",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "硬件安全区验证，轻触即开",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                            .clickable {
+                                showMoreOptionsSheet = false
+                                usePasswordMode = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0066FF).copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Key,
+                                contentDescription = null,
+                                tint = Color(0xFF0066FF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "主密码登录",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "输入本地主密码解锁加密卡包",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                        text = "取消",
+                        onClick = { showMoreOptionsSheet = false },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

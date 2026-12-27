@@ -87,11 +87,20 @@ fun VaultHomeScreen(
     val accountCount = active.count { it.type == ItemType.ACCOUNT }
     val customCount = active.count { it.type == ItemType.CUSTOM_CARD }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scrollFraction by androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
+        }
+    }
+
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
-            FloatingIslandTopBar(
+            com.koining.cardpocket.ui.components.CollapsingBlurTopBar(
                 title = "CardPocket",
                 subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 谷歌 $googleCount · 账号 $accountCount · 证件 $customCount",
+                scrollFraction = scrollFraction,
                 actions = {
                     FloatingGlassIconButton(
                         icon = Icons.Filled.Lock,
@@ -291,6 +300,7 @@ fun VaultHomeScreen(
                     (uiState.activeFilter == VaultFilter.ALL || uiState.activeFilter == VaultFilter.FAVORITES)
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,

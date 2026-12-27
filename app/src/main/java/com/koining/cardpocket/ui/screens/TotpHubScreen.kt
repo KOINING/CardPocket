@@ -69,17 +69,21 @@ fun TotpHubScreen(
         }
     }
 
-    ColorOs17AmbientBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
-            FloatingIslandTopBar(
-                title = "动态验证码"
-            )
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scrollFraction by remember {
+        androidx.compose.runtime.derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
+        }
+    }
 
+    ColorOs17AmbientBackground {
+        Box(modifier = Modifier.fillMaxSize()) {
             if (totpItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 24.dp, end = 24.dp, bottom = 104.dp),
+                        .padding(start = 24.dp, end = 24.dp, top = 88.dp, bottom = 104.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     LiquidGlassCard(
@@ -123,11 +127,12 @@ fun TotpHubScreen(
             } else {
                 val tickSecond = nowMillis / 1000L
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 6.dp,
+                        top = 104.dp,
                         bottom = 114.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -245,6 +250,12 @@ fun TotpHubScreen(
                     }
                 }
             }
+
+            com.koining.cardpocket.ui.components.CollapsingBlurTopBar(
+                title = "动态验证码",
+                scrollFraction = scrollFraction,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 }
