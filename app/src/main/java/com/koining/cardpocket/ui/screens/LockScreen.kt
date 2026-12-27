@@ -87,6 +87,7 @@ fun LockScreen(
     isLoading: Boolean,
     authError: String?,
     biometricReadyToUnlock: Boolean = false,
+    lockoutUntilMillis: Long = 0L,
     onCreateVault: (password: String, includeSampleData: Boolean) -> Unit,
     onUnlockVault: (password: String) -> Unit,
     onBiometricUnlock: () -> Unit = {}
@@ -97,16 +98,32 @@ fun LockScreen(
     var includeSampleData by remember { mutableStateOf(true) }
     var localError by remember { mutableStateOf<String?>(null) }
 
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(lockoutUntilMillis) {
+        while (lockoutUntilMillis > System.currentTimeMillis()) {
+            nowMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(500L)
+        }
+        nowMillis = System.currentTimeMillis()
+    }
+    val remainingCooldownSec = ((lockoutUntilMillis - nowMillis + 999L) / 1000L).coerceAtLeast(0L)
+    val isLockedOut = remainingCooldownSec > 0L
+
     // Default to biometric-first view ONLY when vault exists AND biometric is enabled & ready
     var usePasswordMode by remember(hasVault, biometricReadyToUnlock) {
         mutableStateOf(!hasVault || !biometricReadyToUnlock)
     }
     var showMoreOptionsSheet by remember { mutableStateOf(false) }
 
-    val displayError = localError ?: authError
+    val displayError = when {
+        isLockedOut -> com.koining.cardpocket.security.LockoutGuard.formatCooldownText(remainingCooldownSec)
+        !localError.isNullOrBlank() -> localError
+        else -> authError
+    }
     val strength = remember(password) { PasswordUtils.evaluateStrength(password) }
 
     fun submit() {
+        if (isLockedOut) return
         localError = null
         if (hasVault) {
             onUnlockVault(password)
@@ -338,7 +355,12 @@ fun LockScreen(
                                     }
                                 } else {
                                     LiquidGlassPrimaryButton(
-                                        text = if (hasVault) "解锁卡包" else "创建卡包",
+                                        text = when {
+                                            isLockedOut -> "冷却中 (${remainingCooldownSec}s)"
+                                            hasVault -> "解锁卡包"
+                                            else -> "创建卡包"
+                                        },
+                                        enabled = !isLockedOut,
                                         onClick = { submit() },
                                         modifier = Modifier.fillMaxWidth()
                                     )

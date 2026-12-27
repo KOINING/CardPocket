@@ -1,8 +1,14 @@
 package com.koining.cardpocket.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -40,16 +49,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,15 +77,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.AccountData
+import com.koining.cardpocket.data.AttachmentMeta
 import com.koining.cardpocket.data.BankCardData
 import com.koining.cardpocket.data.CardColorTheme
 import com.koining.cardpocket.data.CustomCardData
 import com.koining.cardpocket.data.CustomField
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.data.VaultItem
+import com.koining.cardpocket.security.BankBinDatabase
+import com.koining.cardpocket.security.OcrCardParser
+import com.koining.cardpocket.security.OnDeviceOcrScanner
 import com.koining.cardpocket.security.PasswordGeneratorConfig
 import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.ui.components.BankCardVisual
+import com.koining.cardpocket.ui.components.FloatingGlassTextButton
 import com.koining.cardpocket.ui.theme.cardGradientColors
 import java.util.UUID
 
@@ -83,8 +100,13 @@ fun EditItemScreen(
     existingItem: VaultItem?,
     defaultType: ItemType,
     onBack: () -> Unit,
-    onSave: (VaultItem) -> Unit
+    onSave: (VaultItem) -> Unit,
+    onSaveAttachment: (Bitmap, String, (AttachmentMeta) -> Unit) -> Unit = { _, _, _ -> },
+    onLoadAttachment: (String, (Bitmap?) -> Unit) -> Unit = { _, _ -> },
+    onDeleteAttachment: (String) -> Unit = {},
+    onNotify: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val isEditing = existingItem != null
     val itemType = existingItem?.type ?: defaultType
 
@@ -96,6 +118,7 @@ fun EditItemScreen(
     // Bank Card states
     var bankName by remember { mutableStateOf(existingItem?.bankCard?.bankName.orEmpty()) }
     var cardCategory by remember { mutableStateOf(existingItem?.bankCard?.cardCategory ?: "储蓄卡") }
+    var cardNetwork by remember { mutableStateOf(existingItem?.bankCard?.cardNetwork.orEmpty()) }
     var cardNumber by remember { mutableStateOf(existingItem?.bankCard?.cardNumber.orEmpty()) }
     var holderName by remember { mutableStateOf(existingItem?.bankCard?.holderName.orEmpty()) }
     var expiryDate by remember { mutableStateOf(existingItem?.bankCard?.expiryDate.orEmpty()) }
@@ -104,6 +127,8 @@ fun EditItemScreen(
     var billingDay by remember { mutableStateOf(existingItem?.bankCard?.billingDay.orEmpty()) }
     var repaymentDay by remember { mutableStateOf(existingItem?.bankCard?.repaymentDay.orEmpty()) }
     var colorTheme by remember { mutableStateOf(existingItem?.bankCard?.colorTheme ?: CardColorTheme.SAPPHIRE) }
+    var lastAutoBankName by remember { mutableStateOf<String?>(null) }
+    var detectedBinSummary by remember { mutableStateOf<String?>(null) }
 
     // Account states
     var serviceName by remember { mutableStateOf(existingItem?.account?.serviceName.orEmpty()) }
@@ -131,7 +156,134 @@ fun EditItemScreen(
         }
     }
 
+    // Encrypted photo attachments
+    val attachments = remember {
+        mutableStateListOf<AttachmentMeta>().apply {
+            addAll(existingItem?.attachments.orEmpty())
+        }
+    }
+    val attachmentBitmaps = remember { mutableStateMapOf<String, Bitmap?>() }
+
+    LaunchedEffect(attachments.size) {
+        attachments.forEach { meta ->
+            if (!attachmentBitmaps.containsKey(meta.id)) {
+                onLoadAttachment(meta.id) { bmp ->
+                    attachmentBitmaps[meta.id] = bmp
+                }
+            }
+        }
+    }
+
+    var isOcrProcessing by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    fun applyBinLookup(rawNumber: String) {
+        val info = BankBinDatabase.lookup(rawNumber)
+        if (info != null) {
+            if (info.bankName.isNotBlank() && (bankName.isBlank() || bankName == lastAutoBankName)) {
+                bankName = info.bankName
+                lastAutoBankName = info.bankName
+            }
+            if (info.cardNetwork.isNotBlank()) {
+                cardNetwork = info.cardNetwork
+            }
+            cardCategory = info.cardCategory
+            colorTheme = info.suggestedTheme
+            detectedBinSummary = listOf(info.bankName, info.cardNetwork, info.cardCategory)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        } else {
+            detectedBinSummary = null
+        }
+    }
+
+    val ocrCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap == null) return@rememberLauncherForActivityResult
+        isOcrProcessing = true
+        OnDeviceOcrScanner.recognizeText(
+            bitmap = bitmap,
+            onSuccess = { rawText ->
+                isOcrProcessing = false
+                when (itemType) {
+                    ItemType.BANK_CARD -> {
+                        val parsed = OcrCardParser.parseBankCard(rawText)
+                        if (parsed.cardNumber.isNotBlank()) {
+                            cardNumber = parsed.cardNumber
+                            applyBinLookup(parsed.cardNumber)
+                        }
+                        if (parsed.expiryDate.isNotBlank()) {
+                            expiryDate = parsed.expiryDate
+                        }
+                        if (parsed.cardNumber.isBlank() && parsed.expiryDate.isBlank()) {
+                            onNotify("未识别到清晰卡号，请对准卡面重试")
+                        } else {
+                            onNotify("离线 OCR 识别成功")
+                        }
+                    }
+
+                    ItemType.CUSTOM_CARD -> {
+                        val parsed = OcrCardParser.parseChinaIdCard(rawText)
+                        if (parsed.idNumber.isNotBlank()) {
+                            identifierNumber = parsed.idNumber
+                            if (title.isBlank()) title = "居民身份证"
+                        }
+                        if (parsed.holderName.isNotBlank()) {
+                            val nameIdx = customFields.indexOfFirst { it.label == "姓名" }
+                            if (nameIdx >= 0) {
+                                customFields[nameIdx] = customFields[nameIdx].copy(value = parsed.holderName)
+                            } else {
+                                customFields.add(0, CustomField(label = "姓名", value = parsed.holderName, isSensitive = false))
+                            }
+                        }
+                        if (parsed.idNumber.isBlank() && parsed.holderName.isBlank()) {
+                            onNotify("未识别到证件号，请调整角度重试")
+                        } else {
+                            onNotify("离线证件识别成功")
+                        }
+                    }
+
+                    ItemType.ACCOUNT -> Unit
+                }
+            },
+            onError = { err ->
+                isOcrProcessing = false
+                onNotify(err)
+            }
+        )
+    }
+
+    val photoCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap == null) return@rememberLauncherForActivityResult
+        val label = "证件照 ${attachments.size + 1}"
+        onSaveAttachment(bitmap, label) { meta ->
+            attachments.add(meta)
+            attachmentBitmaps[meta.id] = bitmap
+        }
+    }
+
+    val photoGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bmp = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        }.getOrNull()
+        if (bmp == null) {
+            onNotify("无法读取所选图片")
+            return@rememberLauncherForActivityResult
+        }
+        val label = "附件 ${attachments.size + 1}"
+        onSaveAttachment(bmp, label) { meta ->
+            attachments.add(meta)
+            attachmentBitmaps[meta.id] = bmp
+        }
+    }
 
     fun saveNow() {
         val resolvedTitle = title.trim().ifBlank {
@@ -153,7 +305,7 @@ fun EditItemScreen(
             .distinct()
 
         val subtitle = when (itemType) {
-            ItemType.BANK_CARD -> listOf(bankName.trim(), cardCategory.trim())
+            ItemType.BANK_CARD -> listOf(bankName.trim(), cardNetwork.trim(), cardCategory.trim())
                 .filter { it.isNotEmpty() }
                 .joinToString(" · ")
             ItemType.ACCOUNT -> username.trim().ifBlank { email.trim() }
@@ -172,6 +324,7 @@ fun EditItemScreen(
                 BankCardData(
                     bankName = bankName.trim(),
                     cardCategory = cardCategory.trim(),
+                    cardNetwork = cardNetwork.trim(),
                     cardNumber = PasswordUtils.normalizeCardNumber(cardNumber).ifBlank { cardNumber.trim() },
                     holderName = holderName.trim(),
                     expiryDate = expiryDate.trim(),
@@ -201,6 +354,7 @@ fun EditItemScreen(
                     fields = customFields.filter { it.label.isNotBlank() || it.value.isNotBlank() }
                 )
             } else null,
+            attachments = attachments.toList(),
             createdAt = existingItem?.createdAt ?: System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
@@ -246,6 +400,7 @@ fun EditItemScreen(
                         bankCard = BankCardData(
                             bankName = bankName.ifBlank { "发卡银行" },
                             cardCategory = cardCategory,
+                            cardNetwork = cardNetwork,
                             cardNumber = cardNumber,
                             holderName = holderName,
                             expiryDate = expiryDate,
@@ -255,11 +410,23 @@ fun EditItemScreen(
                         revealNumber = true
                     )
 
-                    Text(
-                        text = "卡面配色",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "卡面配色",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        FloatingGlassTextButton(
+                            text = if (isOcrProcessing) "识别中..." else "拍照识别卡号",
+                            leadingIcon = Icons.Filled.DocumentScanner,
+                            onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -300,6 +467,28 @@ fun EditItemScreen(
                     )
 
                     OutlinedTextField(
+                        value = cardNumber,
+                        onValueChange = { newVal ->
+                            cardNumber = newVal
+                            applyBinLookup(newVal)
+                        },
+                        label = { Text("银行卡号（输入前 6 位自动离线识别银行）") },
+                        supportingText = {
+                            if (!detectedBinSummary.isNullOrBlank()) {
+                                Text(
+                                    text = "已离线识别：$detectedBinSummary",
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else if (cardNetwork.isNotBlank()) {
+                                Text(text = "卡组织：$cardNetwork")
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
                         value = bankName,
                         onValueChange = { bankName = it },
                         label = { Text("发卡银行（如：招商银行）") },
@@ -316,15 +505,6 @@ fun EditItemScreen(
                             )
                         }
                     }
-
-                    OutlinedTextField(
-                        value = cardNumber,
-                        onValueChange = { cardNumber = it },
-                        label = { Text("银行卡号") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
 
                     OutlinedTextField(
                         value = holderName,
@@ -490,6 +670,22 @@ fun EditItemScreen(
                 }
 
                 ItemType.CUSTOM_CARD -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "证件与自定义信息",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        FloatingGlassTextButton(
+                            text = if (isOcrProcessing) "识别中..." else "拍照识别证件",
+                            leadingIcon = Icons.Filled.DocumentScanner,
+                            onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
+                        )
+                    }
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; validationError = null },
@@ -598,6 +794,91 @@ fun EditItemScreen(
                                         onCheckedChange = {
                                             customFields[idx] = field.copy(isSensitive = it)
                                         }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Encrypted Document Photos / Attachments
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "本地加密证件照 / 附件",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "照片经 AES-256-GCM 加密保存至应用私有目录，不会进入系统相册，详情页支持一键加防盗水印分享。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FloatingGlassTextButton(
+                        text = "拍照加密",
+                        leadingIcon = Icons.Filled.CameraAlt,
+                        onClick = { photoCameraLauncher.launch(null) }
+                    )
+                    FloatingGlassTextButton(
+                        text = "相册导入",
+                        leadingIcon = Icons.Filled.AddPhotoAlternate,
+                        onClick = { photoGalleryLauncher.launch("image/*") }
+                    )
+                }
+                if (attachments.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        attachments.forEach { meta ->
+                            val bmp = attachmentBitmaps[meta.id]
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 112.dp, height = 84.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        width = 0.8.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = meta.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text(
+                                        text = meta.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.align(Alignment.Center)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.62f))
+                                        .clickable {
+                                            attachments.remove(meta)
+                                            attachmentBitmaps.remove(meta.id)
+                                            onDeleteAttachment(meta.id)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "删除附件",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }

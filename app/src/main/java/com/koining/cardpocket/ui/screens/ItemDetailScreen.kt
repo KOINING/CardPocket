@@ -1,6 +1,13 @@
 package com.koining.cardpocket.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,19 +24,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,13 +50,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.AttachmentMeta
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.security.PasswordStrength
 import com.koining.cardpocket.security.PasswordUtils
+import com.koining.cardpocket.security.WatermarkExporter
 import com.koining.cardpocket.ui.components.BankCardVisual
 import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassActionPill
@@ -59,11 +75,28 @@ fun ItemDetailScreen(
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
-    onCopySensitive: (label: String, value: String) -> Unit
+    onCopySensitive: (label: String, value: String) -> Unit,
+    onLoadAttachment: (String, (Bitmap?) -> Unit) -> Unit = { _, _ -> },
+    onNotify: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var revealCardNumber by remember { mutableStateOf(false) }
     val revealedFields = remember { mutableStateMapOf<String, Boolean>() }
+    val attachmentBitmaps = remember(item.id) { mutableStateMapOf<String, Bitmap?>() }
+    var previewAttachment by remember { mutableStateOf<AttachmentMeta?>(null) }
+    var showWatermarkDialog by remember { mutableStateOf(false) }
+    var watermarkText by remember { mutableStateOf("仅供办理指定业务使用，他用无效") }
+
+    LaunchedEffect(item.id, item.attachments) {
+        item.attachments.forEach { meta ->
+            if (!attachmentBitmaps.containsKey(meta.id)) {
+                onLoadAttachment(meta.id) { bmp ->
+                    attachmentBitmaps[meta.id] = bmp
+                }
+            }
+        }
+    }
 
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -139,6 +172,13 @@ fun ItemDetailScreen(
                                 DetailFieldRow(
                                     label = "发卡行",
                                     value = bank.bankName
+                                )
+                            }
+                            if (bank.cardNetwork.isNotBlank()) {
+                                HorizontalDivider()
+                                DetailFieldRow(
+                                    label = "卡组织",
+                                    value = bank.cardNetwork
                                 )
                             }
                             if (bank.holderName.isNotBlank()) {
@@ -342,6 +382,60 @@ fun ItemDetailScreen(
                 }
             }
 
+            // Encrypted Document Photos / Attachments
+            if (item.attachments.isNotEmpty()) {
+                DetailSectionCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "加密证件照 / 附件（点击预览或加防盗水印分享）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item.attachments.forEach { meta ->
+                                val bmp = attachmentBitmaps[meta.id]
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 120.dp, height = 88.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { previewAttachment = meta },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = meta.label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "解密中...",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Tags & Notes
             if (item.tags.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,6 +474,99 @@ fun ItemDetailScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
         }
+    }
+
+    val currentPreview = previewAttachment
+    if (currentPreview != null) {
+        val previewBmp = attachmentBitmaps[currentPreview.id]
+        AlertDialog(
+            onDismissRequest = { previewAttachment = null },
+            title = { Text(currentPreview.label.ifBlank { "加密证件照" }) },
+            text = {
+                if (previewBmp != null) {
+                    Image(
+                        bitmap = previewBmp.asImageBitmap(),
+                        contentDescription = currentPreview.label,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                } else {
+                    Text("图片解密中或已丢失")
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = previewBmp != null,
+                    onClick = { showWatermarkDialog = true }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("加水印分享")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { previewAttachment = null }) {
+                    Text("关闭")
+                }
+            }
+        )
+    }
+
+    if (showWatermarkDialog && currentPreview != null) {
+        val targetBmp = attachmentBitmaps[currentPreview.id]
+        AlertDialog(
+            onDismissRequest = { showWatermarkDialog = false },
+            title = { Text("添加防盗用斜向水印") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "导出前将自动平铺斜向水印，原图仍安全加密保留在本地。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = watermarkText,
+                        onValueChange = { watermarkText = it },
+                        label = { Text("自定义水印文字") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = targetBmp != null,
+                    onClick = {
+                        if (targetBmp != null) {
+                            val res = WatermarkExporter.shareWatermarkedBitmap(
+                                context = context,
+                                source = targetBmp,
+                                watermarkText = watermarkText
+                            )
+                            res.onFailure {
+                                onNotify("分享失败：${it.message ?: "未知错误"}")
+                            }
+                        }
+                        showWatermarkDialog = false
+                        previewAttachment = null
+                    }
+                ) {
+                    Text("生成并分享")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWatermarkDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 
     if (showDeleteConfirm) {

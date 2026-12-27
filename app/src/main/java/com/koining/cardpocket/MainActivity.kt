@@ -151,6 +151,7 @@ private fun CardPocketAppRoot(
                 isLoading = uiState.isLoading,
                 authError = uiState.authError,
                 biometricReadyToUnlock = uiState.biometricReadyToUnlock,
+                lockoutUntilMillis = uiState.settings.lockoutUntilMillis,
                 onCreateVault = { pwd, includeSample ->
                     viewModel.createMasterVault(pwd, includeSample)
                 },
@@ -212,7 +213,9 @@ private fun CardPocketAppRoot(
                                 },
                                 onToggleFavorite = { viewModel.toggleFavorite(item.id) },
                                 onDelete = { viewModel.moveToTrash(item.id) },
-                                onCopySensitive = viewModel::copySensitive
+                                onCopySensitive = viewModel::copySensitive,
+                                onLoadAttachment = viewModel::loadDecryptedAttachment,
+                                onNotify = viewModel::notifyMessage
                             )
                         }
                     }
@@ -231,7 +234,11 @@ private fun CardPocketAppRoot(
                                     viewModel.navigateTo(AppScreen.Home)
                                 }
                             },
-                            onSave = viewModel::saveItem
+                            onSave = viewModel::saveItem,
+                            onSaveAttachment = viewModel::saveEncryptedAttachment,
+                            onLoadAttachment = viewModel::loadDecryptedAttachment,
+                            onDeleteAttachment = viewModel::deleteAttachmentFile,
+                            onNotify = viewModel::notifyMessage
                         )
                     }
 
@@ -250,6 +257,7 @@ private fun CardPocketAppRoot(
                             onOpenOnboarding = viewModel::openOnboarding,
                             onChangeMasterPassword = viewModel::changeMasterPassword,
                             onBuildBackup = viewModel::buildEncryptedBackup,
+                            onBackupExported = viewModel::markBackupExported,
                             onImportBackup = viewModel::importEncryptedBackup,
                             onLockNow = { viewModel.lockVault("卡包已锁定") },
                             onNotify = viewModel::notifyMessage

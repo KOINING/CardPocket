@@ -183,7 +183,13 @@ fun VaultHomeScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(18.dp),
                                     elevation = 2.dp,
-                                    onClick = { onOpenItem(rem.itemId) }
+                                    onClick = {
+                                        if (rem.kind == com.koining.cardpocket.security.ReminderKind.BACKUP_RECOMMENDED) {
+                                            onOpenSettings()
+                                        } else {
+                                            onOpenItem(rem.itemId)
+                                        }
+                                    }
                                 ) {
                                     Row(
                                         modifier = Modifier

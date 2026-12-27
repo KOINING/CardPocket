@@ -30,8 +30,16 @@ data class CustomField(
 )
 
 @Serializable
+data class AttachmentMeta(
+    val id: String,
+    val label: String = "证件照",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class BankCardData(
     val bankName: String = "",
+    val cardNetwork: String = "",
     val cardCategory: String = "储蓄卡",
     val cardNumber: String = "",
     val holderName: String = "",
@@ -74,6 +82,7 @@ data class VaultItem(
     val bankCard: BankCardData? = null,
     val account: AccountData? = null,
     val customCard: CustomCardData? = null,
+    val attachments: List<AttachmentMeta> = emptyList(),
     val deletedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
@@ -93,7 +102,11 @@ data class VaultSettings(
     val preventScreenshots: Boolean = true,
     val lockOnBackground: Boolean = true,
     val biometricEnabled: Boolean = false,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val lastBackupAt: Long = 0L,
+    val changesSinceLastBackup: Int = 0,
+    val failedUnlockAttempts: Int = 0,
+    val lockoutUntilMillis: Long = 0L
 )
 
 @Serializable

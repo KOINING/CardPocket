@@ -2,6 +2,7 @@ package com.koining.cardpocket.security
 
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.data.VaultItem
+import com.koining.cardpocket.data.VaultSettings
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -9,7 +10,8 @@ import java.time.temporal.ChronoUnit
 enum class ReminderKind {
     REPAYMENT_DUE,
     CARD_EXPIRED,
-    CARD_EXPIRING_SOON
+    CARD_EXPIRING_SOON,
+    BACKUP_RECOMMENDED
 }
 
 data class CardReminder(
@@ -24,8 +26,44 @@ data class CardReminder(
 }
 
 object CardReminderAnalyzer {
+    const val BACKUP_REMINDER_TARGET_ID = "__backup_settings__"
+    const val BACKUP_INTERVAL_DAYS = 30L
+    const val BACKUP_CHANGES_THRESHOLD = 5
     private const val REPAYMENT_LOOKAHEAD_DAYS = 10L
     private const val EXPIRY_LOOKAHEAD_DAYS = 90L
+
+    fun analyzeBackupReminder(
+        activeItemCount: Int,
+        settings: VaultSettings,
+        nowMillis: Long = System.currentTimeMillis()
+    ): CardReminder? {
+        if (activeItemCount <= 0) return null
+        val thirtyDaysMs = BACKUP_INTERVAL_DAYS * 24L * 60L * 60L * 1000L
+        return when {
+            settings.changesSinceLastBackup >= BACKUP_CHANGES_THRESHOLD -> {
+                CardReminder(
+                    itemId = BACKUP_REMINDER_TARGET_ID,
+                    cardTitle = "定期备份提醒",
+                    kind = ReminderKind.BACKUP_RECOMMENDED,
+                    daysRemaining = 0L,
+                    message = "已新增/修改 ${settings.changesSinceLastBackup} 项卡片，建议导出加密备份",
+                    isUrgent = false
+                )
+            }
+            settings.lastBackupAt > 0L && (nowMillis - settings.lastBackupAt) >= thirtyDaysMs -> {
+                val days = ((nowMillis - settings.lastBackupAt) / (24L * 60L * 60L * 1000L)).coerceAtLeast(30L)
+                CardReminder(
+                    itemId = BACKUP_REMINDER_TARGET_ID,
+                    cardTitle = "定期备份提醒",
+                    kind = ReminderKind.BACKUP_RECOMMENDED,
+                    daysRemaining = 0L,
+                    message = "已超过 $days 天未导出加密备份，点击前往备份",
+                    isUrgent = false
+                )
+            }
+            else -> null
+        }
+    }
 
     fun analyze(
         items: List<VaultItem>,

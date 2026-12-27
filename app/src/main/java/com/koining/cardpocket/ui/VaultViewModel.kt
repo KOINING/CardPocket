@@ -70,8 +70,12 @@ data class VaultUiState(
         get() = items.filter { it.isTrashed }.sortedByDescending { it.deletedAt ?: 0L }
 
     val reminders: List<CardReminder>
-        get() = CardReminderAnalyzer.analyze(activeItems)
-            .filterNot { it.reminderKey in dismissedReminderKeys }
+        get() {
+            val cardReminders = CardReminderAnalyzer.analyze(activeItems)
+            val backupReminder = CardReminderAnalyzer.analyzeBackupReminder(activeItems.size, settings)
+            return (cardReminders + listOfNotNull(backupReminder))
+                .filterNot { it.reminderKey in dismissedReminderKeys }
+        }
 
     val auditReport: SecurityAuditReport
         get() = SecurityAuditAnalyzer.analyze(activeItems)
@@ -112,6 +116,7 @@ data class VaultUiState(
 
 class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = EncryptedVaultRepository(application.filesDir)
+    private val attachmentManager = com.koining.cardpocket.security.EncryptedAttachmentManager(application.filesDir)
     private val clipboardGuard = ClipboardGuard(application, viewModelScope)
     private val biometricKeyManager = BiometricKeyManager(application)
 
@@ -194,6 +199,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun unlockVault(password: String) {
+        val currentSettings = _uiState.value.settings
+        val cooldownSec = com.koining.cardpocket.security.LockoutGuard.remainingCooldownSeconds(currentSettings)
+        if (cooldownSec > 0L) {
+            _uiState.update {
+                it.copy(authError = com.koining.cardpocket.security.LockoutGuard.formatCooldownText(cooldownSec))
+            }
+            return
+        }
         if (password.isEmpty()) {
             _uiState.update { it.copy(authError = "请输入主密码") }
             return
@@ -209,10 +222,29 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             result.onSuccess { session ->
+                val resetSettings = com.koining.cardpocket.security.LockoutGuard.resetOnSuccess(_uiState.value.settings)
+                if (resetSettings != _uiState.value.settings) {
+                    _uiState.update { it.copy(settings = resetSettings) }
+                    withContext(Dispatchers.IO) { repository.saveSettings(resetSettings) }
+                }
                 completeUnlock(session, toast = null)
             }.onFailure {
+                val updatedSettings = com.koining.cardpocket.security.LockoutGuard.recordFailedAttempt(_uiState.value.settings)
+                withContext(Dispatchers.IO) { repository.saveSettings(updatedSettings) }
+                val newCooldown = com.koining.cardpocket.security.LockoutGuard.remainingCooldownSeconds(updatedSettings)
+                val msg = if (newCooldown > 0L) {
+                    com.koining.cardpocket.security.LockoutGuard.formatCooldownText(newCooldown)
+                } else {
+                    val left = com.koining.cardpocket.security.LockoutGuard.ATTEMPTS_PER_STAGE -
+                        (updatedSettings.failedUnlockAttempts % com.koining.cardpocket.security.LockoutGuard.ATTEMPTS_PER_STAGE)
+                    "主密码错误（再输错 $left 次将触发安全冷却锁定）"
+                }
                 _uiState.update {
-                    it.copy(isLoading = false, authError = "主密码错误，无法解密卡包")
+                    it.copy(
+                        isLoading = false,
+                        settings = updatedSettings,
+                        authError = msg
+                    )
                 }
             }
         }
@@ -444,14 +476,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun permanentlyDelete(itemId: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
+        val target = _uiState.value.items.find { it.id == itemId }
         val updatedList = _uiState.value.items.filterNot { it.id == itemId }
+        viewModelScope.launch(Dispatchers.IO) {
+            target?.attachments?.forEach { attachmentManager.deleteAttachment(it.id) }
+        }
         persistItems(session, updatedList, targetScreen = null, toast = "已彻底删除")
     }
 
     fun emptyTrash() {
         recordUserActivity()
         val session = unlockedSession ?: return
+        val trashed = _uiState.value.items.filter { it.isTrashed }
         val updatedList = _uiState.value.items.filterNot { it.isTrashed }
+        viewModelScope.launch(Dispatchers.IO) {
+            trashed.forEach { item ->
+                item.attachments.forEach { attachmentManager.deleteAttachment(it.id) }
+            }
+        }
         persistItems(session, updatedList, targetScreen = null, toast = "已清空回收站")
     }
 
@@ -466,23 +508,99 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         session: UnlockedVault,
         newItems: List<VaultItem>,
         targetScreen: AppScreen?,
-        toast: String?
+        toast: String?,
+        countAsBackupChange: Boolean = true
     ) {
         viewModelScope.launch {
             val newData = session.data.copy(items = newItems)
+            val updatedSettings = if (countAsBackupChange) {
+                _uiState.value.settings.copy(
+                    changesSinceLastBackup = _uiState.value.settings.changesSinceLastBackup + 1
+                )
+            } else {
+                _uiState.value.settings
+            }
             withContext(Dispatchers.IO) {
                 repository.saveVault(newData, session.key, session.salt, session.iterations)
+                if (countAsBackupChange) {
+                    repository.saveSettings(updatedSettings)
+                }
             }
             unlockedSession = session.copy(data = newData)
             _uiState.update { state ->
                 state.copy(
                     items = newItems,
+                    settings = updatedSettings,
                     currentScreen = targetScreen ?: state.currentScreen
                 )
             }
             if (toast != null) {
                 _messages.tryEmit(toast)
             }
+        }
+    }
+
+    fun markBackupExported() {
+        recordUserActivity()
+        val now = System.currentTimeMillis()
+        updateSettings {
+            it.copy(
+                lastBackupAt = now,
+                changesSinceLastBackup = 0
+            )
+        }
+        _uiState.update { state ->
+            state.copy(
+                dismissedReminderKeys = state.dismissedReminderKeys.filterNot {
+                    it.startsWith(CardReminderAnalyzer.BACKUP_REMINDER_TARGET_ID)
+                }.toSet()
+            )
+        }
+    }
+
+    fun saveEncryptedAttachment(
+        bitmap: android.graphics.Bitmap,
+        label: String,
+        onSaved: (com.koining.cardpocket.data.AttachmentMeta) -> Unit
+    ) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        viewModelScope.launch {
+            val meta = withContext(Dispatchers.IO) {
+                val jpegBytes = attachmentManager.compressBitmapToJpeg(bitmap)
+                val id = attachmentManager.saveEncryptedBytes(jpegBytes, session.key)
+                com.koining.cardpocket.data.AttachmentMeta(
+                    id = id,
+                    label = label.ifBlank { "加密证件照" }
+                )
+            }
+            onSaved(meta)
+            _messages.tryEmit("照片已加密保存到本地")
+        }
+    }
+
+    fun loadDecryptedAttachment(
+        attachmentId: String,
+        onLoaded: (android.graphics.Bitmap?) -> Unit
+    ) {
+        val session = unlockedSession
+        if (session == null) {
+            onLoaded(null)
+            return
+        }
+        viewModelScope.launch {
+            val bmp = withContext(Dispatchers.IO) {
+                attachmentManager.loadDecryptedBytes(attachmentId, session.key)
+                    .getOrNull()
+                    ?.let { attachmentManager.decodeBitmap(it) }
+            }
+            onLoaded(bmp)
+        }
+    }
+
+    fun deleteAttachmentFile(attachmentId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            attachmentManager.deleteAttachment(attachmentId)
         }
     }
 
@@ -513,6 +631,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             onResult(false, "新主密码长度至少需要 6 位")
             return
         }
+        val oldKey = unlockedSession?.key
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val oldChars = oldPassword.toCharArray()
@@ -525,6 +644,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             result.onSuccess { newSession ->
+                if (oldKey != null) {
+                    withContext(Dispatchers.IO) {
+                        attachmentManager.reEncryptAll(oldKey, newSession.key)
+                    }
+                }
                 unlockedSession = newSession
                 if (_uiState.value.settings.biometricEnabled) {
                     biometricKeyManager.clearBiometricKey()

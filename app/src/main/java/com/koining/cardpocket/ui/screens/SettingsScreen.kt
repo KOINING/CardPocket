@@ -73,6 +73,7 @@ fun SettingsScreen(
     onOpenSecurityAudit: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenOnboarding: () -> Unit = {},
+    onBackupExported: () -> Unit = {},
     onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
     onBuildBackup: (backupPwd: String, onResult: (Result<String>) -> Unit) -> Unit,
     onImportBackup: (json: String, backupPwd: String, replaceExisting: Boolean, onResult: (Boolean, String) -> Unit) -> Unit,
@@ -101,6 +102,7 @@ fun SettingsScreen(
                     out.write(content.toByteArray(Charsets.UTF_8))
                 }
             }.onSuccess {
+                onBackupExported()
                 onNotify("加密备份已成功导出")
             }.onFailure {
                 onNotify("导出备份文件失败：${it.message}")
