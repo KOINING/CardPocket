@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,9 +29,25 @@ jobs:
       - name: Run unit tests & build Debug APK
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
+      - name: Rename Debug APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CardPocket-debug.apk
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: CardPocket-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: CardPocket-debug.apk
           retention-days: 30
+
+      - name: Publish Debug APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-debug >/dev/null 2>&1; then
+            gh release upload latest-debug CardPocket-debug.apk --clobber
+          else
+            gh release create latest-debug CardPocket-debug.apk \
+              --prerelease \
+              --title "CardPocket Debug APK (Latest)" \
+              --notes "自动构建的 CardPocket Android Debug APK（ColorOS 17 视觉、纯离线 AES-256-GCM 加密、BIN 识别 + ML Kit OCR、加密证件照防盗水印、定期备份提醒与防暴力破解冷却）。"
+          fi
