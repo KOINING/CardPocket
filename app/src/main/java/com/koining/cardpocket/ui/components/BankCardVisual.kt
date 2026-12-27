@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -140,7 +141,7 @@ fun BankCardVisual(
         )
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -197,8 +198,6 @@ fun BankCardVisual(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // Metallic EMV chip with specular rim
             Box(
                 modifier = Modifier
@@ -212,8 +211,6 @@ fun BankCardVisual(
                     )
                     .border(0.8.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -248,8 +245,6 @@ fun BankCardVisual(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
