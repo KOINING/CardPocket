@@ -257,7 +257,7 @@ fun FloatingGlassIconButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     containerColor: Color? = null,
-    size: Dp = 42.dp
+    size: Dp = 44.dp
 ) {
     val isDark = isSystemInDarkTheme()
     val interaction = remember { MutableInteractionSource() }
@@ -270,36 +270,78 @@ fun FloatingGlassIconButton(
         ),
         label = "floating_icon_scale"
     )
-    val baseBg = containerColor ?: if (isDark) Color(0xFF2C2C2E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
+    val isFloating = containerColor == null
+    val floatElevation by androidx.compose.animation.core.animateDpAsState(
+        targetValue = when {
+            !isFloating -> if (pressed) 1.dp else 2.dp
+            pressed -> 4.dp
+            else -> 16.dp
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "floating_icon_elevation"
+    )
+    val contactElevation by androidx.compose.animation.core.animateDpAsState(
+        targetValue = when {
+            !isFloating -> 0.dp
+            pressed -> 1.dp
+            else -> 5.dp
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "floating_icon_contact"
+    )
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFFFFFFF)
     val pressedBg = if (isDark) {
         Color(0xFF3E3E42)
     } else if (containerColor != null) {
         Color(0xFFE3E4EA)
     } else {
-        Color(0xFFECECF0)
+        Color(0xFFF0F0F4)
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "floating_icon_bg"
     )
+    val topSheenBrush = if (isFloating) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.08f else 0.72f),
+                Color.Transparent
+            )
+        )
+    } else {
+        SolidColor(Color.Transparent)
+    }
 
     Box(
         modifier = modifier
             .size(size)
             .scale(scale)
             .shadow(
-                elevation = if (pressed) 2.dp else if (containerColor != null) 2.dp else 8.dp,
+                elevation = floatElevation,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.18f)
+            )
+            .then(
+                if (isFloating) {
+                    Modifier.shadow(
+                        elevation = contactElevation,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clip(CircleShape)
             .background(bgColor)
+            .background(topSheenBrush)
             .luminousContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = if (pressed) 0.55f else 1f,
+                intensity = if (pressed) 0.55f else 1.05f,
                 strokeWidth = 1.25.dp
             )
             .clickable(
@@ -517,26 +559,32 @@ fun FloatingGlassActionPill(
 ) {
     val isDark = isSystemInDarkTheme()
     val fillBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF2C2C2E).copy(alpha = 0.92f), Color(0xFF1C1C1E).copy(alpha = 0.92f)))
+        Brush.verticalGradient(listOf(Color(0xFF323236), Color(0xFF242428)))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Color(0xFFFAFAFC).copy(alpha = 0.86f)))
+        Brush.verticalGradient(listOf(Color.White, Color(0xFFFDFDFF)))
     }
 
     Box(
         modifier = modifier
-            .height(42.dp)
+            .height(44.dp)
             .shadow(
-                elevation = 8.dp,
+                elevation = 16.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.18f)
+            )
+            .shadow(
+                elevation = 5.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f)
             )
             .clip(CircleShape)
             .background(fillBrush)
             .luminousContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = 1f,
+                intensity = 1.05f,
                 strokeWidth = 1.25.dp
             )
     ) {
@@ -574,7 +622,26 @@ fun FloatingGlassTextButton(
         ),
         label = "white_pill_scale"
     )
-    val baseBg = containerColor ?: if (isDark) Color(0xFF2C2C2E) else Color.White
+    val isFloating = containerColor == null
+    val floatElevation by androidx.compose.animation.core.animateDpAsState(
+        targetValue = when {
+            !isFloating -> if (pressed) 1.dp else 2.dp
+            pressed -> 3.dp
+            else -> 14.dp
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "white_pill_elevation"
+    )
+    val contactElevation by androidx.compose.animation.core.animateDpAsState(
+        targetValue = when {
+            !isFloating -> 0.dp
+            pressed -> 1.dp
+            else -> 4.dp
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "white_pill_contact"
+    )
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color.White
     val pressedBg = if (isDark) {
         Color(0xFF48484D)
     } else {
@@ -592,18 +659,30 @@ fun FloatingGlassTextButton(
             .scale(scale)
             .height(height)
             .shadow(
-                elevation = if (pressed) 2.dp else if (containerColor != null) 2.dp else 6.dp,
+                elevation = floatElevation,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.13f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
+            )
+            .then(
+                if (isFloating) {
+                    Modifier.shadow(
+                        elevation = contactElevation,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.07f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.09f)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clip(CircleShape)
             .background(bgColor)
             .luminousContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = if (pressed) 0.55f else 0.9f,
-                strokeWidth = 1.1.dp
+                intensity = if (pressed) 0.55f else 1.0f,
+                strokeWidth = 1.2.dp
             )
             .clickable(
                 interactionSource = interaction,

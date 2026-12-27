@@ -163,7 +163,7 @@ fun VaultHomeScreen(
                         if (searchCollapseProgress > 0.01f) {
                             Box(
                                 modifier = Modifier
-                                    .width((42f * searchCollapseProgress).dp)
+                                    .width((44f * searchCollapseProgress).dp)
                                     .graphicsLayer {
                                         val p = searchCollapseProgress
                                         alpha = p
