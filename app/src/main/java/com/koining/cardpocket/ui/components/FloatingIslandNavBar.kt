@@ -360,42 +360,71 @@ fun FloatingAddIslandButton(
         ),
         label = "add_island_scale"
     )
+    val floatElevation by animateDpAsState(
+        targetValue = if (addPressed) 6.dp else 20.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "add_island_elevation"
+    )
+    val contactElevation by animateDpAsState(
+        targetValue = if (addPressed) 1.dp else 5.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "add_island_contact_elevation"
+    )
 
-    val bgBrush = if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF28282B).copy(alpha = 0.92f),
-                Color(0xFF1C1C1E).copy(alpha = 0.94f)
-            )
+    val bgBrush = when {
+        isDark && addPressed -> Brush.verticalGradient(
+            colors = listOf(Color(0xFF28282E), Color(0xFF1A1A1E))
         )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFFFFFFF).copy(alpha = 0.94f),
-                Color(0xFFF8F8FA).copy(alpha = 0.90f)
-            )
+        isDark -> Brush.verticalGradient(
+            colors = listOf(Color(0xFF35353B), Color(0xFF1E1E22))
+        )
+        addPressed -> Brush.verticalGradient(
+            colors = listOf(Color(0xFFF3F4F8), Color(0xFFE6E9F0))
+        )
+        else -> Brush.verticalGradient(
+            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF0F2F7))
         )
     }
+    val topSheenBrush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.92f),
+            0.65f to Color.White.copy(alpha = if (isDark) 0.04f else 0.25f),
+            1.0f to Color.Transparent
+        ),
+        center = Offset(28f, 22f),
+        radius = 120f
+    )
     val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
-    val ambientShadow = if (isDark) {
-        Color.Black.copy(alpha = 0.65f)
-    } else {
-        Color.Black.copy(alpha = 0.11f)
-    }
+    val floatAmbient = Color.Black.copy(alpha = if (isDark) 0.70f else 0.16f)
+    val floatSpot = Color.Black.copy(alpha = if (isDark) 0.78f else 0.26f)
+    val contactShadow = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f)
 
     Box(
         modifier = modifier
             .size(56.dp)
             .scale(addScale)
             .shadow(
-                elevation = 16.dp,
+                elevation = floatElevation,
                 shape = CircleShape,
-                ambientColor = ambientShadow,
-                spotColor = ambientShadow
+                ambientColor = floatAmbient,
+                spotColor = floatSpot
+            )
+            .shadow(
+                elevation = contactElevation,
+                shape = CircleShape,
+                ambientColor = contactShadow,
+                spotColor = contactShadow
             )
             .outerNavContourGlow(isDark = isDark)
             .clip(CircleShape)
             .background(bgBrush)
+            .background(topSheenBrush)
             .clickable(
                 interactionSource = addInteraction,
                 indication = null,
