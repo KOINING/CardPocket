@@ -138,16 +138,14 @@ fun ItemDetailScreen(
                                 HorizontalDivider()
                                 DetailFieldRow(
                                     label = "发卡行",
-                                    value = bank.bankName,
-                                    onCopy = { onCopySensitive("发卡行", bank.bankName) }
+                                    value = bank.bankName
                                 )
                             }
                             if (bank.holderName.isNotBlank()) {
                                 HorizontalDivider()
                                 DetailFieldRow(
                                     label = "持卡人姓名",
-                                    value = bank.holderName,
-                                    onCopy = { onCopySensitive("持卡人", bank.holderName) }
+                                    value = bank.holderName
                                 )
                             }
                             if (bank.expiryDate.isNotBlank()) {
@@ -155,7 +153,6 @@ fun ItemDetailScreen(
                                 DetailFieldRow(
                                     label = "有效期",
                                     value = bank.expiryDate,
-                                    onCopy = { onCopySensitive("有效期", bank.expiryDate) },
                                     monospace = true
                                 )
                             }
@@ -168,7 +165,6 @@ fun ItemDetailScreen(
                                     isSensitive = true,
                                     isRevealed = rev,
                                     onToggleReveal = { revealedFields["cvv"] = !rev },
-                                    onCopy = { onCopySensitive("CVV", bank.cvv) },
                                     monospace = true
                                 )
                             }
@@ -181,7 +177,6 @@ fun ItemDetailScreen(
                                     isSensitive = true,
                                     isRevealed = rev,
                                     onToggleReveal = { revealedFields["pin"] = !rev },
-                                    onCopy = { onCopySensitive("卡片密码", bank.pin) },
                                     monospace = true
                                 )
                             }

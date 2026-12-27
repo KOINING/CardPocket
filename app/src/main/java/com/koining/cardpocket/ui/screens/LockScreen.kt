@@ -177,31 +177,19 @@ fun LockScreen(
                                 strokeWidth = 3.dp
                             )
                         } else {
-                            Box(
+                            Icon(
+                                imageVector = Icons.Filled.Fingerprint,
+                                contentDescription = "点击进行指纹或面部解锁",
+                                tint = Color(0xFFD63E4D),
                                 modifier = Modifier
-                                    .size(92.dp)
+                                    .size(68.dp)
                                     .scale(fpScale)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE11D48).copy(alpha = 0.08f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = Color(0xFFE11D48).copy(alpha = 0.18f),
-                                        shape = CircleShape
-                                    )
                                     .clickable(
                                         interactionSource = fpInteraction,
                                         indication = null,
                                         onClick = onBiometricUnlock
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Fingerprint,
-                                    contentDescription = "点击进行指纹或面部解锁",
-                                    tint = Color(0xFFD63E4D),
-                                    modifier = Modifier.size(56.dp)
-                                )
-                            }
+                                    )
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(18.dp))

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fingerprint
@@ -260,9 +261,22 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("密码安全体检中心") },
-                            supportingContent = { Text("当前安全评分：$auditScore 分 · 检测弱密码、重复密码与 2FA 配置") },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.Security, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "${auditScore}分",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             },
                             modifier = Modifier.clickable { onOpenSecurityAudit() }
                         )
@@ -272,9 +286,24 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("回收站") },
-                            supportingContent = { Text("当前有 $trashedCount 项已删除卡片（保留 30 天，支持随时恢复）") },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.DeleteOutline, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (trashedCount > 0) {
+                                        Text(
+                                            text = "$trashedCount",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             },
                             modifier = Modifier.clickable { onOpenTrash() }
                         )
@@ -284,11 +313,17 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("新手引导") },
-                            supportingContent = { Text("重新浏览卡包功能与手势介绍") },
                             leadingContent = {
                                 Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Filled.AutoAwesome,
+                                    imageVector = Icons.Filled.AutoAwesome,
                                     contentDescription = null
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
                             modifier = Modifier.clickable { onOpenOnboarding() }
