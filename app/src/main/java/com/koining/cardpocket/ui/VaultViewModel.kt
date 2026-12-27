@@ -59,7 +59,8 @@ data class VaultUiState(
     val currentScreen: AppScreen = AppScreen.Home,
     val settings: VaultSettings = VaultSettings(),
     val biometricAvailable: Boolean = false,
-    val biometricReadyToUnlock: Boolean = false
+    val biometricReadyToUnlock: Boolean = false,
+    val dismissedReminderKeys: Set<String> = emptySet()
 ) {
     val activeItems: List<VaultItem>
         get() = items.filterNot { it.isTrashed }
@@ -69,6 +70,7 @@ data class VaultUiState(
 
     val reminders: List<CardReminder>
         get() = CardReminderAnalyzer.analyze(activeItems)
+            .filterNot { it.reminderKey in dismissedReminderKeys }
 
     val auditReport: SecurityAuditReport
         get() = SecurityAuditAnalyzer.analyze(activeItems)
@@ -343,6 +345,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun selectFilter(filter: VaultFilter) {
         recordUserActivity()
         _uiState.update { it.copy(activeFilter = filter) }
+    }
+
+    fun dismissReminder(reminderKey: String) {
+        recordUserActivity()
+        _uiState.update { it.copy(dismissedReminderKeys = it.dismissedReminderKeys + reminderKey) }
     }
 
     fun navigateTo(screen: AppScreen) {

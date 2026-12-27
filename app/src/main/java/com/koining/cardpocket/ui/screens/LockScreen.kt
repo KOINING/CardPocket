@@ -1,7 +1,18 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,16 +37,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,10 +77,10 @@ import androidx.compose.ui.unit.sp
 import com.koining.cardpocket.security.PasswordStrength
 import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
-import com.koining.cardpocket.ui.components.FloatingGlassTextButton
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LockScreen(
     hasVault: Boolean,
@@ -78,6 +96,12 @@ fun LockScreen(
     var showPassword by remember { mutableStateOf(false) }
     var includeSampleData by remember { mutableStateOf(true) }
     var localError by remember { mutableStateOf<String?>(null) }
+
+    // Default to biometric-first view ONLY when vault exists AND biometric is enabled & ready
+    var usePasswordMode by remember(hasVault, biometricReadyToUnlock) {
+        mutableStateOf(!hasVault || !biometricReadyToUnlock)
+    }
+    var showMoreOptionsSheet by remember { mutableStateOf(false) }
 
     val displayError = localError ?: authError
     val strength = remember(password) { PasswordUtils.evaluateStrength(password) }
@@ -102,16 +126,16 @@ fun LockScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.Center)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            // Layered 3D Fanned Card-Stack Hero Visual (ColorOS 17 Liquid Glass)
             FannedCardStackHero()
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = "CardPocket",
@@ -121,133 +145,279 @@ fun LockScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
 
-            Spacer(modifier = Modifier.height(30.dp))
+            Spacer(modifier = Modifier.height(44.dp))
 
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                elevation = 16.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    GlassPasswordField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            localError = null
-                        },
-                        placeholder = if (hasVault) "输入主密码" else "设置主密码（至少 6 位）",
-                        showPassword = showPassword,
-                        onToggleVisibility = { showPassword = !showPassword },
-                        imeAction = if (hasVault) ImeAction.Done else ImeAction.Next,
-                        onDone = { if (hasVault && !isLoading) submit() }
-                    )
-
-                    if (!hasVault && password.isNotEmpty()) {
-                        val barColor = when (strength) {
-                            PasswordStrength.WEAK -> Color(0xFFDC2626)
-                            PasswordStrength.FAIR -> Color(0xFFD97706)
-                            PasswordStrength.GOOD -> Color(0xFF2563EB)
-                            PasswordStrength.STRONG -> Color(0xFF059669)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "密码强度",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = strength.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = barColor,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = { strength.score },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(CircleShape),
-                                color = barColor
-                            )
-                        }
-                    }
-
-                    if (!hasVault) {
-                        GlassPasswordField(
-                            value = confirmPassword,
-                            onValueChange = {
-                                confirmPassword = it
-                                localError = null
-                            },
-                            placeholder = "确认主密码",
-                            showPassword = showPassword,
-                            onToggleVisibility = null,
-                            imeAction = ImeAction.Done,
-                            onDone = { if (!isLoading) submit() }
+            AnimatedContent(
+                targetState = usePasswordMode,
+                transitionSpec = {
+                    fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                },
+                label = "lock_auth_mode"
+            ) { isPasswordMode ->
+                if (!isPasswordMode && hasVault && biometricReadyToUnlock) {
+                    // Biometric-first minimalist unlock view
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val fpInteraction = remember { MutableInteractionSource() }
+                        val fpPressed by fpInteraction.collectIsPressedAsState()
+                        val fpScale by animateFloatAsState(
+                            targetValue = if (fpPressed) 0.90f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "fp_scale"
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = includeSampleData,
-                                onCheckedChange = { includeSampleData = it }
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(56.dp),
+                                strokeWidth = 3.dp
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(92.dp)
+                                    .scale(fpScale)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE11D48).copy(alpha = 0.08f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = Color(0xFFE11D48).copy(alpha = 0.18f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable(
+                                        interactionSource = fpInteraction,
+                                        indication = null,
+                                        onClick = onBiometricUnlock
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Fingerprint,
+                                    contentDescription = "点击进行指纹或面部解锁",
+                                    tint = Color(0xFFD63E4D),
+                                    modifier = Modifier.size(56.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Text(
+                            text = "点击进行指纹解锁",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (!displayError.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "预置示例卡片",
+                                text = displayError,
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(52.dp))
+
+                        TextButton(onClick = { showMoreOptionsSheet = true }) {
+                            Text(
+                                text = "更多选项",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-
-                    if (!displayError.isNullOrBlank()) {
-                        Text(
-                            text = displayError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-
-                    if (isLoading) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            contentAlignment = Alignment.Center
+                } else {
+                    // Master password login / first-time vault creation card
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        LiquidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(26.dp),
+                            elevation = 4.dp
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
-                        }
-                    } else {
-                        LiquidGlassPrimaryButton(
-                            text = if (hasVault) "解锁卡包" else "创建卡包",
-                            onClick = { submit() },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                GlassPasswordField(
+                                    value = password,
+                                    onValueChange = {
+                                        password = it
+                                        localError = null
+                                    },
+                                    placeholder = if (hasVault) "输入主密码" else "设置主密码（至少 6 位）",
+                                    showPassword = showPassword,
+                                    onToggleVisibility = { showPassword = !showPassword },
+                                    imeAction = if (hasVault) ImeAction.Done else ImeAction.Next,
+                                    onDone = { if (hasVault && !isLoading) submit() }
+                                )
 
-                    if (hasVault && biometricReadyToUnlock && !isLoading) {
-                        FloatingGlassTextButton(
-                            text = "指纹 / 面部快速解锁",
-                            leadingIcon = Icons.Filled.Fingerprint,
-                            onClick = onBiometricUnlock,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        )
+                                if (!hasVault && password.isNotEmpty()) {
+                                    val barColor = when (strength) {
+                                        PasswordStrength.WEAK -> Color(0xFFDC2626)
+                                        PasswordStrength.FAIR -> Color(0xFFD97706)
+                                        PasswordStrength.GOOD -> Color(0xFF2563EB)
+                                        PasswordStrength.STRONG -> Color(0xFF059669)
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "密码强度",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = strength.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = barColor,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { strength.score },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(CircleShape),
+                                            color = barColor
+                                        )
+                                    }
+                                }
+
+                                if (!hasVault) {
+                                    GlassPasswordField(
+                                        value = confirmPassword,
+                                        onValueChange = {
+                                            confirmPassword = it
+                                            localError = null
+                                        },
+                                        placeholder = "确认主密码",
+                                        showPassword = showPassword,
+                                        onToggleVisibility = null,
+                                        imeAction = ImeAction.Done,
+                                        onDone = { if (!isLoading) submit() }
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = includeSampleData,
+                                            onCheckedChange = { includeSampleData = it }
+                                        )
+                                        Text(
+                                            text = "预置示例卡片",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                if (!displayError.isNullOrBlank()) {
+                                    Text(
+                                        text = displayError,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                }
+
+                                if (isLoading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(52.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(26.dp),
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    }
+                                } else {
+                                    LiquidGlassPrimaryButton(
+                                        text = if (hasVault) "解锁卡包" else "创建卡包",
+                                        onClick = { submit() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+
+                        if (hasVault && biometricReadyToUnlock) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            TextButton(onClick = { showMoreOptionsSheet = true }) {
+                                Text(
+                                    text = "更多选项",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
+                }
+            }
+        }
+    }
+
+    if (showMoreOptionsSheet) {
+        ModalBottomSheet(onDismissRequest = { showMoreOptionsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = "选择解锁方式",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+                ListItem(
+                    headlineContent = { Text("主密码解锁", fontWeight = FontWeight.Medium) },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.Key,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        showMoreOptionsSheet = false
+                        usePasswordMode = true
+                    }
+                )
+                if (biometricReadyToUnlock) {
+                    ListItem(
+                        headlineContent = { Text("指纹 / 面部解锁", fontWeight = FontWeight.Medium) },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.Fingerprint,
+                                contentDescription = null,
+                                tint = Color(0xFFD63E4D)
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            showMoreOptionsSheet = false
+                            usePasswordMode = false
+                            onBiometricUnlock()
+                        }
+                    )
                 }
             }
         }
@@ -306,24 +476,24 @@ private fun FannedCardStackHero() {
                 .height(104.dp)
                 .offset(y = 10.dp)
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 16.dp,
                     shape = cardShape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f)
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
                 )
                 .clip(cardShape)
                 .background(
                     if (isDark) {
                         Brush.verticalGradient(
-                            listOf(Color(0xFF1F2A3F).copy(alpha = 0.92f), Color(0xFF0F172A).copy(alpha = 0.94f))
+                            listOf(Color(0xFF242428).copy(alpha = 0.94f), Color(0xFF161618).copy(alpha = 0.96f))
                         )
                     } else {
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.94f), Color(0xFFEEF4FF).copy(alpha = 0.88f))
+                            listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF5F5F7).copy(alpha = 0.92f))
                         )
                     }
                 )
                 .border(
-                    width = 1.2.dp,
+                    width = 1.1.dp,
                     brush = Brush.linearGradient(
                         listOf(Color.White.copy(alpha = 0.98f), Color.White.copy(alpha = 0.25f))
                     ),
@@ -331,7 +501,6 @@ private fun FannedCardStackHero() {
                 )
                 .padding(14.dp)
         ) {
-            // Gold EMV chip
             Box(
                 modifier = Modifier
                     .width(28.dp)
@@ -345,24 +514,22 @@ private fun FannedCardStackHero() {
                     )
             )
 
-            // Center-right lock crest badge
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .align(Alignment.TopEnd)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.Lock,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
-            // Minimal masked dots motif at bottom
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -395,8 +562,8 @@ private fun GlassPasswordField(
     onDone: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val fieldBg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.65f) else Color(0xFFF1F5FB)
-    val fieldBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)
+    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F5)
+    val fieldBorder = if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E5EA)
 
     Row(
         modifier = Modifier

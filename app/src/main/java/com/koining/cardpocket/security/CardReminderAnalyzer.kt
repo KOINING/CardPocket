@@ -19,7 +19,9 @@ data class CardReminder(
     val daysRemaining: Long,
     val message: String,
     val isUrgent: Boolean
-)
+) {
+    val reminderKey: String get() = "${itemId}_${kind.name}"
+}
 
 object CardReminderAnalyzer {
     private const val REPAYMENT_LOOKAHEAD_DAYS = 10L

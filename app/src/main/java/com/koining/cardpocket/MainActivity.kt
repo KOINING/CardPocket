@@ -175,6 +175,7 @@ private fun CardPocketAppRoot(
                             onAddItem = { type -> viewModel.navigateTo(AppScreen.Edit(null, type)) },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onCopySensitive = viewModel::copySensitive,
+                            onDismissReminder = viewModel::dismissReminder,
                             onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
                             onOpenSettings = { viewModel.navigateTo(AppScreen.Settings) },
                             onLockNow = { viewModel.lockVault("卡包已锁定") },
