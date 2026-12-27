@@ -1441,9 +1441,9 @@ fun LuminousSwitch(
 
     val trackColor by animateColorAsState(
         targetValue = when {
-            !enabled && checked -> if (isDark) Color(0xFFF5F5F7).copy(alpha = 0.35f) else Color(0xFF111111).copy(alpha = 0.30f)
+            !enabled && checked -> Color(0xFF0066FF).copy(alpha = 0.35f)
             !enabled -> if (isDark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
-            checked -> if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+            checked -> Color(0xFF0066FF)
             else -> if (isDark) Color(0xFF3A3A3C) else Color(0xFFE2E2E7)
         },
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
@@ -1451,7 +1451,6 @@ fun LuminousSwitch(
     )
     val thumbColor = when {
         !enabled -> if (isDark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.85f)
-        checked && isDark -> Color(0xFF111111)
         else -> Color.White
     }
 
