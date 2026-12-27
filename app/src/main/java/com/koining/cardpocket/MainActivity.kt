@@ -364,6 +364,21 @@ private fun CardPocketAppRoot(
                     }
                 )
                 ListItem(
+                    headlineContent = { Text("谷歌账号", fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text("专属保存 Gmail、密码、地区/用途、辅助邮箱、2FA 与 8 位备用恢复码") },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.Key,
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color(0xFF4285F4)
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        showAddSheet = false
+                        viewModel.navigateTo(AppScreen.Edit(null, ItemType.GOOGLE_ACCOUNT))
+                    }
+                )
+                ListItem(
                     headlineContent = { Text("账号与密码", fontWeight = FontWeight.SemiBold) },
                     supportingContent = { Text("保存网站/应用登录信息，支持 TOTP 动态码与强密码生成") },
                     leadingContent = {

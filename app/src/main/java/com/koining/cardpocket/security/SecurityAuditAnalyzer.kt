@@ -47,16 +47,22 @@ object SecurityAuditAnalyzer {
         val activeItems = items.filterNot { it.isTrashed }
         val issues = mutableListOf<SecurityAuditIssue>()
 
-        val accounts = activeItems.filter { it.type == ItemType.ACCOUNT && it.account != null }
+        val accountEntries = activeItems.mapNotNull { item ->
+            when {
+                item.type == ItemType.ACCOUNT && item.account != null ->
+                    Triple(item, item.account.password, item.account.totpSecret)
+                item.type == ItemType.GOOGLE_ACCOUNT && item.googleAccount != null ->
+                    Triple(item, item.googleAccount.password, item.googleAccount.totpSecret)
+                else -> null
+            }
+        }
         val passwordGroups = mutableMapOf<String, MutableList<VaultItem>>()
 
         var weakPasswordCount = 0
         var missing2FaCount = 0
         var weakPinCount = 0
 
-        for (item in accounts) {
-            val acc = item.account ?: continue
-            val pwd = acc.password
+        for ((item, pwd, totpSecret) in accountEntries) {
             if (pwd.isNotEmpty()) {
                 passwordGroups.getOrPut(pwd) { mutableListOf() }.add(item)
                 val strength = PasswordUtils.evaluateStrength(pwd)
@@ -72,7 +78,7 @@ object SecurityAuditAnalyzer {
                     )
                 }
             }
-            if (acc.totpSecret.isBlank()) {
+            if (totpSecret.isBlank()) {
                 missing2FaCount++
                 issues += SecurityAuditIssue(
                     itemId = item.id,
@@ -137,7 +143,7 @@ object SecurityAuditAnalyzer {
         return SecurityAuditReport(
             score = score,
             ratingLabel = rating,
-            totalAccounts = accounts.size,
+            totalAccounts = accountEntries.size,
             weakPasswordCount = weakPasswordCount,
             reusedPasswordCount = reusedPasswordCount,
             weakPinCount = weakPinCount,

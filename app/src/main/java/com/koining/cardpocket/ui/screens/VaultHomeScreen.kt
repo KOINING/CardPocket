@@ -1,6 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,14 +83,15 @@ fun VaultHomeScreen(
     val reminders = uiState.reminders
     val totalCount = active.size
     val bankCount = active.count { it.type == ItemType.BANK_CARD }
+    val googleCount = active.count { it.type == ItemType.GOOGLE_ACCOUNT }
     val accountCount = active.count { it.type == ItemType.ACCOUNT }
     val customCount = active.count { it.type == ItemType.CUSTOM_CARD }
 
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
             FloatingIslandTopBar(
-                title = "CardPocket 卡包",
-                subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 账号 $accountCount · 证件 $customCount",
+                title = "CardPocket",
+                subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 谷歌 $googleCount · 账号 $accountCount · 证件 $customCount",
                 actions = {
                     FloatingGlassIconButton(
                         icon = Icons.Filled.Lock,
@@ -102,7 +104,7 @@ fun VaultHomeScreen(
             LiquidGlassSearchBar(
                 query = uiState.searchQuery,
                 onQueryChange = onSearchChange,
-                placeholder = "搜索银行卡、账号、标签或备注...",
+                placeholder = "搜索银行卡、谷歌账号、密码或标签...",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
@@ -282,7 +284,8 @@ fun VaultHomeScreen(
                     androidx.compose.runtime.mutableStateOf(false)
                 }
                 val bankCards = filtered.filter { it.type == ItemType.BANK_CARD && it.bankCard != null }
-                val nonBankItems = filtered.filter { it.type != ItemType.BANK_CARD }
+                val googleAccounts = filtered.filter { it.type == ItemType.GOOGLE_ACCOUNT && it.googleAccount != null }
+                val otherItems = filtered.filter { it.type != ItemType.BANK_CARD && it.type != ItemType.GOOGLE_ACCOUNT }
                 val useStackedDeck = bankCards.size >= com.koining.cardpocket.ui.components.BANK_CARD_STACK_THRESHOLD &&
                     uiState.searchQuery.isBlank() &&
                     (uiState.activeFilter == VaultFilter.ALL || uiState.activeFilter == VaultFilter.FAVORITES)
@@ -297,6 +300,7 @@ fun VaultHomeScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // 1. Bank Cards section
                     if (useStackedDeck) {
                         item(key = "bank_card_deck") {
                             com.koining.cardpocket.ui.components.StackedBankCardDeck(
@@ -308,64 +312,101 @@ fun VaultHomeScreen(
                                 onCopyCardNumber = { number -> onCopySensitive("银行卡号", number) }
                             )
                         }
-                        items(nonBankItems, key = { it.id }) { item ->
-                            when (item.type) {
-                                ItemType.ACCOUNT -> {
-                                    AccountOrCustomListCard(
-                                        item = item,
-                                        onClick = { onOpenItem(item.id) },
-                                        onToggleFavorite = { onToggleFavorite(item.id) },
-                                        onQuickCopy = {
-                                            val acc = item.account
-                                            if (acc != null) {
-                                                when {
-                                                    acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
-                                                    acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
-                                                }
-                                            }
-                                        },
-                                        copyContentDescription = "复制密码"
-                                    )
-                                }
-
-                                ItemType.CUSTOM_CARD -> {
-                                    AccountOrCustomListCard(
-                                        item = item,
-                                        onClick = { onOpenItem(item.id) },
-                                        onToggleFavorite = { onToggleFavorite(item.id) },
-                                        onQuickCopy = {
-                                            val custom = item.customCard
-                                            if (custom != null && custom.identifierNumber.isNotBlank()) {
-                                                onCopySensitive("编号/卡号", custom.identifierNumber)
-                                            }
-                                        },
-                                        copyContentDescription = "复制编号"
-                                    )
-                                }
-
-                                ItemType.BANK_CARD -> Unit
+                    } else if (bankCards.isNotEmpty()) {
+                        items(bankCards, key = { it.id }) { item ->
+                            val bankData = item.bankCard
+                            if (bankData != null) {
+                                BankCardVisual(
+                                    title = item.title,
+                                    bankCard = bankData,
+                                    isFavorite = item.isFavorite,
+                                    revealNumber = false,
+                                    onClick = { onOpenItem(item.id) },
+                                    onToggleFavorite = { onToggleFavorite(item.id) },
+                                    onCopyCardNumber = {
+                                        onCopySensitive("银行卡号", bankData.cardNumber)
+                                    }
+                                )
                             }
                         }
-                    } else {
-                        items(filtered, key = { it.id }) { item ->
-                            when (item.type) {
-                                ItemType.BANK_CARD -> {
-                                    val bankData = item.bankCard
-                                    if (bankData != null) {
-                                        BankCardVisual(
-                                            title = item.title,
-                                            bankCard = bankData,
-                                            isFavorite = item.isFavorite,
-                                            revealNumber = false,
-                                            onClick = { onOpenItem(item.id) },
-                                            onToggleFavorite = { onToggleFavorite(item.id) },
-                                            onCopyCardNumber = {
-                                                onCopySensitive("银行卡号", bankData.cardNumber)
-                                            }
-                                        )
+                    }
+
+                    // 2. Dedicated Google Accounts Section (谷歌账号区)
+                    if (googleAccounts.isNotEmpty()) {
+                        item(key = "google_accounts_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "谷歌账号区",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${googleAccounts.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF4285F4),
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF4285F4).copy(alpha = 0.12f))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "+ 添加谷歌账号",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onAddItem(ItemType.GOOGLE_ACCOUNT) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        items(googleAccounts, key = { it.id }) { item ->
+                            GoogleAccountListCard(
+                                item = item,
+                                onClick = { onOpenItem(item.id) },
+                                onToggleFavorite = { onToggleFavorite(item.id) },
+                                onQuickCopy = {
+                                    val g = item.googleAccount
+                                    if (g != null) {
+                                        when {
+                                            g.email.isNotBlank() -> onCopySensitive("Gmail 邮箱", g.email)
+                                            g.password.isNotBlank() -> onCopySensitive("谷歌密码", g.password)
+                                        }
                                     }
                                 }
+                            )
+                        }
+                    }
 
+                    // 3. Other Accounts & Custom Cards
+                    if (otherItems.isNotEmpty()) {
+                        if (bankCards.isNotEmpty() || googleAccounts.isNotEmpty()) {
+                            item(key = "other_items_header") {
+                                Text(
+                                    text = "其他账号与证件",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        items(otherItems, key = { it.id }) { item ->
+                            when (item.type) {
                                 ItemType.ACCOUNT -> {
                                     AccountOrCustomListCard(
                                         item = item,
@@ -398,10 +439,134 @@ fun VaultHomeScreen(
                                         copyContentDescription = "复制编号"
                                     )
                                 }
+
+                                ItemType.BANK_CARD, ItemType.GOOGLE_ACCOUNT -> Unit
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleAccountListCard(
+    item: VaultItem,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onQuickCopy: () -> Unit
+) {
+    val g = item.googleAccount ?: return
+    val googleBlue = Color(0xFF4285F4)
+
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        elevation = 8.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(googleBlue.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "G",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = googleBlue
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (g.email.isNotBlank()) {
+                    Text(
+                        text = g.email,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (g.region.isNotBlank()) {
+                        Text(
+                            text = g.region,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = googleBlue,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(googleBlue.copy(alpha = 0.10f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (g.purpose.isNotBlank()) {
+                        Text(
+                            text = g.purpose,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (g.totpSecret.isNotBlank()) {
+                        Text(
+                            text = "2FA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF059669),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF059669).copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            IconButton(onClick = onQuickCopy, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "复制 Gmail",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = "收藏",
+                    tint = if (item.isFavorite) Color(0xFFEAB308) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }

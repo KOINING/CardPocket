@@ -7,6 +7,7 @@ import java.util.UUID
 @Serializable
 enum class ItemType(val displayName: String) {
     BANK_CARD("银行卡"),
+    GOOGLE_ACCOUNT("谷歌账号"),
     ACCOUNT("账号密码"),
     CUSTOM_CARD("证件与卡片")
 }
@@ -52,6 +53,18 @@ data class BankCardData(
 )
 
 @Serializable
+data class GoogleAccountData(
+    val email: String = "",
+    val password: String = "",
+    val recoveryEmail: String = "",
+    val recoveryPhone: String = "",
+    val region: String = "美区",
+    val purpose: String = "主号",
+    val totpSecret: String = "",
+    val backupCodes: String = ""
+)
+
+@Serializable
 data class AccountData(
     val serviceName: String = "",
     val websiteUrl: String = "",
@@ -80,6 +93,7 @@ data class VaultItem(
     val isFavorite: Boolean = false,
     val notes: String = "",
     val bankCard: BankCardData? = null,
+    val googleAccount: GoogleAccountData? = null,
     val account: AccountData? = null,
     val customCard: CustomCardData? = null,
     val attachments: List<AttachmentMeta> = emptyList(),
@@ -180,6 +194,26 @@ object SampleDataProvider {
                 ),
                 createdAt = now - 1500,
                 updatedAt = now - 1500
+            ),
+            VaultItem(
+                type = ItemType.GOOGLE_ACCOUNT,
+                title = "Google 主号（美区）",
+                subtitle = "koining.main@gmail.com",
+                tags = listOf("谷歌", "美区", "主号"),
+                isFavorite = true,
+                notes = "Play 商店美区与日常 AI 工具主力账号",
+                googleAccount = GoogleAccountData(
+                    email = "koining.main@gmail.com",
+                    password = "Gg#8vR4!kP2mX9@w",
+                    recoveryEmail = "backup.safe@outlook.com",
+                    recoveryPhone = "+1 415-555-0192",
+                    region = "美区",
+                    purpose = "主号",
+                    totpSecret = "JBSWY3DPEHPK3PXP",
+                    backupCodes = "4829 1037\n7391 2846\n5104 9283\n8642 1950"
+                ),
+                createdAt = now - 1800,
+                updatedAt = now - 1800
             ),
             VaultItem(
                 type = ItemType.ACCOUNT,

@@ -54,7 +54,10 @@ fun TotpHubScreen(
 ) {
     val totpItems = remember(items) {
         items.filter {
-            !it.isTrashed && it.type == ItemType.ACCOUNT && !it.account?.totpSecret.isNullOrBlank()
+            !it.isTrashed && (
+                (it.type == ItemType.ACCOUNT && !it.account?.totpSecret.isNullOrBlank()) ||
+                (it.type == ItemType.GOOGLE_ACCOUNT && !it.googleAccount?.totpSecret.isNullOrBlank())
+            )
         }
     }
 
@@ -102,7 +105,7 @@ fun TotpHubScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "在任意账号密码卡片中填写 TOTP 密钥（Base32 或 otpauth:// 链接），即可在此统一查看与一键复制 6 位动态验证码。",
+                                text = "在任意谷歌账号或账号密码卡片中填写 TOTP 密钥（Base32 或 otpauth:// 链接），即可在此统一查看与一键复制 6 位动态验证码。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -130,9 +133,17 @@ fun TotpHubScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(totpItems, key = { it.id }) { item ->
-                        val acc = item.account ?: return@items
-                        val totpResult = remember(acc.totpSecret, tickSecond) {
-                            TotpGenerator.generateCode(acc.totpSecret, nowMillis)
+                        val secret = when (item.type) {
+                            ItemType.GOOGLE_ACCOUNT -> item.googleAccount?.totpSecret.orEmpty()
+                            else -> item.account?.totpSecret.orEmpty()
+                        }
+                        if (secret.isBlank()) return@items
+                        val sub = when (item.type) {
+                            ItemType.GOOGLE_ACCOUNT -> item.googleAccount?.email.orEmpty()
+                            else -> item.account?.let { a -> a.username.ifBlank { a.email.ifBlank { a.serviceName } } }.orEmpty()
+                        }
+                        val totpResult = remember(secret, tickSecond) {
+                            TotpGenerator.generateCode(secret, nowMillis)
                         }
 
                         LiquidGlassCard(
@@ -160,7 +171,6 @@ fun TotpHubScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        val sub = acc.username.ifBlank { acc.email.ifBlank { acc.serviceName } }
                                         if (sub.isNotBlank()) {
                                             Text(
                                                 text = sub,

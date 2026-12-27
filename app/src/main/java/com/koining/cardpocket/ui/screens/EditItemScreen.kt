@@ -82,6 +82,7 @@ import com.koining.cardpocket.data.BankCardData
 import com.koining.cardpocket.data.CardColorTheme
 import com.koining.cardpocket.data.CustomCardData
 import com.koining.cardpocket.data.CustomField
+import com.koining.cardpocket.data.GoogleAccountData
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.security.BankBinDatabase
@@ -129,6 +130,17 @@ fun EditItemScreen(
     var colorTheme by remember { mutableStateOf(existingItem?.bankCard?.colorTheme ?: CardColorTheme.SAPPHIRE) }
     var lastAutoBankName by remember { mutableStateOf<String?>(null) }
     var detectedBinSummary by remember { mutableStateOf<String?>(null) }
+
+    // Google Account states
+    var googleEmail by remember { mutableStateOf(existingItem?.googleAccount?.email.orEmpty()) }
+    var googlePassword by remember { mutableStateOf(existingItem?.googleAccount?.password.orEmpty()) }
+    var googleRecoveryEmail by remember { mutableStateOf(existingItem?.googleAccount?.recoveryEmail.orEmpty()) }
+    var googleRecoveryPhone by remember { mutableStateOf(existingItem?.googleAccount?.recoveryPhone.orEmpty()) }
+    var googleRegion by remember { mutableStateOf(existingItem?.googleAccount?.region ?: "美区") }
+    var googlePurpose by remember { mutableStateOf(existingItem?.googleAccount?.purpose ?: "主号") }
+    var googleTotpSecret by remember { mutableStateOf(existingItem?.googleAccount?.totpSecret.orEmpty()) }
+    var googleBackupCodes by remember { mutableStateOf(existingItem?.googleAccount?.backupCodes.orEmpty()) }
+    var showGooglePassword by remember { mutableStateOf(false) }
 
     // Account states
     var serviceName by remember { mutableStateOf(existingItem?.account?.serviceName.orEmpty()) }
@@ -244,7 +256,7 @@ fun EditItemScreen(
                         }
                     }
 
-                    ItemType.ACCOUNT -> Unit
+                    ItemType.ACCOUNT, ItemType.GOOGLE_ACCOUNT -> Unit
                 }
             },
             onError = { err ->
@@ -289,6 +301,7 @@ fun EditItemScreen(
         val resolvedTitle = title.trim().ifBlank {
             when (itemType) {
                 ItemType.BANK_CARD -> bankName.trim()
+                ItemType.GOOGLE_ACCOUNT -> googleEmail.trim().ifBlank { "Google 账号" }
                 ItemType.ACCOUNT -> serviceName.trim()
                 ItemType.CUSTOM_CARD -> customCategory.trim()
             }
@@ -306,6 +319,9 @@ fun EditItemScreen(
 
         val subtitle = when (itemType) {
             ItemType.BANK_CARD -> listOf(bankName.trim(), cardNetwork.trim(), cardCategory.trim())
+                .filter { it.isNotEmpty() }
+                .joinToString(" · ")
+            ItemType.GOOGLE_ACCOUNT -> listOf(googleEmail.trim(), googleRegion.trim(), googlePurpose.trim())
                 .filter { it.isNotEmpty() }
                 .joinToString(" · ")
             ItemType.ACCOUNT -> username.trim().ifBlank { email.trim() }
@@ -333,6 +349,18 @@ fun EditItemScreen(
                     billingDay = billingDay.trim(),
                     repaymentDay = repaymentDay.trim(),
                     colorTheme = colorTheme
+                )
+            } else null,
+            googleAccount = if (itemType == ItemType.GOOGLE_ACCOUNT) {
+                GoogleAccountData(
+                    email = googleEmail.trim(),
+                    password = googlePassword,
+                    recoveryEmail = googleRecoveryEmail.trim(),
+                    recoveryPhone = googleRecoveryPhone.trim(),
+                    region = googleRegion.trim(),
+                    purpose = googlePurpose.trim(),
+                    totpSecret = googleTotpSecret.trim(),
+                    backupCodes = googleBackupCodes.trim()
                 )
             } else null,
             account = if (itemType == ItemType.ACCOUNT) {
@@ -566,6 +594,135 @@ fun EditItemScreen(
                             )
                         }
                     }
+                }
+
+                ItemType.GOOGLE_ACCOUNT -> {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; validationError = null },
+                        label = { Text("账号备注名（如：Google 美区主号）*") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = googleEmail,
+                        onValueChange = { googleEmail = it },
+                        label = { Text("Gmail 邮箱（如 name@gmail.com）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = googlePassword,
+                        onValueChange = { googlePassword = it },
+                        label = { Text("登录密码") },
+                        singleLine = true,
+                        visualTransformation = if (showGooglePassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            Row {
+                                IconButton(onClick = { showGeneratorDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = "生成强密码",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = { showGooglePassword = !showGooglePassword }) {
+                                    Icon(
+                                        imageVector = if (showGooglePassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = "切换显示"
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "账号地区",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("美区", "日区", "港区", "新加坡", "英国", "土耳其", "其他").forEach { r ->
+                            FilterChip(
+                                selected = googleRegion == r,
+                                onClick = { googleRegion = r },
+                                label = { Text(r) }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "账号用途",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("主号", "AI 专用", "Play 商店", "工作", "备用").forEach { p ->
+                            FilterChip(
+                                selected = googlePurpose == p,
+                                onClick = { googlePurpose = p },
+                                label = { Text(p) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = googleRecoveryEmail,
+                        onValueChange = { googleRecoveryEmail = it },
+                        label = { Text("辅助邮箱（用于找回账号）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = googleRecoveryPhone,
+                        onValueChange = { googleRecoveryPhone = it },
+                        label = { Text("绑定手机号") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = googleTotpSecret,
+                        onValueChange = { googleTotpSecret = it },
+                        label = { Text("2FA 两步验证密钥 (TOTP Secret 或 otpauth://)") },
+                        supportingText = {
+                            if (googleTotpSecret.isNotBlank()) {
+                                val preview = com.koining.cardpocket.security.TotpGenerator.generateCode(googleTotpSecret)
+                                preview.onSuccess {
+                                    Text("有效密钥 · 当前动态码：${it.formattedCode}")
+                                }.onFailure {
+                                    Text(
+                                        text = "密钥格式无效（需要 Base32 密钥或 otpauth:// 链接）",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            } else {
+                                Text("绑定后自动同步至底部「动态码」Tab，每 30 秒生成 6 位验证码")
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = googleBackupCodes,
+                        onValueChange = { googleBackupCodes = it },
+                        label = { Text("8 位备用恢复码 (Google Backup Codes)") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 ItemType.ACCOUNT -> {
@@ -937,8 +1094,13 @@ fun EditItemScreen(
         PasswordGeneratorDialog(
             onDismiss = { showGeneratorDialog = false },
             onApply = { generated ->
-                password = generated
-                showAccountPassword = true
+                if (itemType == ItemType.GOOGLE_ACCOUNT) {
+                    googlePassword = generated
+                    showGooglePassword = true
+                } else {
+                    password = generated
+                    showAccountPassword = true
+                }
                 showGeneratorDialog = false
             }
         )

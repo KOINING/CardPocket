@@ -181,4 +181,27 @@ class AdvancedFeaturesTest {
             )
         )
     }
+
+    @Test
+    fun googleAccount_isAuditedForWeakPasswordAndMissing2Fa() {
+        val items = listOf(
+            com.koining.cardpocket.data.VaultItem(
+                type = com.koining.cardpocket.data.ItemType.GOOGLE_ACCOUNT,
+                title = "Google 备用号",
+                googleAccount = com.koining.cardpocket.data.GoogleAccountData(
+                    email = "test.alt@gmail.com",
+                    password = "password123",
+                    recoveryEmail = "recovery@outlook.com",
+                    region = "日区",
+                    purpose = "备用",
+                    totpSecret = "",
+                    backupCodes = "1234 5678"
+                )
+            )
+        )
+        val report = SecurityAuditAnalyzer.analyze(items)
+        assertEquals(1, report.totalAccounts)
+        assertEquals(1, report.weakPasswordCount)
+        assertEquals(1, report.missing2FaCount)
+    }
 }

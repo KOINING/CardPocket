@@ -231,6 +231,129 @@ fun ItemDetailScreen(
                     }
                 }
 
+                ItemType.GOOGLE_ACCOUNT -> {
+                    val g = item.googleAccount
+                    if (g != null) {
+                        val googleBlue = Color(0xFF4285F4)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = googleBlue.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Google · ${g.region.ifBlank { "默认地区" }}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = googleBlue,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (g.purpose.isNotBlank()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = g.purpose,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (g.email.isNotBlank()) {
+                                Text(
+                                    text = g.email,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (g.totpSecret.isNotBlank()) {
+                            LiveTotpCard(
+                                secret = g.totpSecret,
+                                onCopyCode = { code -> onCopySensitive("Google 动态验证码 (TOTP)", code) }
+                            )
+                        }
+
+                        DetailSectionCard {
+                            var hasPrev = false
+                            if (g.email.isNotBlank()) {
+                                DetailFieldRow(
+                                    label = "Gmail 邮箱",
+                                    value = g.email,
+                                    onCopy = { onCopySensitive("Gmail 邮箱", g.email) }
+                                )
+                                hasPrev = true
+                            }
+                            if (g.password.isNotBlank()) {
+                                if (hasPrev) HorizontalDivider()
+                                val rev = revealedFields["google_pwd"] == true
+                                val strength = PasswordUtils.evaluateStrength(g.password)
+                                DetailFieldRow(
+                                    label = "登录密码",
+                                    value = g.password,
+                                    isSensitive = true,
+                                    isRevealed = rev,
+                                    onToggleReveal = { revealedFields["google_pwd"] = !rev },
+                                    onCopy = { onCopySensitive("谷歌密码", g.password) },
+                                    monospace = true,
+                                    badgeText = "强度：${strength.label}",
+                                    badgeColor = when (strength) {
+                                        PasswordStrength.WEAK -> Color(0xFFDC2626)
+                                        PasswordStrength.FAIR -> Color(0xFFD97706)
+                                        PasswordStrength.GOOD -> Color(0xFF2563EB)
+                                        PasswordStrength.STRONG -> Color(0xFF059669)
+                                    }
+                                )
+                                hasPrev = true
+                            }
+                            if (g.recoveryEmail.isNotBlank()) {
+                                if (hasPrev) HorizontalDivider()
+                                DetailFieldRow(
+                                    label = "辅助邮箱",
+                                    value = g.recoveryEmail,
+                                    onCopy = { onCopySensitive("辅助邮箱", g.recoveryEmail) }
+                                )
+                                hasPrev = true
+                            }
+                            if (g.recoveryPhone.isNotBlank()) {
+                                if (hasPrev) HorizontalDivider()
+                                DetailFieldRow(
+                                    label = "绑定手机号",
+                                    value = g.recoveryPhone,
+                                    onCopy = { onCopySensitive("绑定手机号", g.recoveryPhone) }
+                                )
+                                hasPrev = true
+                            }
+                            if (g.backupCodes.isNotBlank()) {
+                                if (hasPrev) HorizontalDivider()
+                                val rev = revealedFields["google_backup_codes"] == true
+                                DetailFieldRow(
+                                    label = "8 位备用恢复码 (Backup Codes)",
+                                    value = g.backupCodes,
+                                    isSensitive = true,
+                                    isRevealed = rev,
+                                    onToggleReveal = { revealedFields["google_backup_codes"] = !rev },
+                                    onCopy = { onCopySensitive("Google 备用恢复码", g.backupCodes) },
+                                    monospace = true
+                                )
+                            }
+                        }
+                    }
+                }
+
                 ItemType.ACCOUNT -> {
                     val acc = item.account
                     if (acc != null) {

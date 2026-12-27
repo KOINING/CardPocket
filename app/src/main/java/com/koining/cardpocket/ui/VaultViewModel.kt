@@ -34,6 +34,7 @@ enum class VaultFilter(val label: String) {
     ALL("全部"),
     FAVORITES("收藏"),
     BANK_CARD("银行卡"),
+    GOOGLE_ACCOUNT("谷歌账号"),
     ACCOUNT("账号密码"),
     CUSTOM_CARD("证件卡片")
 }
@@ -89,6 +90,7 @@ data class VaultUiState(
                         VaultFilter.ALL -> true
                         VaultFilter.FAVORITES -> item.isFavorite
                         VaultFilter.BANK_CARD -> item.type == ItemType.BANK_CARD
+                        VaultFilter.GOOGLE_ACCOUNT -> item.type == ItemType.GOOGLE_ACCOUNT
                         VaultFilter.ACCOUNT -> item.type == ItemType.ACCOUNT
                         VaultFilter.CUSTOM_CARD -> item.type == ItemType.CUSTOM_CARD
                     }
@@ -101,6 +103,11 @@ data class VaultUiState(
                         item.tags.any { it.lowercase().contains(q) } ||
                         (item.bankCard?.bankName?.lowercase()?.contains(q) == true) ||
                         (item.bankCard?.cardNumber?.contains(q) == true) ||
+                        (item.googleAccount?.email?.lowercase()?.contains(q) == true) ||
+                        (item.googleAccount?.recoveryEmail?.lowercase()?.contains(q) == true) ||
+                        (item.googleAccount?.recoveryPhone?.lowercase()?.contains(q) == true) ||
+                        (item.googleAccount?.region?.lowercase()?.contains(q) == true) ||
+                        (item.googleAccount?.purpose?.lowercase()?.contains(q) == true) ||
                         (item.account?.serviceName?.lowercase()?.contains(q) == true) ||
                         (item.account?.username?.lowercase()?.contains(q) == true) ||
                         (item.account?.email?.lowercase()?.contains(q) == true) ||
