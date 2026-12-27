@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -97,7 +96,7 @@ enum class MainTab(
  * - Fluid sliding liquid pill indicator supporting both tap and horizontal finger drag.
  */
 @Composable
-fun ColorOsFloatingNavBar(
+fun FloatingIslandNavBar(
     selectedTab: MainTab,
     hasAuditWarning: Boolean,
     onSelectTab: (MainTab) -> Unit,
@@ -130,24 +129,6 @@ fun ColorOsFloatingNavBar(
         )
     }
 
-    val glassRimBrush = if (isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.12f)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White,
-                Color(0xFFDCDCE0).copy(alpha = 0.55f),
-                Color.White.copy(alpha = 0.85f)
-            )
-        )
-    }
-
     val activePillBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
@@ -162,12 +143,6 @@ fun ColorOsFloatingNavBar(
                 Color(0xFF111111).copy(alpha = 0.05f)
             )
         )
-    }
-
-    val activePillRim = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.Black.copy(alpha = 0.04f)
     }
 
     val ambientShadow = if (isDark) {
@@ -196,6 +171,12 @@ fun ColorOsFloatingNavBar(
                 )
                 .clip(CircleShape)
                 .background(glassSurfaceBrush)
+                .luminousContourGlow(
+                    shape = CircleShape,
+                    isDark = isDark,
+                    intensity = 1f,
+                    strokeWidth = 1.25.dp
+                )
                 .padding(5.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -222,7 +203,7 @@ fun ColorOsFloatingNavBar(
                             stiffness = Spring.StiffnessMediumLow
                         )
                     },
-                    label = "coloros17_liquid_pill_offset"
+                    label = "liquid_pill_offset"
                 )
 
                 val pillScaleX by animateFloatAsState(
@@ -386,11 +367,6 @@ fun FloatingAddIslandButton(
     } else {
         Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F6F8)))
     }
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.06f)))
-    } else {
-        Brush.linearGradient(listOf(Color.White, Color(0xFFDCDCE0).copy(alpha = 0.70f)))
-    }
     val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
     Box(
@@ -405,6 +381,12 @@ fun FloatingAddIslandButton(
             )
             .clip(CircleShape)
             .background(bgBrush)
+            .luminousContourGlow(
+                shape = CircleShape,
+                isDark = isDark,
+                intensity = 1f,
+                strokeWidth = 1.25.dp
+            )
             .clickable(
                 interactionSource = addInteraction,
                 indication = null,

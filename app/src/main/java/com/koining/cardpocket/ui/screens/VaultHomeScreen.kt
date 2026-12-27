@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,7 +47,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -71,12 +73,13 @@ import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.ui.VaultFilter
 import com.koining.cardpocket.ui.VaultUiState
 import com.koining.cardpocket.ui.components.BankCardVisual
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassIconButton
-import com.koining.cardpocket.ui.components.FloatingIslandTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LiquidGlassSearchBar
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,12 +113,12 @@ fun VaultHomeScreen(
     val scrollFraction by remember {
         androidx.compose.runtime.derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
+            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
         }
     }
     val isScrolledDown by remember {
         androidx.compose.runtime.derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80
         }
     }
     LaunchedEffect(isScrolledDown) {
@@ -124,200 +127,227 @@ fun VaultHomeScreen(
         }
     }
     val showCompactSearchIcon = isScrolledDown && uiState.searchQuery.isBlank() && !isSearchManuallyExpanded
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 80.dp
+    var isBankDeckExpanded by remember { mutableStateOf(false) }
 
-    ColorOs17AmbientBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
-            com.koining.cardpocket.ui.components.CollapsingBlurTopBar(
-                title = "CardPocket",
-                subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 谷歌 $googleCount · 账号 $accountCount · 证件 $customCount",
-                scrollFraction = scrollFraction,
-                actions = {
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "CardPocket",
+                    subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 谷歌 $googleCount · 账号 $accountCount · 证件 $customCount",
+                    scrollFraction = scrollFraction,
+                    actions = {
+                        AnimatedVisibility(
+                            visible = showCompactSearchIcon,
+                            enter = fadeIn(tween(220)) + scaleIn(
+                                initialScale = 0.65f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.72f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ),
+                            exit = fadeOut(tween(150)) + scaleOut(
+                                targetScale = 0.65f,
+                                animationSpec = tween(150)
+                            )
+                        ) {
+                            FloatingGlassIconButton(
+                                icon = Icons.Filled.Search,
+                                contentDescription = "展开搜索",
+                                onClick = {
+                                    isSearchManuallyExpanded = true
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(0)
+                                    }
+                                }
+                            )
+                        }
+                        FloatingGlassIconButton(
+                            icon = Icons.Filled.Lock,
+                            contentDescription = "立即锁定",
+                            onClick = onLockNow
+                        )
+                    }
+                )
+            }
+        ) {
+            val bankCards = filtered.filter { it.type == ItemType.BANK_CARD && it.bankCard != null }
+            val googleAccounts = filtered.filter { it.type == ItemType.GOOGLE_ACCOUNT && it.googleAccount != null }
+            val otherItems = filtered.filter { it.type != ItemType.BANK_CARD && it.type != ItemType.GOOGLE_ACCOUNT }
+            val useStackedDeck = bankCards.size >= com.koining.cardpocket.ui.components.BANK_CARD_STACK_THRESHOLD &&
+                uiState.searchQuery.isBlank() &&
+                (uiState.activeFilter == VaultFilter.ALL || uiState.activeFilter == VaultFilter.FAVORITES)
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topPadding,
+                    bottom = 114.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "search_bar") {
                     AnimatedVisibility(
-                        visible = showCompactSearchIcon,
-                        enter = fadeIn(tween(220)) + scaleIn(
-                            initialScale = 0.65f,
+                        visible = !showCompactSearchIcon,
+                        enter = expandVertically(
+                            expandFrom = Alignment.Top,
                             animationSpec = spring(
-                                dampingRatio = 0.72f,
+                                dampingRatio = 0.86f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) + fadeIn(tween(220)) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = tween(220)
+                        ),
+                        exit = shrinkVertically(
+                            shrinkTowards = Alignment.Top,
+                            animationSpec = spring(
+                                dampingRatio = 0.92f,
                                 stiffness = Spring.StiffnessMedium
                             )
-                        ),
-                        exit = fadeOut(tween(150)) + scaleOut(
-                            targetScale = 0.65f,
+                        ) + fadeOut(tween(150)) + scaleOut(
+                            targetScale = 0.94f,
                             animationSpec = tween(150)
                         )
                     ) {
-                        FloatingGlassIconButton(
-                            icon = Icons.Filled.Search,
-                            contentDescription = "展开搜索",
-                            onClick = {
-                                isSearchManuallyExpanded = true
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
-                                }
-                            }
+                        LiquidGlassSearchBar(
+                            query = uiState.searchQuery,
+                            onQueryChange = onSearchChange,
+                            placeholder = "搜索银行卡、谷歌账号、密码或标签..."
                         )
                     }
-                    FloatingGlassIconButton(
-                        icon = Icons.Filled.Lock,
-                        contentDescription = "立即锁定",
-                        onClick = onLockNow
-                    )
                 }
-            )
 
-            AnimatedVisibility(
-                visible = !showCompactSearchIcon,
-                enter = expandVertically(
-                    expandFrom = Alignment.Top,
-                    animationSpec = spring(
-                        dampingRatio = 0.86f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) + fadeIn(tween(220)) + scaleIn(
-                    initialScale = 0.94f,
-                    animationSpec = tween(220)
-                ),
-                exit = shrinkVertically(
-                    shrinkTowards = Alignment.Top,
-                    animationSpec = spring(
-                        dampingRatio = 0.92f,
-                        stiffness = Spring.StiffnessMedium
-                    )
-                ) + fadeOut(tween(150)) + scaleOut(
-                    targetScale = 0.94f,
-                    animationSpec = tween(150)
-                )
-            ) {
-                LiquidGlassSearchBar(
-                    query = uiState.searchQuery,
-                    onQueryChange = onSearchChange,
-                    placeholder = "搜索银行卡、谷歌账号、密码或标签...",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                VaultFilter.entries.forEach { filter ->
-                    LiquidGlassChip(
-                        label = filter.label,
-                        selected = uiState.activeFilter == filter,
-                        onClick = { onSelectFilter(filter) }
-                    )
-                }
-            }
-
-            if (reminders.isNotEmpty() && uiState.searchQuery.isBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    reminders.take(2).forEach { rem ->
-                        key(rem.reminderKey) {
-                            val dismissState = rememberSwipeToDismissBoxState(
-                                confirmValueChange = { value ->
-                                    if (value == SwipeToDismissBoxValue.StartToEnd ||
-                                        value == SwipeToDismissBoxValue.EndToStart
-                                    ) {
-                                        onDismissReminder(rem.reminderKey)
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
+                item(key = "filter_chips") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        VaultFilter.entries.forEach { filter ->
+                            LiquidGlassChip(
+                                label = filter.label,
+                                selected = uiState.activeFilter == filter,
+                                onClick = { onSelectFilter(filter) }
                             )
-                            val accent = if (rem.isUrgent) Color(0xFFE53935) else Color(0xFFF59E0B)
+                        }
+                    }
+                }
 
-                            SwipeToDismissBox(
-                                state = dismissState,
-                                backgroundContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .padding(horizontal = 20.dp),
-                                        contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
-                                            Alignment.CenterStart
-                                        } else {
-                                            Alignment.CenterEnd
+                if (reminders.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                    item(key = "reminders_section") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            reminders.take(2).forEach { rem ->
+                                key(rem.reminderKey) {
+                                    val dismissState = rememberSwipeToDismissBoxState(
+                                        confirmValueChange = { value ->
+                                            if (value == SwipeToDismissBoxValue.StartToEnd ||
+                                                value == SwipeToDismissBoxValue.EndToStart
+                                            ) {
+                                                onDismissReminder(rem.reminderKey)
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                    )
+                                    val accent = if (rem.isUrgent) Color(0xFFE53935) else Color(0xFFF59E0B)
+
+                                    SwipeToDismissBox(
+                                        state = dismissState,
+                                        backgroundContent = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    .padding(horizontal = 20.dp),
+                                                contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
+                                                    Alignment.CenterStart
+                                                } else {
+                                                    Alignment.CenterEnd
+                                                }
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Close,
+                                                        contentDescription = "移除通知",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = "忽略提醒",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        LiquidGlassCard(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(18.dp),
+                                            elevation = 2.dp,
+                                            onClick = {
+                                                if (rem.kind == com.koining.cardpocket.security.ReminderKind.BACKUP_RECOMMENDED) {
+                                                    onOpenSettings()
+                                                } else {
+                                                    onOpenItem(rem.itemId)
+                                                }
+                                            }
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = "移除通知",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "忽略提醒",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            ) {
-                                LiquidGlassCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    elevation = 2.dp,
-                                    onClick = {
-                                        if (rem.kind == com.koining.cardpocket.security.ReminderKind.BACKUP_RECOMMENDED) {
-                                            onOpenSettings()
-                                        } else {
-                                            onOpenItem(rem.itemId)
-                                        }
-                                    }
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(accent.copy(alpha = 0.12f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.NotificationsActive,
-                                                contentDescription = null,
-                                                tint = accent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = rem.cardTitle,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = rem.message,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(accent.copy(alpha = 0.12f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.NotificationsActive,
+                                                        contentDescription = null,
+                                                        tint = accent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = rem.cardTitle,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = rem.message,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -325,71 +355,51 @@ fun VaultHomeScreen(
                         }
                     }
                 }
-            }
 
-            if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 32.dp, end = 32.dp, bottom = 104.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp)
-                    ) {
-                        Column(
+                if (filtered.isEmpty()) {
+                    item(key = "empty_state") {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(horizontal = 16.dp, vertical = 48.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = if (active.isEmpty()) "卡包还是空的" else "没有找到匹配的卡片",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (active.isEmpty()) {
-                                    "点击右下角悬浮「+」按钮添加您的第一张银行卡、账号密码或证件卡片"
-                                } else {
-                                    "请尝试更换搜索关键词或切换分类筛选"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (active.isEmpty()) {
-                                com.koining.cardpocket.ui.components.FloatingGlassTextButton(
-                                    text = "加载示例卡片体验",
-                                    onClick = onLoadSamples
-                                )
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = if (active.isEmpty()) "卡包还是空的" else "没有找到匹配的卡片",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (active.isEmpty()) {
+                                            "点击右下角悬浮「+」按钮添加您的第一张银行卡、账号密码或证件卡片"
+                                        } else {
+                                            "请尝试更换搜索关键词或切换分类筛选"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (active.isEmpty()) {
+                                        com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                            text = "加载示例卡片体验",
+                                            onClick = onLoadSamples
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            } else {
-                var isBankDeckExpanded by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(false)
-                }
-                val bankCards = filtered.filter { it.type == ItemType.BANK_CARD && it.bankCard != null }
-                val googleAccounts = filtered.filter { it.type == ItemType.GOOGLE_ACCOUNT && it.googleAccount != null }
-                val otherItems = filtered.filter { it.type != ItemType.BANK_CARD && it.type != ItemType.GOOGLE_ACCOUNT }
-                val useStackedDeck = bankCards.size >= com.koining.cardpocket.ui.components.BANK_CARD_STACK_THRESHOLD &&
-                    uiState.searchQuery.isBlank() &&
-                    (uiState.activeFilter == VaultFilter.ALL || uiState.activeFilter == VaultFilter.FAVORITES)
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 6.dp,
-                        bottom = 114.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                } else {
                     // 1. Bank Cards section
                     if (useStackedDeck) {
                         item(key = "bank_card_deck") {

@@ -20,7 +20,7 @@ import com.koining.cardpocket.data.SampleDataProvider
 import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.data.VaultSettings
 import com.koining.cardpocket.security.SecurityAuditAnalyzer
-import com.koining.cardpocket.ui.components.ColorOsFloatingNavBar
+import com.koining.cardpocket.ui.components.FloatingIslandNavBar
 import com.koining.cardpocket.ui.components.MainTab
 import com.koining.cardpocket.ui.screens.EditItemScreen
 import com.koining.cardpocket.ui.screens.ItemDetailScreen
@@ -177,7 +177,7 @@ class AppScreenshotsTest {
                         .align(Alignment.BottomEnd)
                         .padding(end = 22.dp, bottom = 92.dp)
                 )
-                ColorOsFloatingNavBar(
+                FloatingIslandNavBar(
                     selectedTab = MainTab.VAULT,
                     hasAuditWarning = state.auditReport.score < 75,
                     onSelectTab = {},
@@ -204,7 +204,7 @@ class AppScreenshotsTest {
                         .align(Alignment.BottomEnd)
                         .padding(end = 22.dp, bottom = 92.dp)
                 )
-                ColorOsFloatingNavBar(
+                FloatingIslandNavBar(
                     selectedTab = MainTab.TOTP,
                     hasAuditWarning = true,
                     onSelectTab = {},
@@ -225,7 +225,7 @@ class AppScreenshotsTest {
                     onBack = null,
                     onFixItem = { _, _ -> }
                 )
-                ColorOsFloatingNavBar(
+                FloatingIslandNavBar(
                     selectedTab = MainTab.AUDIT,
                     hasAuditWarning = report.score < 75,
                     onSelectTab = {},
@@ -262,7 +262,7 @@ class AppScreenshotsTest {
                     onLockNow = {},
                     onNotify = {}
                 )
-                ColorOsFloatingNavBar(
+                FloatingIslandNavBar(
                     selectedTab = MainTab.SETTINGS,
                     hasAuditWarning = true,
                     onSelectTab = {},

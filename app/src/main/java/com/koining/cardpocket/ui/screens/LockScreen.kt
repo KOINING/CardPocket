@@ -76,7 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koining.cardpocket.security.PasswordStrength
 import com.koining.cardpocket.security.PasswordUtils
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
 
@@ -136,7 +136,7 @@ fun LockScreen(
         }
     }
 
-    ColorOs17AmbientBackground(
+    LuminousAmbientBackground(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
@@ -456,7 +456,7 @@ fun LockScreen(
             containerColor = Color.Transparent,
             dragHandle = null
         ) {
-            com.koining.cardpocket.ui.components.ColorOs17FloatingSheetContainer(
+            com.koining.cardpocket.ui.components.FloatingSheetContainer(
                 title = "选择解锁方式",
                 subtitle = "所有验证均在本地离线完成"
             ) {

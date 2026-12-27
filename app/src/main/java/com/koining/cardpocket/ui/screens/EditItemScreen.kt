@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,13 +48,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -91,7 +91,9 @@ import com.koining.cardpocket.security.OnDeviceOcrScanner
 import com.koining.cardpocket.security.PasswordGeneratorConfig
 import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.ui.components.BankCardVisual
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.FloatingGlassTextButton
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.theme.cardGradientColors
 import java.util.UUID
 
@@ -389,30 +391,42 @@ fun EditItemScreen(
         onSave(resultItem)
     }
 
-    com.koining.cardpocket.ui.components.ColorOs17AmbientBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
-        ) {
-            com.koining.cardpocket.ui.components.FloatingIslandTopBar(
-                title = if (isEditing) "编辑${itemType.displayName}" else "新增${itemType.displayName}",
-                onBack = onBack,
-                actions = {
-                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
-                        text = "保存",
-                        onClick = { saveNow() }
-                    )
-                }
-            )
+    val scrollState = rememberScrollState()
+    val scrollFraction by remember {
+        derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
+    }
 
+    com.koining.cardpocket.ui.components.LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { scrollState.value },
+            modifier = Modifier.imePadding(),
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = if (isEditing) "编辑${itemType.displayName}" else "新增${itemType.displayName}",
+                    scrollFraction = scrollFraction,
+                    onBack = onBack,
+                    actions = {
+                        FloatingGlassTextButton(
+                            text = "保存",
+                            onClick = { saveNow() }
+                        )
+                    }
+                )
+            }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Spacer(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(74.dp)
+                )
             if (!validationError.isNullOrBlank()) {
                 Text(
                     text = validationError!!,
@@ -486,7 +500,7 @@ fun EditItemScreen(
                         }
                     }
 
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = title,
                         onValueChange = { title = it; validationError = null },
                         label = { Text("卡片名称（如：招行工资卡）*") },
@@ -494,7 +508,7 @@ fun EditItemScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = cardNumber,
                         onValueChange = { newVal ->
                             cardNumber = newVal
@@ -516,7 +530,7 @@ fun EditItemScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = bankName,
                         onValueChange = { bankName = it },
                         label = { Text("发卡银行（如：招商银行）") },
@@ -534,7 +548,7 @@ fun EditItemScreen(
                         }
                     }
 
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = holderName,
                         onValueChange = { holderName = it },
                         label = { Text("持卡人姓名") },
@@ -546,14 +560,14 @@ fun EditItemScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedTextField(
+                        LuminousFormField(
                             value = expiryDate,
                             onValueChange = { expiryDate = it },
                             label = { Text("有效期 (MM/YY)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
+                        LuminousFormField(
                             value = cvv,
                             onValueChange = { cvv = it },
                             label = { Text("安全码 (CVV)") },
@@ -563,7 +577,7 @@ fun EditItemScreen(
                         )
                     }
 
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = pin,
                         onValueChange = { pin = it },
                         label = { Text("交易/查询密码（加密保存）") },
@@ -578,14 +592,14 @@ fun EditItemScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            OutlinedTextField(
+                            LuminousFormField(
                                 value = billingDay,
                                 onValueChange = { billingDay = it },
                                 label = { Text("账单日（如 15日）") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            LuminousFormField(
                                 value = repaymentDay,
                                 onValueChange = { repaymentDay = it },
                                 label = { Text("还款日（如 05日）") },
@@ -597,14 +611,14 @@ fun EditItemScreen(
                 }
 
                 ItemType.GOOGLE_ACCOUNT -> {
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = title,
                         onValueChange = { title = it; validationError = null },
                         label = { Text("账号备注名（如：Google 美区主号）*") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = googleEmail,
                         onValueChange = { googleEmail = it },
                         label = { Text("Gmail 邮箱（如 name@gmail.com）") },
@@ -612,7 +626,7 @@ fun EditItemScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = googlePassword,
                         onValueChange = { googlePassword = it },
                         label = { Text("登录密码") },
@@ -678,7 +692,7 @@ fun EditItemScreen(
                         }
                     }
 
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = googleRecoveryEmail,
                         onValueChange = { googleRecoveryEmail = it },
                         label = { Text("辅助邮箱（用于找回账号）") },
@@ -686,7 +700,7 @@ fun EditItemScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = googleRecoveryPhone,
                         onValueChange = { googleRecoveryPhone = it },
                         label = { Text("绑定手机号") },
@@ -694,7 +708,7 @@ fun EditItemScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = googleTotpSecret,
                         onValueChange = { googleTotpSecret = it },
                         label = { Text("2FA 两步验证密钥 (TOTP Secret 或 otpauth://)") },
@@ -716,7 +730,7 @@ fun EditItemScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = googleBackupCodes,
                         onValueChange = { googleBackupCodes = it },
                         label = { Text("8 位备用恢复码 (Google Backup Codes)") },
@@ -726,28 +740,28 @@ fun EditItemScreen(
                 }
 
                 ItemType.ACCOUNT -> {
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = title,
                         onValueChange = { title = it; validationError = null },
                         label = { Text("标题（如：GitHub 账号）*") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = serviceName,
                         onValueChange = { serviceName = it },
                         label = { Text("应用或网站名称") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = username,
                         onValueChange = { username = it },
                         label = { Text("用户名 / 登录账号") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = password,
                         onValueChange = { password = it },
                         label = { Text("登录密码") },
@@ -772,7 +786,7 @@ fun EditItemScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = totpSecret,
                         onValueChange = { totpSecret = it },
                         label = { Text("两步验证密钥 (TOTP Secret 或 otpauth://)") },
@@ -794,7 +808,7 @@ fun EditItemScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = email,
                         onValueChange = { email = it },
                         label = { Text("绑定邮箱") },
@@ -802,7 +816,7 @@ fun EditItemScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = phone,
                         onValueChange = { phone = it },
                         label = { Text("绑定手机号") },
@@ -810,7 +824,7 @@ fun EditItemScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = websiteUrl,
                         onValueChange = { websiteUrl = it },
                         label = { Text("网站地址 (URL)") },
@@ -818,7 +832,7 @@ fun EditItemScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = recoveryNote,
                         onValueChange = { recoveryNote = it },
                         label = { Text("安全问题 / 2FA 恢复码") },
@@ -843,7 +857,7 @@ fun EditItemScreen(
                             onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
                         )
                     }
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = title,
                         onValueChange = { title = it; validationError = null },
                         label = { Text("卡片标题（如：身份证 / 家庭 Wi-Fi）*") },
@@ -859,14 +873,14 @@ fun EditItemScreen(
                             )
                         }
                     }
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = customCategory,
                         onValueChange = { customCategory = it },
                         label = { Text("自定义分类名称") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    LuminousFormField(
                         value = identifierNumber,
                         onValueChange = { identifierNumber = it },
                         label = { Text("主编号 / 证件号 / 卡号") },
@@ -911,7 +925,7 @@ fun EditItemScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    LuminousFormField(
                                         value = field.label,
                                         onValueChange = { customFields[idx] = field.copy(label = it) },
                                         label = { Text("字段名") },
@@ -926,7 +940,7 @@ fun EditItemScreen(
                                         )
                                     }
                                 }
-                                OutlinedTextField(
+                                LuminousFormField(
                                     value = field.value,
                                     onValueChange = { customFields[idx] = field.copy(value = it) },
                                     label = { Text("字段内容") },
@@ -941,7 +955,7 @@ fun EditItemScreen(
                                         text = "敏感字段（默认遮罩隐藏）",
                                         style = MaterialTheme.typography.bodySmall
                                     )
-                                    Switch(
+                                    com.koining.cardpocket.ui.components.LuminousSwitch(
                                         checked = field.isSensitive,
                                         onCheckedChange = {
                                             customFields[idx] = field.copy(isSensitive = it)
@@ -1040,7 +1054,7 @@ fun EditItemScreen(
             }
 
             // Common fields: Tags, Favorite, Notes
-            OutlinedTextField(
+            LuminousFormField(
                 value = tagsText,
                 onValueChange = { tagsText = it },
                 label = { Text("标签（逗号或空格分隔，如：常用, 工作）") },
@@ -1058,13 +1072,13 @@ fun EditItemScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
-                Switch(
+                com.koining.cardpocket.ui.components.LuminousSwitch(
                     checked = isFavorite,
                     onCheckedChange = { isFavorite = it }
                 )
             }
 
-            OutlinedTextField(
+            LuminousFormField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("备注信息") },
@@ -1127,72 +1141,68 @@ private fun PasswordGeneratorDialog(
 
     var preview by remember { mutableStateOf(regenerate()) }
 
-    AlertDialog(
+    com.koining.cardpocket.ui.components.LuminousDialog(
+        title = "随机强密码生成器",
         onDismissRequest = onDismiss,
-        title = { Text("随机强密码生成器") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+        confirmText = "使用此密码",
+        onConfirm = { onApply(preview) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = preview,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
+                    Text(
+                        text = preview,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { preview = regenerate() }) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "重新生成",
+                            tint = Color(0xFF0066FF)
                         )
-                        IconButton(onClick = { preview = regenerate() }) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "重新生成"
-                            )
-                        }
                     }
                 }
-
-                Text(
-                    text = "密码长度：${length.toInt()} 位（强度：${PasswordUtils.evaluateStrength(preview).label}）",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Slider(
-                    value = length,
-                    onValueChange = {
-                        length = it
-                        preview = regenerate()
-                    },
-                    valueRange = 8f..32f,
-                    steps = 23
-                )
-
-                GeneratorOptionRow("包含大写字母 (A-Z)", upper) { upper = it; preview = regenerate() }
-                GeneratorOptionRow("包含小写字母 (a-z)", lower) { lower = it; preview = regenerate() }
-                GeneratorOptionRow("包含数字 (0-9)", digits) { digits = it; preview = regenerate() }
-                GeneratorOptionRow("包含特殊符号 (!@#...)", symbols) { symbols = it; preview = regenerate() }
-                GeneratorOptionRow("排除易混淆字符 (0/O/1/l/I)", excludeAmbiguous) {
-                    excludeAmbiguous = it; preview = regenerate()
-                }
             }
-        },
-        confirmButton = {
-            Button(onClick = { onApply(preview) }) {
-                Text("使用此密码")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
+
+            Text(
+                text = "密码长度：${length.toInt()} 位（强度：${PasswordUtils.evaluateStrength(preview).label}）",
+                style = MaterialTheme.typography.labelMedium
+            )
+            Slider(
+                value = length,
+                onValueChange = {
+                    length = it
+                    preview = regenerate()
+                },
+                valueRange = 8f..32f,
+                steps = 23,
+                colors = androidx.compose.material3.SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color(0xFF0066FF),
+                    inactiveTrackColor = Color(0xFFD1D1D6)
+                )
+            )
+
+            GeneratorOptionRow("包含大写字母 (A-Z)", upper) { upper = it; preview = regenerate() }
+            GeneratorOptionRow("包含小写字母 (a-z)", lower) { lower = it; preview = regenerate() }
+            GeneratorOptionRow("包含数字 (0-9)", digits) { digits = it; preview = regenerate() }
+            GeneratorOptionRow("包含特殊符号 (!@#...)", symbols) { symbols = it; preview = regenerate() }
+            GeneratorOptionRow("排除易混淆字符 (0/O/1/l/I)", excludeAmbiguous) {
+                excludeAmbiguous = it; preview = regenerate()
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -1207,7 +1217,62 @@ private fun GeneratorOptionRow(
             .clickable { onCheckedChange(!checked) },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = androidx.compose.material3.CheckboxDefaults.colors(
+                checkedColor = Color(0xFF0066FF),
+                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                checkmarkColor = Color.White
+            )
+        )
         Text(text = label, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun LuminousFormField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null
+) {
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color.White
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.material3.TextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label,
+            singleLine = singleLine,
+            minLines = minLines,
+            keyboardOptions = keyboardOptions,
+            visualTransformation = visualTransformation,
+            trailingIcon = trailingIcon,
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = fieldBg,
+                unfocusedContainerColor = fieldBg,
+                disabledContainerColor = fieldBg,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = Color(0xFF0066FF),
+                focusedLabelColor = Color(0xFF0066FF),
+                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (supportingText != null) {
+            Box(modifier = Modifier.padding(horizontal = 6.dp)) {
+                supportingText()
+            }
+        }
     }
 }

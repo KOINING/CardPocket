@@ -5,8 +5,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -43,24 +43,42 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -71,7 +89,7 @@ import androidx.compose.ui.unit.sp
  * keeping content cards razor-sharp and readable without colored background wash.
  */
 @Composable
-fun ColorOs17AmbientBackground(
+fun LuminousAmbientBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -84,8 +102,61 @@ fun ColorOs17AmbientBackground(
 }
 
 /**
+ * ColorOS 17 Contour Glow (流光轮廓):
+ * Dual-peak directional pure-white diagonal specular edge glow + soft inner bloom
+ * drawn strictly inside the clipped rounded/pill shape (no dark or gray outlines).
+ */
+fun Modifier.luminousContourGlow(
+    shape: Shape,
+    isDark: Boolean,
+    intensity: Float = 1f,
+    strokeWidth: Dp = 1.25.dp
+): Modifier = this.drawWithContent {
+    drawContent()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val topPeak = ((if (isDark) 0.40f else 0.96f) * intensity).coerceIn(0f, 1f)
+    val bottomPeak = ((if (isDark) 0.20f else 0.62f) * intensity).coerceIn(0f, 1f)
+    val midLow = ((if (isDark) 0.03f else 0.06f) * intensity).coerceIn(0f, 1f)
+    val bloomScale = if (isDark) 0.42f else 0.46f
+
+    val rimBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = topPeak),
+            0.24f to Color.White.copy(alpha = topPeak * 0.48f),
+            0.48f to Color.White.copy(alpha = midLow),
+            0.74f to Color.White.copy(alpha = bottomPeak * 0.45f),
+            1.00f to Color.White.copy(alpha = bottomPeak)
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height)
+    )
+    val bloomBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = topPeak * bloomScale),
+            0.28f to Color.White.copy(alpha = topPeak * bloomScale * 0.35f),
+            0.50f to Color.White.copy(alpha = 0f),
+            0.76f to Color.White.copy(alpha = bottomPeak * bloomScale * 0.35f),
+            1.00f to Color.White.copy(alpha = bottomPeak * bloomScale)
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height)
+    )
+
+    drawOutline(
+        outline = outline,
+        brush = bloomBrush,
+        style = Stroke(width = strokeWidth.toPx() * 2.4f)
+    )
+    drawOutline(
+        outline = outline,
+        brush = rimBrush,
+        style = Stroke(width = strokeWidth.toPx())
+    )
+}
+
+/**
  * ColorOS 17 Solid High-Legibility Content Card:
- * Pure #FFFFFF surface (#1C1C1E dark) with ultra-subtle neutral hairline & soft elevation,
+ * Pure #FFFFFF surface (#1C1C1E dark) with directional Contour Glow & soft elevation,
  * plus fluid spring press-scale feedback.
  */
 @Composable
@@ -115,12 +186,6 @@ fun LiquidGlassCard(
         else -> Color(0xFFFFFFFF)
     }
 
-    val borderColor = when {
-        tintColor != null -> tintColor.copy(alpha = if (isDark) 0.28f else 0.16f)
-        isDark -> Color.White.copy(alpha = 0.07f)
-        else -> Color(0xFF000000).copy(alpha = 0.04f)
-    }
-
     val shadowColor = if (isDark) {
         Color.Black.copy(alpha = 0.45f)
     } else {
@@ -138,7 +203,12 @@ fun LiquidGlassCard(
             )
             .clip(shape)
             .background(bgColor)
-            .border(width = 0.8.dp, color = borderColor, shape = shape)
+            .luminousContourGlow(
+                shape = shape,
+                isDark = isDark,
+                intensity = if (isDark) 0.75f else 0.85f,
+                strokeWidth = 1.dp
+            )
             .let {
                 if (onClick != null) {
                     it.clickable(
@@ -156,7 +226,7 @@ fun LiquidGlassCard(
 
 /**
  * ColorOS 17 Floating Luminous Glass Circular Icon Button (e.g. Back, Lock).
- * Uses translucent frosted white + specular rim highlight + crisp #111111 icon.
+ * Uses translucent frosted white + directional Contour Glow + crisp #111111 icon.
  */
 @Composable
 fun FloatingGlassIconButton(
@@ -182,12 +252,7 @@ fun FloatingGlassIconButton(
     val fillBrush = if (isDark) {
         Brush.verticalGradient(listOf(Color(0xFF2C2C2E).copy(alpha = 0.92f), Color(0xFF1C1C1E).copy(alpha = 0.92f)))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF7F7F9).copy(alpha = 0.92f)))
-    }
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f)))
-    } else {
-        Brush.linearGradient(listOf(Color.White, Color(0xFFDCDCE0).copy(alpha = 0.65f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Color(0xFFFAFAFC).copy(alpha = 0.86f)))
     }
 
     Box(
@@ -202,6 +267,12 @@ fun FloatingGlassIconButton(
             )
             .clip(CircleShape)
             .background(fillBrush)
+            .luminousContourGlow(
+                shape = CircleShape,
+                isDark = isDark,
+                intensity = 1f,
+                strokeWidth = 1.25.dp
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -288,12 +359,7 @@ fun FloatingGlassActionPill(
     val fillBrush = if (isDark) {
         Brush.verticalGradient(listOf(Color(0xFF2C2C2E).copy(alpha = 0.92f), Color(0xFF1C1C1E).copy(alpha = 0.92f)))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF7F7F9).copy(alpha = 0.92f)))
-    }
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f)))
-    } else {
-        Brush.linearGradient(listOf(Color.White, Color(0xFFDCDCE0).copy(alpha = 0.65f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Color(0xFFFAFAFC).copy(alpha = 0.86f)))
     }
 
     Box(
@@ -307,6 +373,12 @@ fun FloatingGlassActionPill(
             )
             .clip(CircleShape)
             .background(fillBrush)
+            .luminousContourGlow(
+                shape = CircleShape,
+                isDark = isDark,
+                intensity = 1f,
+                strokeWidth = 1.25.dp
+            )
     ) {
         Row(
             modifier = Modifier
@@ -355,6 +427,12 @@ fun FloatingGlassTextButton(
             )
             .clip(CircleShape)
             .background(bgColor)
+            .luminousContourGlow(
+                shape = CircleShape,
+                isDark = isDark,
+                intensity = 0.9f,
+                strokeWidth = 1.1.dp
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -592,11 +670,12 @@ fun LiquidGlassPrimaryButton(
 }
 
 /**
- * ColorOS 17 Textured Visual Effects (质感视效 · 视觉模糊 + 折叠大标题 + 流光轮廓 Contour Glow):
- * - At rest (scrollFraction = 0f): clean Large Title (26.sp) blending seamlessly into the canvas.
- * - While scrolling (scrollFraction -> 1f): smoothly collapses to 20.sp, fades in a vertical
- *   progressive blur / frosted luminous veil (with real RenderEffect blur on Android 12+),
- *   and reveals a subtle Contour Glow specular bottom edge.
+ * ColorOS 17 Collapsing Header Title Bar (折叠大标题顶栏):
+ * Pure transparent floating row placed inside [ProgressiveBlurTopContainer].
+ * - At rest (scrollFraction = 0f): clean Large Title (26.sp).
+ * - While scrolling (scrollFraction -> 1f): smoothly collapses to 20.sp and fades subtitle.
+ * Note: The seamless progressive blur behind this bar is rendered by [ProgressiveBlurTopContainer]
+ * with zero bottom divider or white hairline.
  */
 @Composable
 fun CollapsingBlurTopBar(
@@ -607,7 +686,6 @@ fun CollapsingBlurTopBar(
     onBack: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val isDark = isSystemInDarkTheme()
     val clamped = scrollFraction.coerceIn(0f, 1f)
     val smoothProgress by animateFloatAsState(
         targetValue = clamped,
@@ -620,115 +698,259 @@ fun CollapsingBlurTopBar(
 
     val titleSizeSp = (26f - 6f * smoothProgress).sp
     val verticalPad = lerp(14.dp, 8.dp, smoothProgress)
-    val baseBg = if (isDark) Color(0xFF0A0A0C) else Color(0xFFF5F5F7)
-    val glowColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.92f)
-    val dividerTint = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        // Progressive Blur & Luminous Frosted Veil Layer
-        if (smoothProgress > 0.01f) {
-            val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur(
-                    radius = (16f * smoothProgress).dp,
-                    edgeTreatment = BlurredEdgeTreatment.Unbounded
-                )
-            } else {
-                Modifier
-            }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(smoothProgress)
-                    .then(blurModifier)
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to baseBg.copy(alpha = 0.96f),
-                                0.72f to baseBg.copy(alpha = 0.86f),
-                                0.92f to baseBg.copy(alpha = 0.56f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = verticalPad),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            FloatingGlassIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                onClick = onBack
             )
-            // Subtle Contour Glow (流光轮廓) hairline along bottom edge of scrolled header
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(0.8.dp)
-                    .alpha(smoothProgress * 0.85f)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                dividerTint,
-                                glowColor,
-                                dividerTint,
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
+            Spacer(modifier = Modifier.width(12.dp))
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = verticalPad),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onBack != null) {
-                FloatingGlassIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    onClick = onBack
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = titleSizeSp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank() && smoothProgress < 0.85f) {
                 Text(
-                    text = title,
-                    fontSize = titleSizeSp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.alpha((1f - smoothProgress * 1.4f).coerceIn(0f, 1f))
                 )
-                if (!subtitle.isNullOrBlank() && smoothProgress < 0.85f) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alpha((1f - smoothProgress * 1.4f).coerceIn(0f, 1f))
-                    )
-                }
             }
+        }
 
-            if (actions != null) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    content = actions
-                )
-            }
+        if (actions != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = actions
+            )
         }
     }
 }
 
 /**
- * ColorOS 17 Luminous Floating Capsule Toast (凝光浮岛胶囊提示):
- * Replaces the default rectangular Material 3 Snackbar with a centered frosted luminous pill
- * featuring a subtle Contour Glow specular border and accent indicator icon.
+ * ColorOS 17 Progressive Top Blur Container (真实内容渐进高斯模糊顶栏容器):
+ * - On Android 12+ (API 31+) with hardware acceleration: records scrolling content via
+ *   [rememberGraphicsLayer], renders two feathered [BlurEffect] bands (mid 9.dp + strong 22.dp)
+ *   masked with vertical DstIn gradients, and tops with a soft atmospheric mist veil.
+ * - On API 26–30 or software canvas fallback: renders the seamless atmospheric mist veil only.
+ * - Never draws a hard bottom edge or white hairline.
  */
 @Composable
-fun ColorOs17LuminousToastHost(
+fun ProgressiveBlurTopContainer(
+    blurStrength: Float,
+    modifier: Modifier = Modifier,
+    scrollSignal: () -> Any = { Unit },
+    topBar: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val canvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF5F5F7)
+    val view = LocalView.current
+    val canUseRealBlurApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view.isHardwareAccelerated
+
+    val smoothStrength by animateFloatAsState(
+        targetValue = blurStrength.coerceIn(0f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "progressive_blur_strength"
+    )
+
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val contentLayer = rememberGraphicsLayer()
+    val midBlurLayer = rememberGraphicsLayer()
+    val strongBlurLayer = rememberGraphicsLayer()
+    val layerPaint = remember { Paint() }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Scrollable content layer (recorded only on API 31+ hardware-accelerated canvas)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (canUseRealBlurApi) {
+                        Modifier.drawWithContent {
+                            if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                                scrollSignal()
+                                contentLayer.record {
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawLayer(contentLayer)
+                            } else {
+                                drawContent()
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
+            content = content
+        )
+
+        // Seamless progressive blur + atmospheric mist overlay sitting under topBar controls
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            scrollSignal()
+            val s = smoothStrength
+            if (s <= 0.005f || topBarHeightPx <= 0 || size.width < 1f || size.height < 1f) {
+                return@Canvas
+            }
+
+            val canRealBlur = canUseRealBlurApi && drawContext.canvas.nativeCanvas.isHardwareAccelerated
+            val headerPx = topBarHeightPx.toFloat()
+            val totalZonePx = (headerPx + 44.dp.toPx()).coerceAtMost(size.height)
+            val deepZonePx = totalZonePx * 0.82f
+            val zoneW = size.width.toInt().coerceAtLeast(1)
+            val totalZoneInt = totalZonePx.toInt().coerceAtLeast(1)
+            val deepZoneInt = deepZonePx.toInt().coerceAtLeast(1)
+
+            if (canRealBlur && contentLayer.size.width > 0 && contentLayer.size.height > 0) {
+                val midRadius = (9f * s).dp.toPx()
+                val strongRadius = (22f * s).dp.toPx()
+
+                if (midRadius > 0.5f) {
+                    midBlurLayer.renderEffect = BlurEffect(
+                        renderEffect = null,
+                        radiusX = midRadius,
+                        radiusY = midRadius,
+                        edgeTreatment = TileMode.Clamp
+                    )
+                    midBlurLayer.record(size = IntSize(zoneW, totalZoneInt)) {
+                        drawRect(color = canvasColor, size = Size(size.width, totalZonePx))
+                        drawLayer(contentLayer)
+                    }
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(Rect(0f, 0f, size.width, totalZonePx), layerPaint)
+                        drawLayer(midBlurLayer)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.White.copy(alpha = s),
+                                    0.58f to Color.White.copy(alpha = 0.92f * s),
+                                    0.78f to Color.White.copy(alpha = 0.52f * s),
+                                    0.92f to Color.White.copy(alpha = 0.14f * s),
+                                    1.00f to Color.Transparent
+                                ),
+                                startY = 0f,
+                                endY = totalZonePx
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, totalZonePx),
+                            blendMode = BlendMode.DstIn
+                        )
+                        canvas.restore()
+                    }
+                }
+
+                if (strongRadius > 0.5f) {
+                    strongBlurLayer.renderEffect = BlurEffect(
+                        renderEffect = null,
+                        radiusX = strongRadius,
+                        radiusY = strongRadius,
+                        edgeTreatment = TileMode.Clamp
+                    )
+                    strongBlurLayer.record(size = IntSize(zoneW, deepZoneInt)) {
+                        drawRect(color = canvasColor, size = Size(size.width, deepZonePx))
+                        drawLayer(contentLayer)
+                    }
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(Rect(0f, 0f, size.width, deepZonePx), layerPaint)
+                        drawLayer(strongBlurLayer)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.White.copy(alpha = s),
+                                    0.42f to Color.White.copy(alpha = 0.96f * s),
+                                    0.68f to Color.White.copy(alpha = 0.56f * s),
+                                    0.86f to Color.White.copy(alpha = 0.16f * s),
+                                    1.00f to Color.Transparent
+                                ),
+                                startY = 0f,
+                                endY = deepZonePx
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, deepZonePx),
+                            blendMode = BlendMode.DstIn
+                        )
+                        canvas.restore()
+                    }
+                }
+            }
+
+            drawTopMistVeil(
+                canvasColor = canvasColor,
+                zoneHeightPx = totalZonePx,
+                strength = s,
+                alphaBoost = if (canRealBlur) 1f else 1.18f
+            )
+        }
+
+        // Floating top bar controls measured for exact blur feather height
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topBarHeightPx = it.height },
+            content = topBar
+        )
+    }
+}
+
+private fun DrawScope.drawTopMistVeil(
+    canvasColor: Color,
+    zoneHeightPx: Float,
+    strength: Float,
+    alphaBoost: Float = 1f
+) {
+    if (zoneHeightPx <= 1f || strength <= 0.005f) return
+    val s = strength.coerceIn(0f, 1f)
+    fun stopAlpha(base: Float): Float = (base * s * alphaBoost).coerceIn(0f, 0.96f)
+    drawRect(
+        brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to canvasColor.copy(alpha = stopAlpha(0.76f)),
+                0.34f to canvasColor.copy(alpha = stopAlpha(0.60f)),
+                0.60f to canvasColor.copy(alpha = stopAlpha(0.32f)),
+                0.80f to canvasColor.copy(alpha = stopAlpha(0.11f)),
+                0.92f to canvasColor.copy(alpha = stopAlpha(0.03f)),
+                1.00f to Color.Transparent
+            ),
+            startY = 0f,
+            endY = zoneHeightPx
+        ),
+        topLeft = Offset.Zero,
+        size = Size(size.width, zoneHeightPx)
+    )
+}
+
+/**
+ * ColorOS 17 Luminous Floating Capsule Toast (凝光浮岛胶囊提示):
+ * Replaces the default rectangular Material 3 Snackbar with a centered frosted luminous pill
+ * featuring a directional Contour Glow rim and accent indicator icon.
+ */
+@Composable
+fun LuminousToastHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
@@ -756,6 +978,12 @@ fun ColorOs17LuminousToastHost(
                     )
                     .clip(CircleShape)
                     .background(bgColor)
+                    .luminousContourGlow(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        intensity = 0.95f,
+                        strokeWidth = 1.15.dp
+                    )
                     .padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -784,7 +1012,7 @@ fun ColorOs17LuminousToastHost(
  * Unified with CardPocket's #F5F5F7 / #1C1C1E canvas so pure white option cards inside pop cleanly.
  */
 @Composable
-fun ColorOs17FloatingSheetContainer(
+fun FloatingSheetContainer(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
@@ -807,6 +1035,12 @@ fun ColorOs17FloatingSheetContainer(
             )
             .clip(sheetShape)
             .background(sheetBg)
+            .luminousContourGlow(
+                shape = sheetShape,
+                isDark = isDark,
+                intensity = 0.85f,
+                strokeWidth = 1.2.dp
+            )
     ) {
         Column(
             modifier = Modifier
@@ -841,4 +1075,168 @@ fun ColorOs17FloatingSheetContainer(
         }
     }
 }
+
+/**
+ * Unified borderless rounded dialog matching the neutral #F5F5F7 / #1C1C1E palette.
+ */
+@Composable
+fun LuminousDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    confirmEnabled: Boolean = true,
+    isDestructiveConfirm: Boolean = false,
+    dismissText: String = "取消",
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val dialogShape = RoundedCornerShape(28.dp)
+    val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF5F5F7)
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 24.dp,
+                    shape = dialogShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.16f)
+                )
+                .clip(dialogShape)
+                .background(bgColor)
+                .luminousContourGlow(
+                    shape = dialogShape,
+                    isDark = isDark,
+                    intensity = 0.85f,
+                    strokeWidth = 1.2.dp
+                )
+                .padding(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                content()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FloatingGlassTextButton(
+                        text = dismissText,
+                        onClick = onDismissRequest,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isDestructiveConfirm) {
+                        FloatingGlassTextButton(
+                            text = confirmText,
+                            textColor = MaterialTheme.colorScheme.error,
+                            onClick = onConfirm,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        LiquidGlassPrimaryButton(
+                            text = confirmText,
+                            onClick = onConfirm,
+                            enabled = confirmEnabled,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Borderless soft-surface text input replacing native OutlinedTextField.
+ */
+@Composable
+fun LuminousTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null
+) {
+    val isDark = isSystemInDarkTheme()
+    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color.White
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        androidx.compose.material3.TextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            singleLine = singleLine,
+            minLines = minLines,
+            keyboardOptions = keyboardOptions,
+            visualTransformation = visualTransformation,
+            trailingIcon = trailingIcon,
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = fieldBg,
+                unfocusedContainerColor = fieldBg,
+                disabledContainerColor = fieldBg,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = Color(0xFF0066FF),
+                focusedLabelColor = Color(0xFF0066FF),
+                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (supportingText != null) {
+            Box(modifier = Modifier.padding(horizontal = 6.dp)) {
+                supportingText()
+            }
+        }
+    }
+}
+
+/**
+ * Neutral blue-accent Switch without native Material purple/gray borders.
+ */
+@Composable
+fun LuminousSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    val isDark = isSystemInDarkTheme()
+    androidx.compose.material3.Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = Color(0xFF0066FF),
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = if (isDark) Color(0xFF3A3A3C) else Color(0xFFD1D1D6),
+            uncheckedBorderColor = Color.Transparent,
+            disabledCheckedThumbColor = Color.White.copy(alpha = 0.6f),
+            disabledCheckedTrackColor = Color(0xFF0066FF).copy(alpha = 0.4f),
+            disabledUncheckedThumbColor = Color.White.copy(alpha = 0.6f),
+            disabledUncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
+            disabledUncheckedBorderColor = Color.Transparent
+        )
+    )
+}
+
 

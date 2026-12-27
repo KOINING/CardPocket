@@ -51,7 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.ui.AppScreen
 import com.koining.cardpocket.ui.VaultViewModel
-import com.koining.cardpocket.ui.components.ColorOsFloatingNavBar
+import com.koining.cardpocket.ui.components.FloatingIslandNavBar
 import com.koining.cardpocket.ui.components.MainTab
 import com.koining.cardpocket.ui.screens.EditItemScreen
 import com.koining.cardpocket.ui.screens.ItemDetailScreen
@@ -169,7 +169,7 @@ private fun CardPocketAppRoot(
                     (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.975f, animationSpec = tween(240)))
                         .togetherWith(fadeOut(animationSpec = tween(160)))
                 },
-                label = "coloros17_fluid_screen_transition"
+                label = "fluid_screen_transition"
             ) { screen ->
                 when (screen) {
                     AppScreen.Home -> {
@@ -310,7 +310,7 @@ private fun CardPocketAppRoot(
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             if (activeMainTab != null) {
-                ColorOsFloatingNavBar(
+                FloatingIslandNavBar(
                     selectedTab = activeMainTab,
                     hasAuditWarning = uiState.auditReport.score < 75,
                     onSelectTab = { tab ->
@@ -326,7 +326,7 @@ private fun CardPocketAppRoot(
             }
         }
 
-        com.koining.cardpocket.ui.components.ColorOs17LuminousToastHost(
+        com.koining.cardpocket.ui.components.LuminousToastHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -341,7 +341,7 @@ private fun CardPocketAppRoot(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             dragHandle = null
         ) {
-            com.koining.cardpocket.ui.components.ColorOs17FloatingSheetContainer(
+            com.koining.cardpocket.ui.components.FloatingSheetContainer(
                 title = "添加新卡片",
                 subtitle = "选择卡片类型，均以 AES-256-GCM 纯本地加密"
             ) {

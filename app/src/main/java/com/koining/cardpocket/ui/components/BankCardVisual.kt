@@ -103,16 +103,11 @@ fun BankCardVisual(
                     )
                 )
             )
-            .border(
-                width = 1.1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        Color.White.copy(alpha = 0.10f),
-                        Color.White.copy(alpha = 0.28f)
-                    )
-                ),
-                shape = shape
+            .luminousContourGlow(
+                shape = shape,
+                isDark = true,
+                intensity = 1.45f,
+                strokeWidth = 1.35.dp
             )
             .let {
                 if (onClick != null) {

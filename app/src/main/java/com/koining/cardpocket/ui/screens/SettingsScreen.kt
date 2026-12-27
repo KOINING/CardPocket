@@ -28,14 +28,12 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,10 +51,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.VaultSettings
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
-import com.koining.cardpocket.ui.components.FloatingIslandTopBar
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassChip
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -135,12 +134,22 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     val scrollFraction by androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf {
-            (scrollState.value / 130f).coerceIn(0f, 1f)
+            (scrollState.value / 90f).coerceIn(0f, 1f)
         }
     }
 
-    ColorOs17AmbientBackground {
-        androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { scrollState.value },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "设置",
+                    scrollFraction = scrollFraction,
+                    onBack = onBack
+                )
+            }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -171,7 +180,7 @@ fun SettingsScreen(
                                 Icon(imageVector = Icons.Filled.Fingerprint, contentDescription = null)
                             },
                             trailingContent = {
-                                Switch(
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
                                     checked = settings.biometricEnabled,
                                     enabled = biometricAvailable,
                                     onCheckedChange = { checked ->
@@ -210,7 +219,7 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("切至后台立即锁定") },
                             trailingContent = {
-                                Switch(
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
                                     checked = settings.lockOnBackground,
                                     onCheckedChange = { checked ->
                                         onUpdateSettings { it.copy(lockOnBackground = checked) }
@@ -225,7 +234,7 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("禁止截屏与录屏保护") },
                             trailingContent = {
-                                Switch(
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
                                     checked = settings.preventScreenshots,
                                     onCheckedChange = { checked ->
                                         onUpdateSettings { it.copy(preventScreenshots = checked) }
@@ -396,13 +405,6 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(104.dp))
             }
-
-            com.koining.cardpocket.ui.components.CollapsingBlurTopBar(
-                title = "设置",
-                scrollFraction = scrollFraction,
-                onBack = onBack,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
         }
     }
 
@@ -470,60 +472,48 @@ private fun ChangeMasterPasswordDialog(
     var confirmPwd by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.koining.cardpocket.ui.components.LuminousDialog(
+        title = "修改主密码",
         onDismissRequest = onDismiss,
-        title = { Text("修改主密码") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = oldPwd,
-                    onValueChange = { oldPwd = it; error = null },
-                    label = { Text("当前主密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                OutlinedTextField(
-                    value = newPwd,
-                    onValueChange = { newPwd = it; error = null },
-                    label = { Text("新主密码（至少 6 位）") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                OutlinedTextField(
-                    value = confirmPwd,
-                    onValueChange = { confirmPwd = it; error = null },
-                    label = { Text("确认新主密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                if (error != null) {
-                    Text(
-                        text = error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+        confirmText = "确认修改",
+        onConfirm = {
+            when {
+                newPwd.length < 6 -> error = "新主密码长度至少需要 6 位"
+                newPwd != confirmPwd -> error = "两次输入的新密码不一致"
+                else -> onConfirm(oldPwd, newPwd) { ok, msg ->
+                    if (!ok) error = msg
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    when {
-                        newPwd.length < 6 -> error = "新主密码长度至少需要 6 位"
-                        newPwd != confirmPwd -> error = "两次输入的新密码不一致"
-                        else -> onConfirm(oldPwd, newPwd) { ok, msg ->
-                            if (!ok) error = msg
-                        }
-                    }
-                }
-            ) {
-                Text("确认修改")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.koining.cardpocket.ui.components.LuminousTextField(
+                value = oldPwd,
+                onValueChange = { oldPwd = it; error = null },
+                label = "当前主密码",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            com.koining.cardpocket.ui.components.LuminousTextField(
+                value = newPwd,
+                onValueChange = { newPwd = it; error = null },
+                label = "新主密码（至少 6 位）",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            com.koining.cardpocket.ui.components.LuminousTextField(
+                value = confirmPwd,
+                onValueChange = { confirmPwd = it; error = null },
+                label = "确认新主密码",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            if (error != null) {
+                Text(
+                    text = error!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -537,45 +527,39 @@ private fun BackupPasswordDialog(
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.koining.cardpocket.ui.components.LuminousDialog(
+        title = title,
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("备份密码（至少 6 位）") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                if (error != null) {
-                    Text(
-                        text = error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+        confirmText = confirmLabel,
+        onConfirm = {
+            if (password.length < 6) {
+                error = "备份密码长度至少需要 6 位"
+            } else {
+                onConfirm(password) { error = it }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (password.length < 6) {
-                        error = "备份密码长度至少需要 6 位"
-                    } else {
-                        onConfirm(password) { error = it }
-                    }
-                }
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            com.koining.cardpocket.ui.components.LuminousTextField(
+                value = password,
+                onValueChange = { password = it; error = null },
+                label = "备份密码（至少 6 位）",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            if (error != null) {
+                Text(
+                    text = error!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -587,56 +571,58 @@ private fun ImportBackupDialog(
     var replaceExisting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.koining.cardpocket.ui.components.LuminousDialog(
+        title = "解密并导入备份",
         onDismissRequest = onDismiss,
-        title = { Text("解密并导入备份") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("输入备份文件密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { replaceExisting = false }
-                ) {
-                    RadioButton(selected = !replaceExisting, onClick = { replaceExisting = false })
-                    Text("合并到当前卡包（保留已有数据）", style = MaterialTheme.typography.bodySmall)
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { replaceExisting = true }
-                ) {
-                    RadioButton(selected = replaceExisting, onClick = { replaceExisting = true })
-                    Text("覆盖当前卡包（替换全部数据）", style = MaterialTheme.typography.bodySmall)
-                }
-                if (error != null) {
-                    Text(
-                        text = error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+        confirmText = "开始导入",
+        onConfirm = {
+            if (password.isEmpty()) {
+                error = "请输入备份密码"
+            } else {
+                onConfirm(password, replaceExisting) { error = it }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (password.isEmpty()) {
-                        error = "请输入备份密码"
-                    } else {
-                        onConfirm(password, replaceExisting) { error = it }
-                    }
-                }
-            ) {
-                Text("开始导入")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.koining.cardpocket.ui.components.LuminousTextField(
+                value = password,
+                onValueChange = { password = it; error = null },
+                label = "输入备份文件密码",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { replaceExisting = false }
+            ) {
+                RadioButton(
+                    selected = !replaceExisting,
+                    onClick = { replaceExisting = false },
+                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                        selectedColor = androidx.compose.ui.graphics.Color(0xFF0066FF)
+                    )
+                )
+                Text("合并到当前卡包（保留已有数据）", style = MaterialTheme.typography.bodySmall)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { replaceExisting = true }
+            ) {
+                RadioButton(
+                    selected = replaceExisting,
+                    onClick = { replaceExisting = true },
+                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                        selectedColor = androidx.compose.ui.graphics.Color(0xFF0066FF)
+                    )
+                )
+                Text("覆盖当前卡包（替换全部数据）", style = MaterialTheme.typography.bodySmall)
+            }
+            if (error != null) {
+                Text(
+                    text = error!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
 }

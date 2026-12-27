@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,10 +41,11 @@ import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.security.TotpGenerator
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassIconButton
-import com.koining.cardpocket.ui.components.FloatingIslandTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import kotlinx.coroutines.delay
 
 @Composable
@@ -73,17 +76,27 @@ fun TotpHubScreen(
     val scrollFraction by remember {
         androidx.compose.runtime.derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
+            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
         }
     }
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 74.dp
 
-    ColorOs17AmbientBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = if (totpItems.isEmpty()) 0f else scrollFraction,
+            scrollSignal = { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "动态验证码",
+                    scrollFraction = if (totpItems.isEmpty()) 0f else scrollFraction
+                )
+            }
+        ) {
             if (totpItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 24.dp, end = 24.dp, top = 88.dp, bottom = 104.dp),
+                        .padding(start = 24.dp, end = 24.dp, top = topPadding, bottom = 104.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     LiquidGlassCard(
@@ -129,7 +142,7 @@ fun TotpHubScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 104.dp,
+                        top = topPadding,
                         bottom = 114.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -247,12 +260,6 @@ fun TotpHubScreen(
                     }
                 }
             }
-
-            com.koining.cardpocket.ui.components.CollapsingBlurTopBar(
-                title = "动态验证码",
-                scrollFraction = scrollFraction,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
         }
     }
 }

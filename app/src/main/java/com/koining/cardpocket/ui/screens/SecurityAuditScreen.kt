@@ -6,13 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +29,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,9 +42,10 @@ import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.security.AuditSeverity
 import com.koining.cardpocket.security.SecurityAuditIssue
 import com.koining.cardpocket.security.SecurityAuditReport
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
-import com.koining.cardpocket.ui.components.FloatingIslandTopBar
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 
 @Composable
 fun SecurityAuditScreen(
@@ -51,20 +59,34 @@ fun SecurityAuditScreen(
         report.score >= 55 -> Color(0xFFD97706)
         else -> Color(0xFFDC2626)
     }
+    val listState = rememberLazyListState()
+    val scrollFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
+        }
+    }
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 74.dp
 
-    ColorOs17AmbientBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
-            FloatingIslandTopBar(
-                title = "密码安全体检",
-                onBack = onBack
-            )
-
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "密码安全体检",
+                    scrollFraction = scrollFraction,
+                    onBack = onBack
+                )
+            }
+        ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 8.dp,
+                    top = topPadding,
                     bottom = 114.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)

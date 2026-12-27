@@ -6,24 +6,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,9 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.ui.VaultViewModel
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
-import com.koining.cardpocket.ui.components.FloatingIslandTopBar
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -48,27 +52,40 @@ fun TrashScreen(
     onEmptyTrash: () -> Unit
 ) {
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val scrollFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
+        }
+    }
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 74.dp
 
-    ColorOs17AmbientBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
-            FloatingIslandTopBar(
-                title = "回收站 (${trashedItems.size})",
-                onBack = onBack,
-                actions = {
-                    if (trashedItems.isNotEmpty()) {
-                        com.koining.cardpocket.ui.components.FloatingGlassTextButton(
-                            text = "清空",
-                            onClick = { showEmptyConfirm = true }
-                        )
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = if (trashedItems.isEmpty()) 0f else scrollFraction,
+            scrollSignal = { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "回收站 (${trashedItems.size})",
+                    scrollFraction = if (trashedItems.isEmpty()) 0f else scrollFraction,
+                    onBack = onBack,
+                    actions = {
+                        if (trashedItems.isNotEmpty()) {
+                            com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                text = "清空",
+                                onClick = { showEmptyConfirm = true }
+                            )
+                        }
                     }
-                }
-            )
-
+                )
+            }
+        ) {
             if (trashedItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
+                        .padding(start = 24.dp, end = 24.dp, top = topPadding, bottom = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     LiquidGlassCard(
@@ -97,8 +114,14 @@ fun TrashScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topPadding,
+                        bottom = 24.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(trashedItems, key = { it.id }) { item ->
@@ -156,23 +179,21 @@ fun TrashScreen(
     }
 
     if (showEmptyConfirm) {
-        AlertDialog(
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "确认清空回收站？",
             onDismissRequest = { showEmptyConfirm = false },
-            title = { Text("确认清空回收站？") },
-            text = { Text("清空后，回收站内的 ${trashedItems.size} 张卡片将被永久删除且无法恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showEmptyConfirm = false
-                        onEmptyTrash()
-                    }
-                ) {
-                    Text("彻底清空", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEmptyConfirm = false }) { Text("取消") }
+            confirmText = "彻底清空",
+            isDestructiveConfirm = true,
+            onConfirm = {
+                showEmptyConfirm = false
+                onEmptyTrash()
             }
-        )
+        ) {
+            Text(
+                text = "清空后，回收站内的 ${trashedItems.size} 张卡片将被永久删除且无法恢复。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

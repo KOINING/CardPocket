@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,18 +30,17 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,10 +63,11 @@ import com.koining.cardpocket.security.PasswordStrength
 import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.security.WatermarkExporter
 import com.koining.cardpocket.ui.components.BankCardVisual
-import com.koining.cardpocket.ui.components.ColorOs17AmbientBackground
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassActionPill
-import com.koining.cardpocket.ui.components.FloatingIslandTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 
 @Composable
 fun ItemDetailScreen(
@@ -88,6 +89,11 @@ fun ItemDetailScreen(
     var showWatermarkDialog by remember { mutableStateOf(false) }
     var watermarkText by remember { mutableStateOf("仅供办理指定业务使用，他用无效") }
 
+    val scrollState = rememberScrollState()
+    val scrollFraction by remember {
+        derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
+    }
+
     LaunchedEffect(item.id, item.attachments) {
         item.attachments.forEach { meta ->
             if (!attachmentBitmaps.containsKey(meta.id)) {
@@ -98,47 +104,57 @@ fun ItemDetailScreen(
         }
     }
 
-    ColorOs17AmbientBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
-            FloatingIslandTopBar(
-                title = item.type.displayName,
-                onBack = onBack,
-                actions = {
-                    FloatingGlassActionPill {
-                        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = "收藏",
-                                tint = if (item.isFavorite) Color(0xFFEAB308) else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        IconButton(onClick = onEdit, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "编辑",
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = "删除",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
-                            )
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { scrollState.value },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = item.type.displayName,
+                    scrollFraction = scrollFraction,
+                    onBack = onBack,
+                    actions = {
+                        FloatingGlassActionPill {
+                            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
+                                Icon(
+                                    imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = "收藏",
+                                    tint = if (item.isFavorite) Color(0xFFEAB308) else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(onClick = onEdit, modifier = Modifier.size(38.dp)) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "编辑",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(38.dp)) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = "删除",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
-                }
-            )
-
+                )
+            }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Spacer(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(74.dp)
+                )
             when (item.type) {
                 ItemType.BANK_CARD -> {
                     val bank = item.bankCard
@@ -602,117 +618,84 @@ fun ItemDetailScreen(
     val currentPreview = previewAttachment
     if (currentPreview != null) {
         val previewBmp = attachmentBitmaps[currentPreview.id]
-        AlertDialog(
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = currentPreview.label.ifBlank { "加密证件照" },
             onDismissRequest = { previewAttachment = null },
-            title = { Text(currentPreview.label.ifBlank { "加密证件照" }) },
-            text = {
-                if (previewBmp != null) {
-                    Image(
-                        bitmap = previewBmp.asImageBitmap(),
-                        contentDescription = currentPreview.label,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
-                } else {
-                    Text("图片解密中或已丢失")
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = previewBmp != null,
-                    onClick = { showWatermarkDialog = true }
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("加水印分享")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { previewAttachment = null }) {
-                    Text("关闭")
-                }
+            confirmText = "加水印分享",
+            confirmEnabled = previewBmp != null,
+            dismissText = "关闭",
+            onConfirm = { showWatermarkDialog = true }
+        ) {
+            if (previewBmp != null) {
+                Image(
+                    bitmap = previewBmp.asImageBitmap(),
+                    contentDescription = currentPreview.label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
+            } else {
+                Text("图片解密中或已丢失")
             }
-        )
+        }
     }
 
     if (showWatermarkDialog && currentPreview != null) {
         val targetBmp = attachmentBitmaps[currentPreview.id]
-        AlertDialog(
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "添加防盗用斜向水印",
             onDismissRequest = { showWatermarkDialog = false },
-            title = { Text("添加防盗用斜向水印") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "导出前将自动平铺斜向水印，原图仍安全加密保留在本地。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            confirmText = "生成并分享",
+            confirmEnabled = targetBmp != null,
+            onConfirm = {
+                if (targetBmp != null) {
+                    val res = WatermarkExporter.shareWatermarkedBitmap(
+                        context = context,
+                        source = targetBmp,
+                        watermarkText = watermarkText
                     )
-                    OutlinedTextField(
-                        value = watermarkText,
-                        onValueChange = { watermarkText = it },
-                        label = { Text("自定义水印文字") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = targetBmp != null,
-                    onClick = {
-                        if (targetBmp != null) {
-                            val res = WatermarkExporter.shareWatermarkedBitmap(
-                                context = context,
-                                source = targetBmp,
-                                watermarkText = watermarkText
-                            )
-                            res.onFailure {
-                                onNotify("分享失败：${it.message ?: "未知错误"}")
-                            }
-                        }
-                        showWatermarkDialog = false
-                        previewAttachment = null
+                    res.onFailure {
+                        onNotify("分享失败：${it.message ?: "未知错误"}")
                     }
-                ) {
-                    Text("生成并分享")
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showWatermarkDialog = false }) {
-                    Text("取消")
-                }
+                showWatermarkDialog = false
+                previewAttachment = null
             }
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "导出前将自动平铺斜向水印，原图仍安全加密保留在本地。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                com.koining.cardpocket.ui.components.LuminousTextField(
+                    value = watermarkText,
+                    onValueChange = { watermarkText = it },
+                    label = "自定义水印文字"
+                )
+            }
+        }
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "移入回收站？",
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("移入回收站？") },
-            text = { Text("「${item.title}」将移入回收站并保留 30 天，期间可随时在设置 -> 回收站中恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete()
-                    }
-                ) {
-                    Text("移入回收站", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("取消")
-                }
+            confirmText = "移入回收站",
+            isDestructiveConfirm = true,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete()
             }
-        )
+        ) {
+            Text(
+                text = "「${item.title}」将移入回收站并保留 30 天，期间可随时在设置 -> 回收站中恢复。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
