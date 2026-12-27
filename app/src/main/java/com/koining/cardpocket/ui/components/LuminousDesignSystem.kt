@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -107,6 +108,12 @@ fun LuminousAmbientBackground(
 }
 
 /**
+ * Controls whether Living Flow Design Contour Glow / Luminous Effect is rendered globally.
+ * Toggleable independently in Settings -> 外观与质感 -> 凝光视效（轮廓流光）.
+ */
+val LocalLuminousEffectEnabled = androidx.compose.runtime.compositionLocalOf { true }
+
+/**
  * ColorOS 17 Contour Glow (流光轮廓):
  * Dual-peak directional pure-white diagonal specular edge glow + soft inner bloom
  * drawn strictly inside the clipped rounded/pill shape (no dark or gray outlines).
@@ -116,47 +123,50 @@ fun Modifier.luminousContourGlow(
     isDark: Boolean,
     intensity: Float = 1f,
     strokeWidth: Dp = 1.25.dp
-): Modifier = this.drawWithContent {
-    drawContent()
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val topPeak = ((if (isDark) 0.40f else 0.96f) * intensity).coerceIn(0f, 1f)
-    val bottomPeak = ((if (isDark) 0.20f else 0.62f) * intensity).coerceIn(0f, 1f)
-    val midLow = ((if (isDark) 0.03f else 0.06f) * intensity).coerceIn(0f, 1f)
-    val bloomScale = if (isDark) 0.42f else 0.46f
+): Modifier = composed {
+    if (!LocalLuminousEffectEnabled.current) return@composed this
+    this.drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val topPeak = ((if (isDark) 0.40f else 0.96f) * intensity).coerceIn(0f, 1f)
+        val bottomPeak = ((if (isDark) 0.20f else 0.62f) * intensity).coerceIn(0f, 1f)
+        val midLow = ((if (isDark) 0.03f else 0.06f) * intensity).coerceIn(0f, 1f)
+        val bloomScale = if (isDark) 0.42f else 0.46f
 
-    val rimBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = topPeak),
-            0.24f to Color.White.copy(alpha = topPeak * 0.48f),
-            0.48f to Color.White.copy(alpha = midLow),
-            0.74f to Color.White.copy(alpha = bottomPeak * 0.45f),
-            1.00f to Color.White.copy(alpha = bottomPeak)
-        ),
-        start = Offset.Zero,
-        end = Offset(size.width, size.height)
-    )
-    val bloomBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = topPeak * bloomScale),
-            0.28f to Color.White.copy(alpha = topPeak * bloomScale * 0.35f),
-            0.50f to Color.White.copy(alpha = 0f),
-            0.76f to Color.White.copy(alpha = bottomPeak * bloomScale * 0.35f),
-            1.00f to Color.White.copy(alpha = bottomPeak * bloomScale)
-        ),
-        start = Offset.Zero,
-        end = Offset(size.width, size.height)
-    )
+        val rimBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = topPeak),
+                0.24f to Color.White.copy(alpha = topPeak * 0.48f),
+                0.48f to Color.White.copy(alpha = midLow),
+                0.74f to Color.White.copy(alpha = bottomPeak * 0.45f),
+                1.00f to Color.White.copy(alpha = bottomPeak)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+        val bloomBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = topPeak * bloomScale),
+                0.28f to Color.White.copy(alpha = topPeak * bloomScale * 0.35f),
+                0.50f to Color.White.copy(alpha = 0f),
+                0.76f to Color.White.copy(alpha = bottomPeak * bloomScale * 0.35f),
+                1.00f to Color.White.copy(alpha = bottomPeak * bloomScale)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
 
-    drawOutline(
-        outline = outline,
-        brush = bloomBrush,
-        style = Stroke(width = strokeWidth.toPx() * 2.4f)
-    )
-    drawOutline(
-        outline = outline,
-        brush = rimBrush,
-        style = Stroke(width = strokeWidth.toPx())
-    )
+        drawOutline(
+            outline = outline,
+            brush = bloomBrush,
+            style = Stroke(width = strokeWidth.toPx() * 2.4f)
+        )
+        drawOutline(
+            outline = outline,
+            brush = rimBrush,
+            style = Stroke(width = strokeWidth.toPx())
+        )
+    }
 }
 
 /**
@@ -169,52 +179,52 @@ fun Modifier.islandContourGlow(
     shape: Shape,
     isDark: Boolean,
     intensity: Float = 1f
-): Modifier = this.drawWithContent {
-    drawContent()
-    val outline = shape.createOutline(size, layoutDirection, this)
-    if (isDark) {
-        val rimBrush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.00f to Color.White.copy(alpha = (0.50f * intensity).coerceIn(0f, 1f)),
-                0.50f to Color.White.copy(alpha = (0.14f * intensity).coerceIn(0f, 1f)),
-                1.00f to Color.White.copy(alpha = (0.28f * intensity).coerceIn(0f, 1f))
+): Modifier = composed {
+    if (!LocalLuminousEffectEnabled.current) return@composed this
+    this.drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        if (isDark) {
+            val rimBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = (0.50f * intensity).coerceIn(0f, 1f)),
+                    0.50f to Color.White.copy(alpha = (0.14f * intensity).coerceIn(0f, 1f)),
+                    1.00f to Color.White.copy(alpha = (0.28f * intensity).coerceIn(0f, 1f))
+                )
             )
-        )
-        drawOutline(outline = outline, brush = rimBrush, style = Stroke(width = 1.4.dp.toPx()))
-    } else {
-        // Subtle inner white luminous bloom
-        val bloomBrush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.00f to Color.White.copy(alpha = (0.65f * intensity).coerceIn(0f, 1f)),
-                0.50f to Color.White.copy(alpha = (0.20f * intensity).coerceIn(0f, 1f)),
-                1.00f to Color.White.copy(alpha = (0.55f * intensity).coerceIn(0f, 1f))
+            drawOutline(outline = outline, brush = rimBrush, style = Stroke(width = 1.4.dp.toPx()))
+        } else {
+            val bloomBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = (0.65f * intensity).coerceIn(0f, 1f)),
+                    0.50f to Color.White.copy(alpha = (0.20f * intensity).coerceIn(0f, 1f)),
+                    1.00f to Color.White.copy(alpha = (0.55f * intensity).coerceIn(0f, 1f))
+                )
             )
-        )
-        // Bright concentric pure-white specular rim matching ColorOS 17 reference
-        val rimBrush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.00f to Color.White.copy(alpha = (1.00f * intensity).coerceIn(0f, 1f)),
-                0.35f to Color.White.copy(alpha = (0.82f * intensity).coerceIn(0f, 1f)),
-                0.55f to Color.White.copy(alpha = (0.72f * intensity).coerceIn(0f, 1f)),
-                1.00f to Color.White.copy(alpha = (0.98f * intensity).coerceIn(0f, 1f))
+            val rimBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = (1.00f * intensity).coerceIn(0f, 1f)),
+                    0.35f to Color.White.copy(alpha = (0.82f * intensity).coerceIn(0f, 1f)),
+                    0.55f to Color.White.copy(alpha = (0.72f * intensity).coerceIn(0f, 1f)),
+                    1.00f to Color.White.copy(alpha = (0.98f * intensity).coerceIn(0f, 1f))
+                )
             )
-        )
-        // Hairline optical edge separation so white glow reads clearly on #F5F5F7
-        drawOutline(
-            outline = outline,
-            brush = bloomBrush,
-            style = Stroke(width = 3.6.dp.toPx())
-        )
-        drawOutline(
-            outline = outline,
-            brush = rimBrush,
-            style = Stroke(width = 1.8.dp.toPx())
-        )
-        drawOutline(
-            outline = outline,
-            color = Color.Black.copy(alpha = 0.05f * intensity),
-            style = Stroke(width = 0.6.dp.toPx())
-        )
+            drawOutline(
+                outline = outline,
+                brush = bloomBrush,
+                style = Stroke(width = 3.6.dp.toPx())
+            )
+            drawOutline(
+                outline = outline,
+                brush = rimBrush,
+                style = Stroke(width = 1.8.dp.toPx())
+            )
+            drawOutline(
+                outline = outline,
+                color = Color.Black.copy(alpha = 0.05f * intensity),
+                style = Stroke(width = 0.6.dp.toPx())
+            )
+        }
     }
 }
 

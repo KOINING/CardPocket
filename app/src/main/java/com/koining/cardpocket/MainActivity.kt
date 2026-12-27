@@ -93,10 +93,14 @@ class MainActivity : FragmentActivity() {
             }
 
             CardPocketTheme {
-                CardPocketAppRoot(
-                    activity = this@MainActivity,
-                    viewModel = viewModel
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.koining.cardpocket.ui.components.LocalLuminousEffectEnabled provides uiState.settings.luminousEffectEnabled
+                ) {
+                    CardPocketAppRoot(
+                        activity = this@MainActivity,
+                        viewModel = viewModel
+                    )
+                }
             }
         }
     }

@@ -122,7 +122,8 @@ data class VaultSettings(
     val lastBackupAt: Long = 0L,
     val changesSinceLastBackup: Int = 0,
     val failedUnlockAttempts: Int = 0,
-    val lockoutUntilMillis: Long = 0L
+    val lockoutUntilMillis: Long = 0L,
+    val luminousEffectEnabled: Boolean = true
 ) {
     val isFingerprintEnabled: Boolean
         get() = fingerprintEnabled || (biometricEnabled && !faceUnlockEnabled)

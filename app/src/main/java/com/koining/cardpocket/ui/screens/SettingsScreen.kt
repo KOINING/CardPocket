@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -474,6 +475,35 @@ fun SettingsScreen(
                             }
                         )
                     }
+                }
+
+                Text(
+                    text = "外观与质感",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    ListItem(
+                        colors = transparentListColors,
+                        headlineContent = { Text("凝光视效（轮廓流光）") },
+                        leadingContent = {
+                            SettingsIconBadge(
+                                icon = Icons.Filled.BlurOn,
+                                tint = Color(0xFF6366F1)
+                            )
+                        },
+                        trailingContent = {
+                            com.koining.cardpocket.ui.components.LuminousSwitch(
+                                checked = settings.luminousEffectEnabled,
+                                onCheckedChange = { checked ->
+                                    onUpdateSettings { it.copy(luminousEffectEnabled = checked) }
+                                }
+                            )
+                        }
+                    )
                 }
 
                 Text(

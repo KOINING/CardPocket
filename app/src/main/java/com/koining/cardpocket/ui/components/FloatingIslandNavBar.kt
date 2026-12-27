@@ -167,16 +167,27 @@ fun FloatingIslandNavBar(
                 .shadow(
                     elevation = 16.dp,
                     shape = CircleShape,
-                    ambientColor = ambientShadow,
-                    spotColor = ambientShadow
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.24f)
+                )
+                .shadow(
+                    elevation = 5.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f)
                 )
                 .clip(CircleShape)
-                .background(glassSurfaceBrush)
-                .luminousContourGlow(
+                .background(
+                    if (isDark) {
+                        Brush.verticalGradient(listOf(Color(0xFF323236), Color(0xFF242428)))
+                    } else {
+                        Brush.verticalGradient(listOf(Color(0xFFFAFAFC), Color(0xFFF3F3F6)))
+                    }
+                )
+                .islandContourGlow(
                     shape = CircleShape,
                     isDark = isDark,
-                    intensity = 1f,
-                    strokeWidth = 1.25.dp
+                    intensity = 1f
                 )
                 .padding(5.dp)
         ) {
@@ -387,25 +398,25 @@ fun FloatingAddIslandButton(
             colors = listOf(Color(0xFF35353B), Color(0xFF1E1E22))
         )
         addPressed -> Brush.verticalGradient(
-            colors = listOf(Color(0xFFF3F4F8), Color(0xFFE6E9F0))
+            colors = listOf(Color(0xFFEBEBF0), Color(0xFFE1E1E8))
         )
         else -> Brush.verticalGradient(
-            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF0F2F7))
+            colors = listOf(Color(0xFFFAFAFC), Color(0xFFF3F3F6))
         )
     }
     val topSheenBrush = Brush.radialGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.92f),
-            0.65f to Color.White.copy(alpha = if (isDark) 0.04f else 0.25f),
+            0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.72f),
+            0.65f to Color.White.copy(alpha = if (isDark) 0.04f else 0.22f),
             1.0f to Color.Transparent
         ),
         center = Offset(28f, 22f),
         radius = 120f
     )
     val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
-    val floatAmbient = Color.Black.copy(alpha = if (isDark) 0.70f else 0.16f)
+    val floatAmbient = Color.Black.copy(alpha = if (isDark) 0.70f else 0.18f)
     val floatSpot = Color.Black.copy(alpha = if (isDark) 0.78f else 0.26f)
-    val contactShadow = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f)
+    val contactShadow = Color.Black.copy(alpha = if (isDark) 0.65f else 0.12f)
 
     Box(
         modifier = modifier
@@ -426,11 +437,10 @@ fun FloatingAddIslandButton(
             .clip(CircleShape)
             .background(bgBrush)
             .background(topSheenBrush)
-            .luminousContourGlow(
+            .islandContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = if (addPressed) 0.55f else 1f,
-                strokeWidth = 1.25.dp
+                intensity = if (addPressed) 0.65f else 1f
             )
             .clickable(
                 interactionSource = addInteraction,
