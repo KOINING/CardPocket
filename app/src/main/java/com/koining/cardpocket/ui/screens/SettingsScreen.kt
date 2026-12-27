@@ -841,19 +841,15 @@ private fun SettingsIconBadge(
     icon: ImageVector,
     tint: Color
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = if (isDark) 0.22f else 0.13f)),
+        modifier = Modifier.size(28.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(24.dp)
         )
     }
 }
