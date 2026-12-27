@@ -394,42 +394,30 @@ fun VaultHomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 32.dp, vertical = 48.dp),
+                                .padding(vertical = 52.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            LiquidGlassCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Text(
-                                        text = if (active.isEmpty()) "卡包还是空的" else "没有找到匹配的卡片",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = if (active.isEmpty()) {
-                                            "点击右下角悬浮「+」按钮添加您的第一张银行卡、账号密码或证件卡片"
-                                        } else {
-                                            "请尝试更换搜索关键词或切换分类筛选"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (active.isEmpty()) {
+                            com.koining.cardpocket.ui.components.EmptyStateView(
+                                type = if (active.isEmpty()) {
+                                    com.koining.cardpocket.ui.components.EmptyStateType.VAULT
+                                } else {
+                                    com.koining.cardpocket.ui.components.EmptyStateType.SEARCH
+                                },
+                                title = if (active.isEmpty()) "卡包还是空的" else "没有找到匹配的卡片",
+                                description = if (active.isEmpty()) {
+                                    "点击右下角悬浮「+」按钮添加您的第一张银行卡、账号密码或证件卡片"
+                                } else {
+                                    "请尝试更换搜索关键词或切换分类筛选"
+                                },
+                                action = if (active.isEmpty()) {
+                                    {
                                         com.koining.cardpocket.ui.components.FloatingGlassTextButton(
                                             text = "加载示例卡片体验",
                                             onClick = onLoadSamples
                                         )
                                     }
-                                }
-                            }
+                                } else null
+                            )
                         }
                     }
                 } else {

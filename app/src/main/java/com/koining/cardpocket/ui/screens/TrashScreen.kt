@@ -84,32 +84,14 @@ fun TrashScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 24.dp, end = 24.dp, top = topPadding, bottom = 24.dp),
+                        .padding(top = topPadding, bottom = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "回收站为空",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "已删除的卡片将在这里保留 ${VaultViewModel.TRASH_RETENTION_DAYS} 天，期间可随时恢复",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    com.koining.cardpocket.ui.components.EmptyStateView(
+                        type = com.koining.cardpocket.ui.components.EmptyStateType.TRASH,
+                        title = "回收站为空",
+                        description = "已删除的卡片将在这里保留 ${VaultViewModel.TRASH_RETENTION_DAYS} 天，期间可随时恢复"
+                    )
                 }
             } else {
                 LazyColumn(
