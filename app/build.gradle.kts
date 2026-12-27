@@ -13,12 +13,24 @@ android {
         applicationId = "com.koining.cardpocket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.11"
+        versionCode = 13
+        versionName = "1.0.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    val ciDebugKeystore = System.getenv("DEBUG_KEYSTORE_PATH")?.let { file(it) }
+    signingConfigs {
+        getByName("debug") {
+            if (ciDebugKeystore != null && ciDebugKeystore.exists()) {
+                storeFile = ciDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 

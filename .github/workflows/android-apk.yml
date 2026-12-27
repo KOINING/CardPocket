@@ -31,9 +31,10 @@ jobs:
             echo "ERROR: DEBUG_KEYSTORE_BASE64 secret is missing!"
             exit 1
           fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
-          echo "Restored persistent debug.keystore"
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/debug.keystore"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "DEBUG_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "Restored persistent keystore to $KEYSTORE_PATH"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -43,6 +44,19 @@ jobs:
 
       - name: Rename Debug APK
         run: cp app/build/outputs/apk/debug/app-debug.apk CardPocket-debug.apk
+
+      - name: Verify APK signing fingerprint
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)
+          echo "Using apksigner: $APKSIGNER"
+          CERT_OUT=$("$APKSIGNER" verify --print-certs CardPocket-debug.apk)
+          echo "$CERT_OUT"
+          EXPECTED="98f10487f3d4356c78979ec7e0f2916b9b5a5100d3ec38e2f55451bce2c657e7"
+          if ! echo "$CERT_OUT" | grep -iq "$EXPECTED"; then
+            echo "ERROR: APK signature mismatch! Expected SHA-256 $EXPECTED"
+            exit 1
+          fi
+          echo "Verified persistent signing fingerprint matches $EXPECTED"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
