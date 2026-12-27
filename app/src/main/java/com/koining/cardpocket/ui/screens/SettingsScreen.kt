@@ -3,9 +3,11 @@ package com.koining.cardpocket.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,9 +32,12 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -45,7 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -185,7 +194,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("指纹解锁") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Fingerprint, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Fingerprint,
+                                    tint = Color(0xFFFF3B30)
+                                )
                             },
                             trailingContent = {
                                 com.koining.cardpocket.ui.components.LuminousSwitch(
@@ -204,7 +216,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("面部解锁") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Face, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Face,
+                                    tint = Color(0xFF007AFF)
+                                )
                             },
                             trailingContent = {
                                 com.koining.cardpocket.ui.components.LuminousSwitch(
@@ -220,12 +235,21 @@ fun SettingsScreen(
                         com.koining.cardpocket.ui.components.LuminousDivider()
 
                         Column(modifier = Modifier.padding(vertical = 16.dp)) {
-                            Text(
-                                text = "无操作自动锁定",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Timer,
+                                    tint = Color(0xFFFF9500)
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Text(
+                                    text = "无操作自动锁定",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier
@@ -249,6 +273,12 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("切至后台立即锁定") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.PhonelinkLock,
+                                    tint = Color(0xFF5856D6)
+                                )
+                            },
                             trailingContent = {
                                 com.koining.cardpocket.ui.components.LuminousSwitch(
                                     checked = settings.lockOnBackground,
@@ -264,6 +294,12 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("禁止截屏与录屏保护") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.VisibilityOff,
+                                    tint = Color(0xFF00BFA5)
+                                )
+                            },
                             trailingContent = {
                                 com.koining.cardpocket.ui.components.LuminousSwitch(
                                     checked = settings.preventScreenshots,
@@ -280,7 +316,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("修改主密码") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Key, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Key,
+                                    tint = Color(0xFFF59E0B)
+                                )
                             },
                             trailingContent = {
                                 Icon(
@@ -308,7 +347,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("密码安全体检中心") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Security, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Security,
+                                    tint = Color(0xFF10B981)
+                                )
                             },
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,7 +375,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("回收站") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.DeleteOutline, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.DeleteOutline,
+                                    tint = Color(0xFFEF4444)
+                                )
                             },
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -360,9 +405,9 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("新手引导") },
                             leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.AutoAwesome,
+                                    tint = Color(0xFF8B5CF6)
                                 )
                             },
                             trailingContent = {
@@ -391,7 +436,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("导出加密备份文件 (.cpbak)") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Upload, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Upload,
+                                    tint = Color(0xFF2563EB)
+                                )
                             },
                             trailingContent = {
                                 Icon(
@@ -409,7 +457,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("从加密备份文件导入") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Download, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Download,
+                                    tint = Color(0xFF0891B2)
+                                )
                             },
                             trailingContent = {
                                 Icon(
@@ -439,7 +490,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("版本信息") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Info, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Info,
+                                    tint = Color(0xFF64748B)
+                                )
                             },
                             trailingContent = {
                                 Row(
@@ -467,7 +521,10 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("隐私政策") },
                             leadingContent = {
-                                Icon(imageVector = Icons.Filled.Policy, contentDescription = null)
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Policy,
+                                    tint = Color(0xFF4F46E5)
+                                )
                             },
                             trailingContent = {
                                 Icon(
@@ -778,3 +835,26 @@ private fun ImportBackupDialog(
         }
     }
 }
+
+@Composable
+private fun SettingsIconBadge(
+    icon: ImageVector,
+    tint: Color
+) {
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = if (isDark) 0.22f else 0.13f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
