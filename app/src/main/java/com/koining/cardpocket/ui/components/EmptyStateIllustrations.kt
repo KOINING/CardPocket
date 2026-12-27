@@ -33,7 +33,8 @@ enum class EmptyStateType {
     TRASH,
     VAULT,
     SEARCH,
-    TOTP
+    TOTP,
+    AUDIT_CLEAN
 }
 
 /**
@@ -62,6 +63,7 @@ fun EmptyStateView(
                 EmptyStateType.VAULT -> drawVaultIllustration(isDark)
                 EmptyStateType.SEARCH -> drawSearchIllustration(isDark)
                 EmptyStateType.TOTP -> drawTotpIllustration(isDark)
+                EmptyStateType.AUDIT_CLEAN -> drawAuditCleanIllustration(isDark)
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -362,4 +364,55 @@ private fun DrawScope.drawTotpIllustration(isDark: Boolean) {
     // Small decorative sparkle
     drawCircle(color = accent.copy(alpha = 0.55f), radius = 3.dp.toPx(), center = Offset(w * 0.78f, h * 0.28f))
     drawCircle(color = stroke.copy(alpha = 0.4f), radius = 2.dp.toPx(), center = Offset(w * 0.20f, h * 0.72f))
+}
+
+private fun DrawScope.drawAuditCleanIllustration(isDark: Boolean) {
+    val w = size.width
+    val h = size.height
+    val halo = if (isDark) Color(0xFF1C1C1E) else Color(0xFFECEEF4)
+    val surface = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val stroke = if (isDark) Color(0xFF8E8E93) else Color(0xFFB5BAC6)
+    val safeGreen = Color(0xFF059669)
+
+    drawCircle(color = halo, radius = w * 0.41f, center = Offset(w * 0.5f, h * 0.51f))
+
+    // Shield silhouette
+    val shieldPath = Path().apply {
+        moveTo(w * 0.50f, h * 0.20f)
+        lineTo(w * 0.76f, h * 0.30f)
+        lineTo(w * 0.74f, h * 0.53f)
+        quadraticTo(w * 0.71f, h * 0.72f, w * 0.50f, h * 0.82f)
+        quadraticTo(w * 0.29f, h * 0.72f, w * 0.26f, h * 0.53f)
+        lineTo(w * 0.24f, h * 0.30f)
+        close()
+    }
+    drawPath(path = shieldPath, color = surface)
+    drawPath(
+        path = shieldPath,
+        color = stroke,
+        style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
+    )
+
+    // Soft green inner halo & checkmark
+    val center = Offset(w * 0.50f, h * 0.50f)
+    drawCircle(
+        color = safeGreen.copy(alpha = if (isDark) 0.22f else 0.12f),
+        radius = w * 0.145f,
+        center = center
+    )
+    val checkPath = Path().apply {
+        moveTo(w * 0.42f, h * 0.50f)
+        lineTo(w * 0.48f, h * 0.56f)
+        lineTo(w * 0.59f, h * 0.44f)
+    }
+    drawPath(
+        path = checkPath,
+        color = safeGreen,
+        style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+
+    // Subtle decorative sparkles
+    drawCircle(color = safeGreen.copy(alpha = 0.55f), radius = 3.dp.toPx(), center = Offset(w * 0.80f, h * 0.27f))
+    drawCircle(color = stroke.copy(alpha = 0.42f), radius = 2.2.dp.toPx(), center = Offset(w * 0.18f, h * 0.42f))
+    drawCircle(color = safeGreen.copy(alpha = 0.35f), radius = 2.dp.toPx(), center = Offset(w * 0.22f, h * 0.74f))
 }
