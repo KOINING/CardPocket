@@ -3,7 +3,6 @@ package com.koining.cardpocket.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,14 +29,12 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -68,6 +65,7 @@ import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassActionPill
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.luminousContourGlow
 
 @Composable
 fun ItemDetailScreen(
@@ -539,6 +537,7 @@ fun ItemDetailScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val isDarkThumb = androidx.compose.foundation.isSystemInDarkTheme()
                             item.attachments.forEach { meta ->
                                 val bmp = attachmentBitmaps[meta.id]
                                 Box(
@@ -546,10 +545,11 @@ fun ItemDetailScreen(
                                         .size(width = 120.dp, height = 88.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .border(
-                                            width = 0.8.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                            shape = RoundedCornerShape(14.dp)
+                                        .luminousContourGlow(
+                                            shape = RoundedCornerShape(14.dp),
+                                            isDark = isDarkThumb,
+                                            intensity = 0.85f,
+                                            strokeWidth = 1.dp
                                         )
                                         .clickable { previewAttachment = meta },
                                     contentAlignment = Alignment.Center
@@ -719,8 +719,7 @@ private fun LiveTotpCard(
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        tintColor = MaterialTheme.colorScheme.primary,
-        elevation = 10.dp
+        elevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -738,7 +737,7 @@ private fun LiveTotpCard(
                         Text(
                             text = "两步验证动态码 (TOTP)",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -746,7 +745,7 @@ private fun LiveTotpCard(
                             style = MaterialTheme.typography.headlineMedium,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFF0066FF)
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -757,14 +756,14 @@ private fun LiveTotpCard(
                             color = if (totp.remainingSeconds <= 5) {
                                 MaterialTheme.colorScheme.error
                             } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                         IconButton(onClick = { onCopyCode(totp.code) }) {
                             Icon(
                                 imageVector = Icons.Filled.ContentCopy,
                                 contentDescription = "复制动态码",
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = Color(0xFF0066FF)
                             )
                         }
                     }
@@ -778,8 +777,9 @@ private fun LiveTotpCard(
                     color = if (totp.remainingSeconds <= 5) {
                         MaterialTheme.colorScheme.error
                     } else {
-                        MaterialTheme.colorScheme.primary
-                    }
+                        Color(0xFF0066FF)
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             }.onFailure {
                 Text(
@@ -797,7 +797,7 @@ private fun DetailSectionCard(content: @Composable () -> Unit) {
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        elevation = 8.dp
+        elevation = 2.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             content()

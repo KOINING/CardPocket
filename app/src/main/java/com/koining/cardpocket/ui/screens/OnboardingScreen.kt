@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +54,7 @@ import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.FloatingGlassTextButton
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
+import com.koining.cardpocket.ui.components.luminousContourGlow
 import kotlinx.coroutines.launch
 
 private data class OnboardingSlide(
@@ -248,7 +248,7 @@ private fun OnboardingCardsVisual() {
                         listOf(Color(0xFF141519), Color(0xFF23252C), Color(0xFF343740))
                     )
                 )
-                .border(0.8.dp, Color.White.copy(alpha = 0.28f), cardShape)
+                .luminousContourGlow(shape = cardShape, isDark = true, intensity = 1.25f, strokeWidth = 1.15.dp)
                 .padding(18.dp)
         ) {
             Box(
@@ -288,7 +288,7 @@ private fun OnboardingTotpAuditVisual() {
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            elevation = 6.dp
+            elevation = 3.dp
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -324,7 +324,8 @@ private fun OnboardingTotpAuditVisual() {
                         .fillMaxWidth()
                         .height(5.dp)
                         .clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary
+                    color = Color(0xFF0066FF),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             }
         }
@@ -332,7 +333,7 @@ private fun OnboardingTotpAuditVisual() {
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            elevation = 4.dp
+            elevation = 2.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -378,21 +379,12 @@ private fun OnboardingNavPrivacyVisual() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFE11D48).copy(alpha = 0.08f))
-                .border(1.dp, Color(0xFFE11D48).copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Fingerprint,
-                contentDescription = null,
-                tint = Color(0xFFD63E4D),
-                modifier = Modifier.size(48.dp)
-            )
-        }
+        Icon(
+            imageVector = Icons.Filled.Fingerprint,
+            contentDescription = null,
+            tint = Color(0xFFD63E4D),
+            modifier = Modifier.size(64.dp)
+        )
 
         // Miniature ColorOS 17 floating nav pill illustration
         Box(
@@ -406,10 +398,11 @@ private fun OnboardingNavPrivacyVisual() {
                 )
                 .clip(CircleShape)
                 .background(if (isDark) Color(0xFF242428) else Color.White)
-                .border(
-                    width = 1.dp,
-                    color = if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFE5E5EA),
-                    shape = CircleShape
+                .luminousContourGlow(
+                    shape = CircleShape,
+                    isDark = isDark,
+                    intensity = 1f,
+                    strokeWidth = 1.25.dp
                 )
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center

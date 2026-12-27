@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -38,20 +37,13 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -93,7 +85,9 @@ import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.ui.components.BankCardVisual
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.FloatingGlassTextButton
+import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.cardGradientColors
 import java.util.UUID
 
@@ -480,10 +474,11 @@ fun EditItemScreen(
                                     .size(38.dp)
                                     .clip(CircleShape)
                                     .background(Brush.linearGradient(cardGradientColors(theme)))
-                                    .border(
-                                        width = if (selected) 3.dp else 0.dp,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                        shape = CircleShape
+                                    .luminousContourGlow(
+                                        shape = CircleShape,
+                                        isDark = true,
+                                        intensity = if (selected) 1.35f else 0.7f,
+                                        strokeWidth = 1.2.dp
                                     )
                                     .clickable { colorTheme = theme },
                                 contentAlignment = Alignment.Center
@@ -908,18 +903,16 @@ fun EditItemScreen(
                     }
 
                     customFields.forEachIndexed { idx, field ->
-                        Card(
+                        LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            )
+                            shape = RoundedCornerShape(22.dp),
+                            elevation = 2.dp
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -930,6 +923,7 @@ fun EditItemScreen(
                                         onValueChange = { customFields[idx] = field.copy(label = it) },
                                         label = { Text("字段名") },
                                         singleLine = true,
+                                        onCard = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(onClick = { customFields.removeAt(idx) }) {
@@ -944,6 +938,7 @@ fun EditItemScreen(
                                     value = field.value,
                                     onValueChange = { customFields[idx] = field.copy(value = it) },
                                     label = { Text("字段内容") },
+                                    onCard = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Row(
@@ -953,7 +948,8 @@ fun EditItemScreen(
                                 ) {
                                     Text(
                                         text = "敏感字段（默认遮罩隐藏）",
-                                        style = MaterialTheme.typography.bodySmall
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     com.koining.cardpocket.ui.components.LuminousSwitch(
                                         checked = field.isSensitive,
@@ -969,83 +965,96 @@ fun EditItemScreen(
             }
 
             // Encrypted Document Photos / Attachments
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "本地加密证件照 / 附件",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "照片经 AES-256-GCM 加密保存至应用私有目录，不会进入系统相册，详情页支持一键加防盗水印分享。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FloatingGlassTextButton(
-                        text = "拍照加密",
-                        leadingIcon = Icons.Filled.CameraAlt,
-                        onClick = { photoCameraLauncher.launch(null) }
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                elevation = 2.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "本地加密证件照 / 附件",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    FloatingGlassTextButton(
-                        text = "相册导入",
-                        leadingIcon = Icons.Filled.AddPhotoAlternate,
-                        onClick = { photoGalleryLauncher.launch("image/*") }
+                    Text(
+                        text = "照片经 AES-256-GCM 加密保存至应用私有目录，不会进入系统相册，详情页支持一键加防盗水印分享。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                if (attachments.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        attachments.forEach { meta ->
-                            val bmp = attachmentBitmaps[meta.id]
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 112.dp, height = 84.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .border(
-                                        width = 0.8.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                            ) {
-                                if (bmp != null) {
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = meta.label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Text(
-                                        text = meta.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.align(Alignment.Center)
-                                    )
-                                }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FloatingGlassTextButton(
+                            text = "拍照加密",
+                            leadingIcon = Icons.Filled.CameraAlt,
+                            onClick = { photoCameraLauncher.launch(null) }
+                        )
+                        FloatingGlassTextButton(
+                            text = "相册导入",
+                            leadingIcon = Icons.Filled.AddPhotoAlternate,
+                            onClick = { photoGalleryLauncher.launch("image/*") }
+                        )
+                    }
+                    if (attachments.isNotEmpty()) {
+                        val isDarkThumb = androidx.compose.foundation.isSystemInDarkTheme()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            attachments.forEach { meta ->
+                                val bmp = attachmentBitmaps[meta.id]
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.62f))
-                                        .clickable {
-                                            attachments.remove(meta)
-                                            attachmentBitmaps.remove(meta.id)
-                                            onDeleteAttachment(meta.id)
-                                        },
-                                    contentAlignment = Alignment.Center
+                                        .size(width = 112.dp, height = 84.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .luminousContourGlow(
+                                            shape = RoundedCornerShape(14.dp),
+                                            isDark = isDarkThumb,
+                                            intensity = 0.85f,
+                                            strokeWidth = 1.dp
+                                        )
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "删除附件",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = meta.label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text(
+                                            text = meta.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.align(Alignment.Center)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.62f))
+                                            .clickable {
+                                                attachments.remove(meta)
+                                                attachmentBitmaps.remove(meta.id)
+                                                onDeleteAttachment(meta.id)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = "删除附件",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1062,20 +1071,28 @@ fun EditItemScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Row(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                shape = RoundedCornerShape(22.dp),
+                elevation = 2.dp
             ) {
-                Text(
-                    text = "收藏置顶此卡片",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                com.koining.cardpocket.ui.components.LuminousSwitch(
-                    checked = isFavorite,
-                    onCheckedChange = { isFavorite = it }
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "收藏置顶此卡片",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    com.koining.cardpocket.ui.components.LuminousSwitch(
+                        checked = isFavorite,
+                        onCheckedChange = { isFavorite = it }
+                    )
+                }
             }
 
             LuminousFormField(
@@ -1238,13 +1255,20 @@ private fun LuminousFormField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     minLines: Int = 1,
+    onCard: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null
 ) {
     val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldBg = when {
+        onCard && isDark -> Color(0xFF2C2C2E)
+        onCard -> Color(0xFFF5F5F7)
+        isDark -> Color(0xFF1C1C1E)
+        else -> Color.White
+    }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         androidx.compose.material3.TextField(
             value = value,
@@ -1255,7 +1279,7 @@ private fun LuminousFormField(
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
             trailingIcon = trailingIcon,
-            shape = RoundedCornerShape(16.dp),
+            shape = fieldShape,
             colors = androidx.compose.material3.TextFieldDefaults.colors(
                 focusedContainerColor = fieldBg,
                 unfocusedContainerColor = fieldBg,
@@ -1267,7 +1291,21 @@ private fun LuminousFormField(
                 focusedLabelColor = Color(0xFF0066FF),
                 unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(fieldShape)
+                .let {
+                    if (!onCard) {
+                        it.luminousContourGlow(
+                            shape = fieldShape,
+                            isDark = isDark,
+                            intensity = if (isDark) 0.65f else 0.8f,
+                            strokeWidth = 1.dp
+                        )
+                    } else {
+                        it
+                    }
+                }
         )
         if (supportingText != null) {
             Box(modifier = Modifier.padding(horizontal = 6.dp)) {

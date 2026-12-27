@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,16 +41,15 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +77,7 @@ import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
+import com.koining.cardpocket.ui.components.luminousContourGlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -191,7 +190,8 @@ fun LockScreen(
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(56.dp),
-                                strokeWidth = 3.dp
+                                strokeWidth = 3.dp,
+                                color = Color(0xFF0066FF)
                             )
                         } else {
                             Icon(
@@ -355,7 +355,12 @@ fun LockScreen(
                                     ) {
                                         Checkbox(
                                             checked = includeSampleData,
-                                            onCheckedChange = { includeSampleData = it }
+                                            onCheckedChange = { includeSampleData = it },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = Color(0xFF0066FF),
+                                                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                checkmarkColor = Color.White
+                                            )
                                         )
                                         Text(
                                             text = "预置示例卡片",
@@ -383,7 +388,8 @@ fun LockScreen(
                                     ) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(26.dp),
-                                            strokeWidth = 2.5.dp
+                                            strokeWidth = 2.5.dp,
+                                            color = Color(0xFF0066FF)
                                         )
                                     }
                                 } else {
@@ -589,7 +595,7 @@ private fun FannedCardStackHero() {
                         listOf(Color(0xFF991B1B), Color(0xFFDC2626), Color(0xFFF87171))
                     )
                 )
-                .border(0.8.dp, Color.White.copy(alpha = 0.4f), cardShape)
+                .luminousContourGlow(shape = cardShape, isDark = true, intensity = 1.25f, strokeWidth = 1.1.dp)
         )
 
         // Back-right tilted sapphire card
@@ -606,7 +612,7 @@ private fun FannedCardStackHero() {
                         listOf(Color(0xFF1E3A8A), Color(0xFF2563EB), Color(0xFF38BDF8))
                     )
                 )
-                .border(0.8.dp, Color.White.copy(alpha = 0.45f), cardShape)
+                .luminousContourGlow(shape = cardShape, isDark = true, intensity = 1.25f, strokeWidth = 1.1.dp)
         )
 
         // Front frosted liquid-glass wallet card
@@ -632,13 +638,7 @@ private fun FannedCardStackHero() {
                         )
                     }
                 )
-                .border(
-                    width = 1.1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.98f), Color.White.copy(alpha = 0.25f))
-                    ),
-                    shape = cardShape
-                )
+                .luminousContourGlow(shape = cardShape, isDark = isDark, intensity = 1f, strokeWidth = 1.2.dp)
                 .padding(14.dp)
         ) {
             Box(
@@ -702,16 +702,14 @@ private fun GlassPasswordField(
     onDone: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F5)
-    val fieldBorder = if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E5EA)
+    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF5F5F7)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(fieldBg)
-            .border(width = 1.dp, color = fieldBorder, shape = RoundedCornerShape(18.dp))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -727,7 +725,7 @@ private fun GlassPasswordField(
                 Text(
                     text = placeholder,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                 )
             }
             BasicTextField(
@@ -739,7 +737,7 @@ private fun GlassPasswordField(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
                 ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                cursorBrush = SolidColor(Color(0xFF0066FF)),
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,

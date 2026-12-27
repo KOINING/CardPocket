@@ -95,7 +95,7 @@ fun SecurityAuditScreen(
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(26.dp),
-                        elevation = 12.dp
+                        elevation = 3.dp
                     ) {
                         Column(
                             modifier = Modifier
@@ -228,7 +228,7 @@ private fun AuditIssueCard(
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        elevation = 8.dp,
+        elevation = 2.dp,
         onClick = onClick
     ) {
         Row(
