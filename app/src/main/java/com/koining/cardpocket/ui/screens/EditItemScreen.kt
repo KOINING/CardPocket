@@ -864,7 +864,14 @@ fun EditItemScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .bleedHorizontal(16.dp)
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         listOf("身份证/证件", "会员卡", "安全笔记", "Wi-Fi").forEach { cat ->
                             com.koining.cardpocket.ui.components.LiquidGlassChip(
                                 label = cat,
@@ -908,6 +915,7 @@ fun EditItemScreen(
                     }
 
                     customFields.forEachIndexed { idx, field ->
+                        val isDarkField = androidx.compose.foundation.isSystemInDarkTheme()
                         LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
@@ -920,25 +928,46 @@ fun EditItemScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    LuminousFormField(
-                                        value = field.label,
-                                        onValueChange = { customFields[idx] = field.copy(label = it) },
-                                        label = { Text("字段名") },
-                                        singleLine = true,
-                                        onCard = true,
-                                        modifier = Modifier.weight(1f)
+                                    Text(
+                                        text = "字段 ${idx + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    IconButton(onClick = { customFields.removeAt(idx) }) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                MaterialTheme.colorScheme.error.copy(
+                                                    alpha = if (isDarkField) 0.20f else 0.10f
+                                                )
+                                            )
+                                            .clickable { customFields.removeAt(idx) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Delete,
+                                            imageVector = Icons.Filled.Close,
                                             contentDescription = "删除字段",
-                                            tint = MaterialTheme.colorScheme.error
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
+                                LuminousFormField(
+                                    value = field.label,
+                                    onValueChange = { customFields[idx] = field.copy(label = it) },
+                                    label = { Text("字段名") },
+                                    singleLine = true,
+                                    onCard = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 LuminousFormField(
                                     value = field.value,
                                     onValueChange = { customFields[idx] = field.copy(value = it) },
@@ -946,8 +975,11 @@ fun EditItemScreen(
                                     onCard = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                com.koining.cardpocket.ui.components.LuminousDivider(horizontalInset = 2.dp)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
