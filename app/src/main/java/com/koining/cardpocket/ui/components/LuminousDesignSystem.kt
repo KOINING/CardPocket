@@ -399,20 +399,33 @@ fun FloatingGlassTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     textColor: Color? = null,
+    containerColor: Color? = null,
     leadingIcon: ImageVector? = null
 ) {
     val isDark = isSystemInDarkTheme()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
+        targetValue = if (pressed) 0.93f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "white_pill_scale"
     )
-    val bgColor = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2C2C2E) else Color.White
+    val pressedBg = if (isDark) {
+        Color(0xFF3E3E42)
+    } else if (containerColor != null) {
+        Color(0xFFE3E4EA)
+    } else {
+        Color(0xFFECECF0)
+    }
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) pressedBg else baseBg,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "white_pill_bg"
+    )
     val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
     Box(
@@ -420,7 +433,7 @@ fun FloatingGlassTextButton(
             .scale(scale)
             .height(40.dp)
             .shadow(
-                elevation = 6.dp,
+                elevation = if (pressed) 2.dp else if (containerColor != null) 2.dp else 6.dp,
                 shape = CircleShape,
                 ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f),
                 spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f)
@@ -430,7 +443,7 @@ fun FloatingGlassTextButton(
             .luminousContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = 0.9f,
+                intensity = if (pressed) 0.55f else 0.9f,
                 strokeWidth = 1.1.dp
             )
             .clickable(

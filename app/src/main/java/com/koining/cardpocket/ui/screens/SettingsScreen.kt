@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.HorizontalDivider
@@ -92,6 +94,8 @@ fun SettingsScreen(
 
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showVersionDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -417,6 +421,62 @@ fun SettingsScreen(
                     }
                 }
 
+                Text(
+                    text = "关于",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("版本信息") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Info, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "v1.0.0",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showVersionDialog = true }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("隐私政策") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Policy, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            modifier = Modifier.clickable { showPrivacyDialog = true }
+                        )
+                    }
+                }
+
                 com.koining.cardpocket.ui.components.FloatingGlassTextButton(
                     text = "立即锁定卡包",
                     leadingIcon = Icons.Filled.Lock,
@@ -427,6 +487,71 @@ fun SettingsScreen(
                 )
 
                 Spacer(modifier = Modifier.height(104.dp))
+            }
+        }
+    }
+
+    if (showVersionDialog) {
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "关于 CardPocket",
+            onDismissRequest = { showVersionDialog = false },
+            confirmText = "知道了",
+            dismissText = "关闭",
+            onConfirm = { showVersionDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "版本：v1.0.0 (Build 1)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "加密架构：AES-256-GCM + PBKDF2-HMAC-SHA256",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "纯离线本地安全卡包，用于加密收纳银行卡、谷歌账号、日常账号密码与证件附件。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (showPrivacyDialog) {
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "隐私政策",
+            onDismissRequest = { showPrivacyDialog = false },
+            confirmText = "已了解",
+            dismissText = "关闭",
+            onConfirm = { showPrivacyDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "1. 纯本地离线运行\nCardPocket 未申请网络权限，不会向任何服务器上传、收集或分析您的个人数据与操作日志。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "2. 端到端本地加密\n所有银行卡号、账号密码及证件照附件均使用 AES-256-GCM 加密保存在应用私有目录，不会写入系统相册或外部共享存储。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "3. 生物识别与主密码\n指纹与面部解锁仅调用 Android 系统安全接口，密钥受 Android Keystore 保护，应用从不保存明文主密码。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "4. 备份与数据主权\n导出备份文件时需由您自行设置加密密码并妥善保管。卸载应用前请确认已导出备份，本地加密数据无法在忘记主密码的情况下找回。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

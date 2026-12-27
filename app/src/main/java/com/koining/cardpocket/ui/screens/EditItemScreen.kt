@@ -986,16 +986,28 @@ fun EditItemScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val attachBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                        Color(0xFF2C2C2E)
+                    } else {
+                        Color(0xFFF2F2F5)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         FloatingGlassTextButton(
                             text = "拍照加密",
                             leadingIcon = Icons.Filled.CameraAlt,
-                            onClick = { photoCameraLauncher.launch(null) }
+                            containerColor = attachBtnBg,
+                            onClick = { photoCameraLauncher.launch(null) },
+                            modifier = Modifier.weight(1f)
                         )
                         FloatingGlassTextButton(
                             text = "相册导入",
                             leadingIcon = Icons.Filled.AddPhotoAlternate,
-                            onClick = { photoGalleryLauncher.launch("image/*") }
+                            containerColor = attachBtnBg,
+                            onClick = { photoGalleryLauncher.launch("image/*") },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                     if (attachments.isNotEmpty()) {
@@ -1133,11 +1145,13 @@ fun EditItemScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PasswordGeneratorDialog(
     onDismiss: () -> Unit,
     onApply: (String) -> Unit
 ) {
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     var length by remember { mutableFloatStateOf(16f) }
     var upper by remember { mutableStateOf(true) }
     var lower by remember { mutableStateOf(true) }
@@ -1157,6 +1171,15 @@ private fun PasswordGeneratorDialog(
     )
 
     var preview by remember { mutableStateOf(regenerate()) }
+    val strength = remember(preview) { PasswordUtils.evaluateStrength(preview) }
+    val strengthColor = when (strength) {
+        com.koining.cardpocket.security.PasswordStrength.WEAK -> Color(0xFFDC2626)
+        com.koining.cardpocket.security.PasswordStrength.FAIR -> Color(0xFFD97706)
+        com.koining.cardpocket.security.PasswordStrength.GOOD -> Color(0xFF0066FF)
+        com.koining.cardpocket.security.PasswordStrength.STRONG -> Color(0xFF059669)
+    }
+    val cardBg = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val dividerColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
 
     com.koining.cardpocket.ui.components.LuminousDialog(
         title = "随机强密码生成器",
@@ -1164,59 +1187,163 @@ private fun PasswordGeneratorDialog(
         confirmText = "使用此密码",
         onConfirm = { onApply(preview) }
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Password preview card with strength badge & circular refresh action
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = preview,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { preview = regenerate() }) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0066FF).copy(alpha = 0.12f))
+                            .clickable { preview = regenerate() },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = "重新生成",
-                            tint = Color(0xFF0066FF)
+                            tint = Color(0xFF0066FF),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(strengthColor)
+                    )
+                    Text(
+                        text = "强度：${strength.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = strengthColor
+                    )
+                }
             }
 
-            Text(
-                text = "密码长度：${length.toInt()} 位（强度：${PasswordUtils.evaluateStrength(preview).label}）",
-                style = MaterialTheme.typography.labelMedium
-            )
-            Slider(
-                value = length,
-                onValueChange = {
-                    length = it
-                    preview = regenerate()
-                },
-                valueRange = 8f..32f,
-                steps = 23,
-                colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color(0xFF0066FF),
-                    inactiveTrackColor = Color(0xFFD1D1D6)
+            // Sleek continuous-style length slider (no stepped tick dots, round elevated thumb)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "密码长度",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${length.toInt()} 位",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0066FF),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF0066FF).copy(alpha = 0.12f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                Slider(
+                    value = length,
+                    onValueChange = {
+                        val next = kotlin.math.round(it)
+                        if (next != length) {
+                            length = next
+                            preview = regenerate()
+                        }
+                    },
+                    valueRange = 8f..32f,
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .background(Color.White, CircleShape)
+                                .let {
+                                    it.padding(2.dp)
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0066FF).copy(alpha = 0.18f))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .align(Alignment.Center)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0066FF))
+                            )
+                        }
+                    },
+                    track = { sliderState ->
+                        val fraction = ((sliderState.value - sliderState.valueRange.start) /
+                            (sliderState.valueRange.endInclusive - sliderState.valueRange.start)).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0xFF3A3A3C) else Color(0xFFE0E0E5))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0066FF))
+                            )
+                        }
+                    }
                 )
-            )
+            }
 
-            GeneratorOptionRow("包含大写字母 (A-Z)", upper) { upper = it; preview = regenerate() }
-            GeneratorOptionRow("包含小写字母 (a-z)", lower) { lower = it; preview = regenerate() }
-            GeneratorOptionRow("包含数字 (0-9)", digits) { digits = it; preview = regenerate() }
-            GeneratorOptionRow("包含特殊符号 (!@#...)", symbols) { symbols = it; preview = regenerate() }
-            GeneratorOptionRow("排除易混淆字符 (0/O/1/l/I)", excludeAmbiguous) {
-                excludeAmbiguous = it; preview = regenerate()
+            // Grouped white card with clean LuminousSwitch toggles
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+            ) {
+                GeneratorOptionRow("大写字母 (A-Z)", upper) { upper = it; preview = regenerate() }
+                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                GeneratorOptionRow("小写字母 (a-z)", lower) { lower = it; preview = regenerate() }
+                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                GeneratorOptionRow("数字 (0-9)", digits) { digits = it; preview = regenerate() }
+                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                GeneratorOptionRow("特殊符号 (!@#...)", symbols) { symbols = it; preview = regenerate() }
+                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                GeneratorOptionRow("排除易混淆 (0/O/1/l/I)", excludeAmbiguous) {
+                    excludeAmbiguous = it; preview = regenerate()
+                }
             }
         }
     }
@@ -1231,19 +1358,20 @@ private fun GeneratorOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = androidx.compose.material3.CheckboxDefaults.colors(
-                checkedColor = Color(0xFF0066FF),
-                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                checkmarkColor = Color.White
-            )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
-        Text(text = label, style = MaterialTheme.typography.bodySmall)
+        com.koining.cardpocket.ui.components.LuminousSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
 
