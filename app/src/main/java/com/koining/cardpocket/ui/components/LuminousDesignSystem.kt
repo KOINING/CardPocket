@@ -276,8 +276,15 @@ fun LiquidGlassCard(
         else -> Color(0xFFFFFFFF)
     }
 
-    val shadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.45f)
+    val outerElevation = if (elevation > 8.dp) elevation else 10.dp
+    val contactElevation = 3.dp
+    val outerShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.50f)
+    } else {
+        Color.Black.copy(alpha = 0.11f)
+    }
+    val contactShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.35f)
     } else {
         Color.Black.copy(alpha = 0.06f)
     }
@@ -286,10 +293,16 @@ fun LiquidGlassCard(
         modifier = modifier
             .scale(scale)
             .shadow(
-                elevation = elevation,
+                elevation = outerElevation,
                 shape = shape,
-                ambientColor = shadowColor,
-                spotColor = shadowColor
+                ambientColor = outerShadowColor,
+                spotColor = outerShadowColor
+            )
+            .shadow(
+                elevation = contactElevation,
+                shape = shape,
+                ambientColor = contactShadowColor,
+                spotColor = contactShadowColor
             )
             .clip(shape)
             .background(bgColor)
@@ -1190,7 +1203,7 @@ fun ProgressiveBlurTopContainer(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val canvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF5F5F7)
+    val canvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF0F0F3)
     val view = LocalView.current
     val density = LocalDensity.current
     val canUseRealBlurApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view.isHardwareAccelerated
@@ -1487,7 +1500,7 @@ fun FloatingSheetContainer(
 ) {
     val isDark = isSystemInDarkTheme()
     val sheetShape = RoundedCornerShape(30.dp)
-    val sheetBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF5F5F7)
+    val sheetBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF0F0F3)
 
     Box(
         modifier = modifier
@@ -1559,7 +1572,7 @@ fun LuminousDialog(
 ) {
     val isDark = isSystemInDarkTheme()
     val dialogShape = RoundedCornerShape(28.dp)
-    val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF5F5F7)
+    val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF0F0F3)
 
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
         Box(

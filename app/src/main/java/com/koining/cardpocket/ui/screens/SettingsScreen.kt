@@ -208,6 +208,9 @@ fun SettingsScreen(
                                         if (checked) onEnableFingerprint() else onDisableFingerprint()
                                     }
                                 )
+                            },
+                            modifier = Modifier.clickable(enabled = fingerprintAvailable) {
+                                if (settings.isFingerprintEnabled) onDisableFingerprint() else onEnableFingerprint()
                             }
                         )
 
@@ -230,6 +233,9 @@ fun SettingsScreen(
                                         if (checked) onEnableFaceUnlock() else onDisableFaceUnlock()
                                     }
                                 )
+                            },
+                            modifier = Modifier.clickable(enabled = faceAvailable) {
+                                if (settings.isFaceUnlockEnabled) onDisableFaceUnlock() else onEnableFaceUnlock()
                             }
                         )
 
@@ -287,6 +293,9 @@ fun SettingsScreen(
                                         onUpdateSettings { it.copy(lockOnBackground = checked) }
                                     }
                                 )
+                            },
+                            modifier = Modifier.clickable {
+                                onUpdateSettings { it.copy(lockOnBackground = !settings.lockOnBackground) }
                             }
                         )
 
@@ -308,6 +317,9 @@ fun SettingsScreen(
                                         onUpdateSettings { it.copy(preventScreenshots = checked) }
                                     }
                                 )
+                            },
+                            modifier = Modifier.clickable {
+                                onUpdateSettings { it.copy(preventScreenshots = !settings.preventScreenshots) }
                             }
                         )
 
@@ -502,6 +514,9 @@ fun SettingsScreen(
                                     onUpdateSettings { it.copy(luminousEffectEnabled = checked) }
                                 }
                             )
+                        },
+                        modifier = Modifier.clickable {
+                            onUpdateSettings { it.copy(luminousEffectEnabled = !settings.luminousEffectEnabled) }
                         }
                     )
                 }

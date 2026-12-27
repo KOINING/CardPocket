@@ -979,6 +979,10 @@ fun EditItemScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            customFields[idx] = field.copy(isSensitive = !field.isSensitive)
+                                        }
                                         .padding(horizontal = 2.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -1127,6 +1131,7 @@ fun EditItemScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable { isFavorite = !isFavorite }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
