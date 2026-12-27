@@ -182,28 +182,28 @@ fun ItemDetailScreen(
                                 monospace = true
                             )
                             if (bank.bankName.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "发卡行",
                                     value = bank.bankName
                                 )
                             }
                             if (bank.cardNetwork.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "卡组织",
                                     value = bank.cardNetwork
                                 )
                             }
                             if (bank.holderName.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "持卡人姓名",
                                     value = bank.holderName
                                 )
                             }
                             if (bank.expiryDate.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "有效期",
                                     value = bank.expiryDate,
@@ -211,7 +211,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (bank.cvv.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 val rev = revealedFields["cvv"] == true
                                 DetailFieldRow(
                                     label = "安全码 (CVV/CVC)",
@@ -223,7 +223,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (bank.pin.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 val rev = revealedFields["pin"] == true
                                 DetailFieldRow(
                                     label = "交易/查询密码",
@@ -235,7 +235,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (bank.billingDay.isNotBlank() || bank.repaymentDay.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "账单日 / 还款日",
                                     value = "${bank.billingDay.ifBlank { "-" }} / ${bank.repaymentDay.ifBlank { "-" }}"
@@ -312,7 +312,7 @@ fun ItemDetailScreen(
                                 hasPrev = true
                             }
                             if (g.password.isNotBlank()) {
-                                if (hasPrev) HorizontalDivider()
+                                if (hasPrev) DetailDivider()
                                 val rev = revealedFields["google_pwd"] == true
                                 val strength = PasswordUtils.evaluateStrength(g.password)
                                 DetailFieldRow(
@@ -334,7 +334,7 @@ fun ItemDetailScreen(
                                 hasPrev = true
                             }
                             if (g.recoveryEmail.isNotBlank()) {
-                                if (hasPrev) HorizontalDivider()
+                                if (hasPrev) DetailDivider()
                                 DetailFieldRow(
                                     label = "辅助邮箱",
                                     value = g.recoveryEmail,
@@ -343,7 +343,7 @@ fun ItemDetailScreen(
                                 hasPrev = true
                             }
                             if (g.recoveryPhone.isNotBlank()) {
-                                if (hasPrev) HorizontalDivider()
+                                if (hasPrev) DetailDivider()
                                 DetailFieldRow(
                                     label = "绑定手机号",
                                     value = g.recoveryPhone,
@@ -352,7 +352,7 @@ fun ItemDetailScreen(
                                 hasPrev = true
                             }
                             if (g.backupCodes.isNotBlank()) {
-                                if (hasPrev) HorizontalDivider()
+                                if (hasPrev) DetailDivider()
                                 val rev = revealedFields["google_backup_codes"] == true
                                 DetailFieldRow(
                                     label = "8 位备用恢复码 (Backup Codes)",
@@ -402,7 +402,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (acc.password.isNotBlank()) {
-                                if (acc.username.isNotBlank()) HorizontalDivider()
+                                if (acc.username.isNotBlank()) DetailDivider()
                                 val rev = revealedFields["password"] == true
                                 val strength = PasswordUtils.evaluateStrength(acc.password)
                                 DetailFieldRow(
@@ -423,7 +423,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (acc.email.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "绑定邮箱",
                                     value = acc.email,
@@ -431,7 +431,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (acc.phone.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "绑定手机号",
                                     value = acc.phone,
@@ -439,7 +439,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (acc.websiteUrl.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 DetailFieldRow(
                                     label = "网站地址",
                                     value = acc.websiteUrl,
@@ -447,7 +447,7 @@ fun ItemDetailScreen(
                                 )
                             }
                             if (acc.recoveryNote.isNotBlank()) {
-                                HorizontalDivider()
+                                DetailDivider()
                                 val rev = revealedFields["recovery"] == true
                                 DetailFieldRow(
                                     label = "安全问题 / 恢复码",
@@ -498,7 +498,7 @@ fun ItemDetailScreen(
                                 hasPrev = true
                             }
                             custom.fields.forEach { field ->
-                                if (hasPrev) HorizontalDivider()
+                                if (hasPrev) DetailDivider()
                                 val key = "custom_${field.id}"
                                 val rev = revealedFields[key] == true
                                 DetailFieldRow(
@@ -805,6 +805,15 @@ private fun DetailSectionCard(content: @Composable () -> Unit) {
             content()
         }
     }
+}
+
+@Composable
+private fun DetailDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+        thickness = 0.8.dp,
+        modifier = Modifier.padding(horizontal = 14.dp)
+    )
 }
 
 @Composable
