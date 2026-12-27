@@ -50,10 +50,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -116,15 +120,15 @@ fun FloatingIslandNavBar(
     val glassSurfaceBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF2A2A2E).copy(alpha = 0.88f),
-                Color(0xFF1A1A1E).copy(alpha = 0.92f)
+                Color(0xFF28282B).copy(alpha = 0.92f),
+                Color(0xFF1C1C1E).copy(alpha = 0.94f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFF1F2F6).copy(alpha = 0.86f),
-                Color(0xFFE7E9F0).copy(alpha = 0.82f)
+                Color(0xFFFFFFFF).copy(alpha = 0.94f),
+                Color(0xFFF8F8FA).copy(alpha = 0.90f)
             )
         )
     }
@@ -139,8 +143,8 @@ fun FloatingIslandNavBar(
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color(0xFFFDFDFF).copy(alpha = 0.80f)
+                Color(0xFF111111).copy(alpha = 0.08f),
+                Color(0xFF111111).copy(alpha = 0.05f)
             )
         )
     }
@@ -148,7 +152,7 @@ fun FloatingIslandNavBar(
     val ambientShadow = if (isDark) {
         Color.Black.copy(alpha = 0.65f)
     } else {
-        Color.Black.copy(alpha = 0.14f)
+        Color.Black.copy(alpha = 0.11f)
     }
 
     Box(
@@ -164,19 +168,14 @@ fun FloatingIslandNavBar(
                 .fillMaxWidth()
                 .height(64.dp)
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 16.dp,
                     shape = CircleShape,
                     ambientColor = ambientShadow,
                     spotColor = ambientShadow
                 )
+                .outerNavContourGlow(isDark = isDark)
                 .clip(CircleShape)
                 .background(glassSurfaceBrush)
-                .luminousContourGlow(
-                    shape = CircleShape,
-                    isDark = isDark,
-                    intensity = if (isDark) 1.2f else 1.25f,
-                    strokeWidth = 1.65.dp
-                )
                 .padding(5.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -363,9 +362,9 @@ fun FloatingAddIslandButton(
     )
 
     val bgBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF2C2C30).copy(alpha = 0.90f), Color(0xFF1D1D21).copy(alpha = 0.92f)))
+        Brush.verticalGradient(listOf(Color(0xFF2C2C2E), Color(0xFF1F1F22)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFF3F4F8).copy(alpha = 0.90f), Color(0xFFE9EBF2).copy(alpha = 0.86f)))
+        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F6F8)))
     }
     val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
@@ -374,19 +373,13 @@ fun FloatingAddIslandButton(
             .size(54.dp)
             .scale(addScale)
             .shadow(
-                elevation = 16.dp,
+                elevation = 14.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
             )
             .clip(CircleShape)
             .background(bgBrush)
-            .luminousContourGlow(
-                shape = CircleShape,
-                isDark = isDark,
-                intensity = if (isDark) 1.2f else 1.25f,
-                strokeWidth = 1.6.dp
-            )
             .clickable(
                 interactionSource = addInteraction,
                 indication = null,
@@ -401,4 +394,78 @@ fun FloatingAddIslandButton(
             modifier = Modifier.size(25.dp)
         )
     }
+}
+
+/**
+ * Outer Contour Glow (导航栏外侧流光轮廓):
+ * Drawn outside .clip(CircleShape) so the dual-peak luminous rim wraps cleanly around
+ * the white floating island capsule without getting swallowed by the white fill.
+ */
+private fun Modifier.outerNavContourGlow(isDark: Boolean): Modifier = this.drawWithContent {
+    drawContent()
+    val corner = CornerRadius(size.height / 2f, size.height / 2f)
+
+    // Soft outer refractive bloom
+    val outerHaloBrush = if (isDark) {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = 0.24f),
+                0.35f to Color(0xFF93C5FD).copy(alpha = 0.10f),
+                0.65f to Color.White.copy(alpha = 0.04f),
+                1.00f to Color.White.copy(alpha = 0.16f)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+    } else {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = 0.92f),
+                0.32f to Color(0xFFBFD7FF).copy(alpha = 0.42f),
+                0.55f to Color(0xFFDCE4F2).copy(alpha = 0.26f),
+                0.78f to Color(0xFFCBD9F2).copy(alpha = 0.36f),
+                1.00f to Color.White.copy(alpha = 0.85f)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+    }
+
+    // Crisp outer specular contour rim
+    val outerRimBrush = if (isDark) {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = 0.56f),
+                0.28f to Color.White.copy(alpha = 0.20f),
+                0.52f to Color.White.copy(alpha = 0.08f),
+                0.78f to Color.White.copy(alpha = 0.18f),
+                1.00f to Color.White.copy(alpha = 0.36f)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+    } else {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White,
+                0.22f to Color(0xFFCAD8EE).copy(alpha = 0.72f),
+                0.48f to Color(0xFFD5DCE8).copy(alpha = 0.52f),
+                0.76f to Color(0xFFCAD8EE).copy(alpha = 0.68f),
+                1.00f to Color.White.copy(alpha = 0.96f)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+    }
+
+    drawRoundRect(
+        brush = outerHaloBrush,
+        cornerRadius = corner,
+        style = Stroke(width = 3.2.dp.toPx())
+    )
+    drawRoundRect(
+        brush = outerRimBrush,
+        cornerRadius = corner,
+        style = Stroke(width = 1.35.dp.toPx())
+    )
 }
