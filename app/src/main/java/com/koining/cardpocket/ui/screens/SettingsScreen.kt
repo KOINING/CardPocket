@@ -167,15 +167,6 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("指纹 / 面部快速解锁") },
-                            supportingContent = {
-                                Text(
-                                    if (biometricAvailable) {
-                                        "基于 Android Keystore 硬件安全区保护，不保存明文主密码"
-                                    } else {
-                                        "当前设备未录入或不支持强生物识别"
-                                    }
-                                )
-                            },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.Fingerprint, contentDescription = null)
                             },
@@ -218,7 +209,6 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("切至后台立即锁定") },
-                            supportingContent = { Text("切换应用或锁屏时自动清空内存中的解密数据") },
                             trailingContent = {
                                 Switch(
                                     checked = settings.lockOnBackground,
@@ -234,7 +224,6 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("禁止截屏与录屏保护") },
-                            supportingContent = { Text("启用 FLAG_SECURE 防止截屏及最近任务预览泄露密码") },
                             trailingContent = {
                                 Switch(
                                     checked = settings.preventScreenshots,
@@ -250,9 +239,15 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("修改主密码") },
-                            supportingContent = { Text("使用新主密码重新生成密钥并加密卡包") },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.Key, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             },
                             modifier = Modifier.clickable { showChangePasswordDialog = true }
                         )
@@ -355,9 +350,15 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("导出加密备份文件 (.cpbak)") },
-                            supportingContent = { Text("采用独立备份密码 AES-256-GCM 加密导出，可用于换机迁移") },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.Upload, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             },
                             modifier = Modifier.clickable { showExportDialog = true }
                         )
@@ -367,9 +368,15 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("从加密备份文件导入") },
-                            supportingContent = { Text("选择之前导出的 .cpbak / .json 备份文件，支持合并或覆盖") },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.Download, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             },
                             modifier = Modifier.clickable {
                                 importFileLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))

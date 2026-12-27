@@ -360,9 +360,10 @@ fun VaultHomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (active.isEmpty()) {
-                                OutlinedButton(onClick = onLoadSamples) {
-                                    Text("加载示例卡片体验")
-                                }
+                                com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                    text = "加载示例卡片体验",
+                                    onClick = onLoadSamples
+                                )
                             }
                         }
                     }

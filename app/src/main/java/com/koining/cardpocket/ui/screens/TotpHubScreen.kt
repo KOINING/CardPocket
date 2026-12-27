@@ -113,14 +113,11 @@ fun TotpHubScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(onClick = onAddAccount) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(" 添加带 2FA 的账号")
-                            }
+                            com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                text = "添加带 2FA 的账号",
+                                leadingIcon = Icons.Filled.Add,
+                                onClick = onAddAccount
+                            )
                         }
                     }
                 }

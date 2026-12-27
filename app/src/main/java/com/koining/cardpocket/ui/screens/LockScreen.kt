@@ -403,11 +403,44 @@ fun LockScreen(
 
                         if (hasVault && biometricReadyToUnlock) {
                             Spacer(modifier = Modifier.height(16.dp))
-                            TextButton(onClick = { showMoreOptionsSheet = true }) {
+                            val moreInteraction = remember { MutableInteractionSource() }
+                            val morePressed by moreInteraction.collectIsPressedAsState()
+                            val moreScale by animateFloatAsState(
+                                targetValue = if (morePressed) 0.94f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "more_pwd_btn_scale"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .scale(moreScale)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (morePressed) {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .clickable(
+                                        interactionSource = moreInteraction,
+                                        indication = null,
+                                        onClick = { showMoreOptionsSheet = true }
+                                    )
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
                                     text = "更多选项",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (morePressed) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             }
                         }

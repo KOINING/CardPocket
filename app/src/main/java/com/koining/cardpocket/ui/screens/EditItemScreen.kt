@@ -526,10 +526,10 @@ fun EditItemScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("储蓄卡", "信用卡", "联名卡").forEach { cat ->
-                            FilterChip(
+                            com.koining.cardpocket.ui.components.LiquidGlassChip(
+                                label = cat,
                                 selected = cardCategory == cat,
-                                onClick = { cardCategory = cat },
-                                label = { Text(cat) }
+                                onClick = { cardCategory = cat }
                             )
                         }
                     }
@@ -650,10 +650,10 @@ fun EditItemScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("美区", "日区", "港区", "新加坡", "英国", "土耳其", "其他").forEach { r ->
-                            FilterChip(
+                            com.koining.cardpocket.ui.components.LiquidGlassChip(
+                                label = r,
                                 selected = googleRegion == r,
-                                onClick = { googleRegion = r },
-                                label = { Text(r) }
+                                onClick = { googleRegion = r }
                             )
                         }
                     }
@@ -670,10 +670,10 @@ fun EditItemScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("主号", "AI 专用", "Play 商店", "工作", "备用").forEach { p ->
-                            FilterChip(
+                            com.koining.cardpocket.ui.components.LiquidGlassChip(
+                                label = p,
                                 selected = googlePurpose == p,
-                                onClick = { googlePurpose = p },
-                                label = { Text(p) }
+                                onClick = { googlePurpose = p }
                             )
                         }
                     }
@@ -852,10 +852,10 @@ fun EditItemScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("身份证/证件", "会员卡", "安全笔记", "Wi-Fi").forEach { cat ->
-                            FilterChip(
+                            com.koining.cardpocket.ui.components.LiquidGlassChip(
+                                label = cat,
                                 selected = customCategory == cat,
-                                onClick = { customCategory = cat },
-                                label = { Text(cat) }
+                                onClick = { customCategory = cat }
                             )
                         }
                     }
@@ -884,18 +884,13 @@ fun EditItemScreen(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        OutlinedButton(
+                        FloatingGlassTextButton(
+                            text = "添加字段",
+                            leadingIcon = Icons.Filled.Add,
                             onClick = {
                                 customFields.add(CustomField(label = "", value = "", isSensitive = false))
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text("添加字段")
-                        }
+                        )
                     }
 
                     customFields.forEachIndexed { idx, field ->

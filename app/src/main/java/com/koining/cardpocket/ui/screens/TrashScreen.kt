@@ -133,24 +133,19 @@ fun TrashScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedButton(
+                                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                        text = "恢复",
+                                        leadingIcon = Icons.Filled.Restore,
                                         onClick = { onRestore(item.id) },
                                         modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.Restore, contentDescription = null)
-                                        Text(" 恢复")
-                                    }
-                                    OutlinedButton(
+                                    )
+                                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                        text = "彻底删除",
+                                        leadingIcon = Icons.Filled.DeleteForever,
+                                        textColor = MaterialTheme.colorScheme.error,
                                         onClick = { onDeletePermanently(item.id) },
                                         modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.DeleteForever,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                        Text(" 彻底删除", color = MaterialTheme.colorScheme.error)
-                                    }
+                                    )
                                 }
                             }
                         }
