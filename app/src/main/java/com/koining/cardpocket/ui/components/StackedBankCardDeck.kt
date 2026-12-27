@@ -28,9 +28,9 @@ import androidx.compose.ui.zIndex
 import com.koining.cardpocket.data.VaultItem
 
 const val BANK_CARD_STACK_THRESHOLD = 3
-private val CARD_HEIGHT = 206.dp
+private val CARD_HEIGHT = 218.dp
 private val STACKED_PEEK_STEP = 70.dp
-private val EXPANDED_STEP = 218.dp
+private val EXPANDED_STEP = 230.dp
 
 /**
  * Stacked wallet deck for bank cards (threshold >= 3 cards).

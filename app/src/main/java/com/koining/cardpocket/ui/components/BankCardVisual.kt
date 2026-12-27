@@ -82,7 +82,7 @@ fun BankCardVisual(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(206.dp)
+            .height(218.dp)
             .scale(scale)
             .shadow(
                 elevation = 14.dp,
