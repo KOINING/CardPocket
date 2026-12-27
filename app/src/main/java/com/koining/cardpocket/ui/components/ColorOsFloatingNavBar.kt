@@ -196,7 +196,6 @@ fun ColorOsFloatingNavBar(
                 )
                 .clip(CircleShape)
                 .background(glassSurfaceBrush)
-                .border(width = 1.dp, brush = glassRimBrush, shape = CircleShape)
                 .padding(5.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -260,7 +259,6 @@ fun ColorOsFloatingNavBar(
                         }
                         .clip(CircleShape)
                         .background(activePillBrush)
-                        .border(width = 0.8.dp, color = activePillRim, shape = CircleShape)
                 )
 
                 Row(
@@ -407,7 +405,6 @@ fun FloatingAddIslandButton(
             )
             .clip(CircleShape)
             .background(bgBrush)
-            .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
             .clickable(
                 interactionSource = addInteraction,
                 indication = null,

@@ -202,7 +202,6 @@ fun FloatingGlassIconButton(
             )
             .clip(CircleShape)
             .background(fillBrush)
-            .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -308,7 +307,6 @@ fun FloatingGlassActionPill(
             )
             .clip(CircleShape)
             .background(fillBrush)
-            .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
     ) {
         Row(
             modifier = Modifier
@@ -344,7 +342,6 @@ fun FloatingGlassTextButton(
     )
     val bgColor = if (isDark) Color(0xFF2C2C2E) else Color.White
     val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE5E5EA)
 
     Box(
         modifier = modifier
@@ -358,7 +355,6 @@ fun FloatingGlassTextButton(
             )
             .clip(CircleShape)
             .background(bgColor)
-            .border(width = 0.9.dp, color = borderColor, shape = CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -402,7 +398,6 @@ fun LiquidGlassSearchBar(
 ) {
     val isDark = isSystemInDarkTheme()
     val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
 
     Box(
         modifier = modifier
@@ -410,7 +405,6 @@ fun LiquidGlassSearchBar(
             .height(46.dp)
             .clip(CircleShape)
             .background(bgColor)
-            .border(width = 0.8.dp, color = borderColor, shape = CircleShape)
     ) {
         Row(
             modifier = Modifier
@@ -504,20 +498,11 @@ fun LiquidGlassChip(
         label = "chip_text"
     )
 
-    val borderColor = if (selected) {
-        Color.Transparent
-    } else if (isDark) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        Color.Black.copy(alpha = 0.05f)
-    }
-
     Box(
         modifier = modifier
             .scale(scale)
             .clip(CircleShape)
             .background(bgColor)
-            .border(width = 0.8.dp, color = borderColor, shape = CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -748,24 +733,7 @@ fun ColorOs17LuminousToastHost(
     modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
-    val fillBrush = if (isDark) {
-        Brush.verticalGradient(
-            listOf(Color(0xFF2C2C30).copy(alpha = 0.94f), Color(0xFF1E1E22).copy(alpha = 0.94f))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.97f), Color(0xFFF6F6F9).copy(alpha = 0.94f))
-        )
-    }
-    val contourBrush = if (isDark) {
-        Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
-        )
-    } else {
-        Brush.linearGradient(
-            listOf(Color.White, Color(0xFFD5D5DC).copy(alpha = 0.72f))
-        )
-    }
+    val bgColor = if (isDark) Color(0xFF28282C).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.97f)
     val textColor = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
     SnackbarHost(
@@ -781,14 +749,13 @@ fun ColorOs17LuminousToastHost(
             Row(
                 modifier = Modifier
                     .shadow(
-                        elevation = 16.dp,
+                        elevation = 14.dp,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.12f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.12f)
                     )
                     .clip(CircleShape)
-                    .background(fillBrush)
-                    .border(width = 1.dp, brush = contourBrush, shape = CircleShape)
+                    .background(bgColor)
                     .padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -814,8 +781,7 @@ fun ColorOs17LuminousToastHost(
 
 /**
  * ColorOS 17 Floating Luminous Bottom Sheet Card (悬浮圆角凝光弹窗容器):
- * Detaches slightly from the screen edges with generous 30.dp corners, Contour Glow rim,
- * and a centered minimalist drag pill.
+ * Unified with CardPocket's #F5F5F7 / #1C1C1E canvas so pure white option cards inside pop cleanly.
  */
 @Composable
 fun ColorOs17FloatingSheetContainer(
@@ -826,24 +792,7 @@ fun ColorOs17FloatingSheetContainer(
 ) {
     val isDark = isSystemInDarkTheme()
     val sheetShape = RoundedCornerShape(30.dp)
-    val fillBrush = if (isDark) {
-        Brush.verticalGradient(
-            listOf(Color(0xFF222226).copy(alpha = 0.96f), Color(0xFF161619).copy(alpha = 0.98f))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.98f), Color(0xFFF8F8FA).copy(alpha = 0.96f))
-        )
-    }
-    val contourBrush = if (isDark) {
-        Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f))
-        )
-    } else {
-        Brush.linearGradient(
-            listOf(Color.White, Color(0xFFDCDCE2).copy(alpha = 0.65f))
-        )
-    }
+    val sheetBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF5F5F7)
 
     Box(
         modifier = modifier
@@ -851,14 +800,13 @@ fun ColorOs17FloatingSheetContainer(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .shadow(
-                elevation = 22.dp,
+                elevation = 20.dp,
                 shape = sheetShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.14f)
             )
             .clip(sheetShape)
-            .background(fillBrush)
-            .border(width = 1.dp, brush = contourBrush, shape = sheetShape)
+            .background(sheetBg)
     ) {
         Column(
             modifier = Modifier

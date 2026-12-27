@@ -212,7 +212,7 @@ fun LockScreen(
                         Spacer(modifier = Modifier.height(18.dp))
 
                         Text(
-                            text = "点击进行指纹解锁",
+                            text = "点击进行指纹 / 面部解锁",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -229,11 +229,44 @@ fun LockScreen(
 
                         Spacer(modifier = Modifier.height(52.dp))
 
-                        TextButton(onClick = { showMoreOptionsSheet = true }) {
+                        val moreInteraction = remember { MutableInteractionSource() }
+                        val morePressed by moreInteraction.collectIsPressedAsState()
+                        val moreScale by animateFloatAsState(
+                            targetValue = if (morePressed) 0.94f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "more_btn_scale"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .scale(moreScale)
+                                .clip(CircleShape)
+                                .background(
+                                    if (morePressed) {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = moreInteraction,
+                                    indication = null,
+                                    onClick = { showMoreOptionsSheet = true }
+                                )
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = "更多选项",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontWeight = FontWeight.Medium,
+                                color = if (morePressed) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
                     }
@@ -403,7 +436,7 @@ fun LockScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .background(MaterialTheme.colorScheme.surface)
                                 .clickable {
                                     showMoreOptionsSheet = false
                                     usePasswordMode = false
@@ -435,7 +468,7 @@ fun LockScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "硬件安全区验证，轻触即开",
+                                    text = "支持指纹与面部识别，轻触即开",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -447,7 +480,7 @@ fun LockScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                            .background(MaterialTheme.colorScheme.surface)
                             .clickable {
                                 showMoreOptionsSheet = false
                                 usePasswordMode = true

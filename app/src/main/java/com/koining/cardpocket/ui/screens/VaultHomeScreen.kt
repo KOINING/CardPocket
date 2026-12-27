@@ -1,5 +1,15 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +37,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,9 +51,14 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,12 +104,26 @@ fun VaultHomeScreen(
     val customCount = active.count { it.type == ItemType.CUSTOM_CARD }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scrollFraction by androidx.compose.runtime.remember {
+    val coroutineScope = rememberCoroutineScope()
+    var isSearchManuallyExpanded by remember { mutableStateOf(false) }
+
+    val scrollFraction by remember {
         androidx.compose.runtime.derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
             else (listState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
         }
     }
+    val isScrolledDown by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70
+        }
+    }
+    LaunchedEffect(isScrolledDown) {
+        if (!isScrolledDown) {
+            isSearchManuallyExpanded = false
+        }
+    }
+    val showCompactSearchIcon = isScrolledDown && uiState.searchQuery.isBlank() && !isSearchManuallyExpanded
 
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -102,6 +132,31 @@ fun VaultHomeScreen(
                 subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 谷歌 $googleCount · 账号 $accountCount · 证件 $customCount",
                 scrollFraction = scrollFraction,
                 actions = {
+                    AnimatedVisibility(
+                        visible = showCompactSearchIcon,
+                        enter = fadeIn(tween(220)) + scaleIn(
+                            initialScale = 0.65f,
+                            animationSpec = spring(
+                                dampingRatio = 0.72f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ),
+                        exit = fadeOut(tween(150)) + scaleOut(
+                            targetScale = 0.65f,
+                            animationSpec = tween(150)
+                        )
+                    ) {
+                        FloatingGlassIconButton(
+                            icon = Icons.Filled.Search,
+                            contentDescription = "展开搜索",
+                            onClick = {
+                                isSearchManuallyExpanded = true
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(0)
+                                }
+                            }
+                        )
+                    }
                     FloatingGlassIconButton(
                         icon = Icons.Filled.Lock,
                         contentDescription = "立即锁定",
@@ -110,12 +165,36 @@ fun VaultHomeScreen(
                 }
             )
 
-            LiquidGlassSearchBar(
-                query = uiState.searchQuery,
-                onQueryChange = onSearchChange,
-                placeholder = "搜索银行卡、谷歌账号、密码或标签...",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            AnimatedVisibility(
+                visible = !showCompactSearchIcon,
+                enter = expandVertically(
+                    expandFrom = Alignment.Top,
+                    animationSpec = spring(
+                        dampingRatio = 0.86f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(tween(220)) + scaleIn(
+                    initialScale = 0.94f,
+                    animationSpec = tween(220)
+                ),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Top,
+                    animationSpec = spring(
+                        dampingRatio = 0.92f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ) + fadeOut(tween(150)) + scaleOut(
+                    targetScale = 0.94f,
+                    animationSpec = tween(150)
+                )
+            ) {
+                LiquidGlassSearchBar(
+                    query = uiState.searchQuery,
+                    onQueryChange = onSearchChange,
+                    placeholder = "搜索银行卡、谷歌账号、密码或标签...",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
 
             Row(
                 modifier = Modifier

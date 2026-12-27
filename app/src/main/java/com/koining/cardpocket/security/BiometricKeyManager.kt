@@ -27,7 +27,9 @@ private data class WrappedBiometricKey(
 
 /**
  * Hardware-backed Android Keystore + BiometricPrompt manager.
- * Wraps the derived AES-256 vault SecretKey so biometric unlock never stores the master password.
+ * Supports BOTH Fingerprint (BIOMETRIC_STRONG) and Face Unlock (BIOMETRIC_WEAK / Class 2)
+ * while keeping the derived AES-256 vault SecretKey wrapped by an Android Keystore key
+ * and never storing the plaintext master password.
  */
 class BiometricKeyManager(private val context: Context) {
 
@@ -37,7 +39,7 @@ class BiometricKeyManager(private val context: Context) {
 
     fun canUseBiometrics(): Boolean {
         val manager = BiometricManager.from(context)
-        val status = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        val status = manager.canAuthenticate(ALLOWED_AUTHENTICATORS)
         return status == BiometricManager.BIOMETRIC_SUCCESS
     }
 
@@ -50,6 +52,9 @@ class BiometricKeyManager(private val context: Context) {
             if (keyStore.containsAlias(KEY_ALIAS)) {
                 keyStore.deleteEntry(KEY_ALIAS)
             }
+            if (keyStore.containsAlias(LEGACY_KEY_ALIAS)) {
+                keyStore.deleteEntry(LEGACY_KEY_ALIAS)
+            }
         }
     }
 
@@ -60,17 +65,7 @@ class BiometricKeyManager(private val context: Context) {
         onError: (String) -> Unit
     ) {
         if (!canUseBiometrics()) {
-            onError("当前设备未录入或不支持强生物识别（指纹/面部）")
-            return
-        }
-
-        val cipher = runCatching {
-            val keystoreKey = generateFreshKeystoreKey()
-            Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.ENCRYPT_MODE, keystoreKey)
-            }
-        }.getOrElse {
-            onError("初始化生物识别安全密钥失败：${it.message}")
+            onError("当前设备未录入或不支持指纹/面部识别")
             return
         }
 
@@ -79,14 +74,13 @@ class BiometricKeyManager(private val context: Context) {
             ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    val authCipher = result.cryptoObject?.cipher
-                    if (authCipher == null) {
-                        onError("生物识别加密对象不可用")
-                        return
-                    }
                     runCatching {
-                        val encryptedKeyBytes = authCipher.doFinal(vaultKey.encoded)
-                        val iv = authCipher.iv
+                        val keystoreKey = generateFreshKeystoreKey()
+                        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+                            init(Cipher.ENCRYPT_MODE, keystoreKey)
+                        }
+                        val encryptedKeyBytes = cipher.doFinal(vaultKey.encoded)
+                        val iv = cipher.iv
                         val encoder = Base64.getEncoder()
                         val wrapped = WrappedBiometricKey(
                             ivBase64 = encoder.encodeToString(iv),
@@ -102,19 +96,20 @@ class BiometricKeyManager(private val context: Context) {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (isUserCancelError(errorCode)) return
                     onError(errString.toString())
                 }
             }
         )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("开启生物识别解锁")
-            .setSubtitle("验证指纹或面部，以通过硬件安全区保护卡包密钥")
+            .setTitle("开启指纹 / 面部解锁")
+            .setSubtitle("验证指纹或面部，开启快速安全解锁")
             .setNegativeButtonText("取消")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
 
-        prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+        prompt.authenticate(promptInfo)
     }
 
     fun authenticateAndUnwrapKey(
@@ -135,16 +130,10 @@ class BiometricKeyManager(private val context: Context) {
             return
         }
 
-        val cipher = runCatching {
-            val keystoreKey = getExistingKeystoreKey()
-                ?: error("系统密钥已失效")
-            val iv = Base64.getDecoder().decode(wrapped.ivBase64)
-            Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.DECRYPT_MODE, keystoreKey, GCMParameterSpec(128, iv))
-            }
-        }.getOrElse {
+        val keystoreKey = runCatching { getExistingKeystoreKey() }.getOrNull()
+        if (keystoreKey == null) {
             clearBiometricKey()
-            onError("系统生物识别信息已变更，请使用主密码解锁后重新开启")
+            onError("生物识别密钥已更新，请使用主密码解锁后重新开启指纹/面部解锁")
             return
         }
 
@@ -153,37 +142,43 @@ class BiometricKeyManager(private val context: Context) {
             ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    val authCipher = result.cryptoObject?.cipher
-                    if (authCipher == null) {
-                        onError("生物识别解密对象不可用")
-                        return
-                    }
                     runCatching {
+                        val iv = Base64.getDecoder().decode(wrapped.ivBase64)
+                        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+                            init(Cipher.DECRYPT_MODE, keystoreKey, GCMParameterSpec(128, iv))
+                        }
                         val encryptedKeyBytes = Base64.getDecoder().decode(wrapped.encryptedVaultKeyBase64)
-                        val rawVaultKey = authCipher.doFinal(encryptedKeyBytes)
+                        val rawVaultKey = cipher.doFinal(encryptedKeyBytes)
                         SecretKeySpec(rawVaultKey, "AES")
                     }.onSuccess { unwrappedKey ->
                         onSuccess(unwrappedKey)
                     }.onFailure {
-                        onError("生物识别解密失败，请改用主密码解锁")
+                        clearBiometricKey()
+                        onError("生物识别密钥已失效，请使用主密码解锁后重新开启")
                     }
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (isUserCancelError(errorCode)) return
                     onError(errString.toString())
                 }
             }
         )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("解锁 CardPocket 卡包")
-            .setSubtitle("请验证指纹或面部以解密本地卡包")
-            .setNegativeButtonText("使用主密码")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setTitle("解锁 CardPocket")
+            .setSubtitle("请验证指纹或面部以解锁卡包")
+            .setNegativeButtonText("取消")
+            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
 
-        prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+        prompt.authenticate(promptInfo)
     }
+
+    private fun isUserCancelError(errorCode: Int): Boolean =
+        errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+            errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+            errorCode == BiometricPrompt.ERROR_CANCELED
 
     private fun generateFreshKeystoreKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -198,8 +193,7 @@ class BiometricKeyManager(private val context: Context) {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUserAuthenticationRequired(true)
-            .setInvalidatedByBiometricEnrollment(true)
+            .setUserAuthenticationRequired(false)
             .build()
         keyGenerator.init(spec)
         return keyGenerator.generateKey()
@@ -212,8 +206,12 @@ class BiometricKeyManager(private val context: Context) {
 
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "cardpocket_biometric_wrap_key_v1"
+        private const val LEGACY_KEY_ALIAS = "cardpocket_biometric_wrap_key_v1"
+        private const val KEY_ALIAS = "cardpocket_biometric_wrap_key_v2"
         private const val WRAPPED_KEY_FILE = "biometric_key.enc"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val ALLOWED_AUTHENTICATORS =
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
     }
 }
