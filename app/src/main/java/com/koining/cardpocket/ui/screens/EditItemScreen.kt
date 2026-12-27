@@ -87,6 +87,7 @@ import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.FloatingGlassTextButton
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.bleedHorizontal
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.cardGradientColors
 import java.util.UUID
@@ -654,8 +655,10 @@ fun EditItemScreen(
                     )
                     Row(
                         modifier = Modifier
+                            .bleedHorizontal(16.dp)
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("美区", "日区", "港区", "新加坡", "英国", "土耳其", "其他").forEach { r ->
@@ -674,8 +677,10 @@ fun EditItemScreen(
                     )
                     Row(
                         modifier = Modifier
+                            .bleedHorizontal(16.dp)
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("主号", "AI 专用", "Play 商店", "工作", "备用").forEach { p ->
@@ -973,18 +978,20 @@ fun EditItemScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "本地加密证件照 / 附件",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     Text(
                         text = "照片经 AES-256-GCM 加密保存至应用私有目录，不会进入系统相册，详情页支持一键加防盗水印分享。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     val attachBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
                         Color(0xFF2C2C2E)
@@ -992,7 +999,9 @@ fun EditItemScreen(
                         Color(0xFFF2F2F5)
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         FloatingGlassTextButton(
@@ -1015,7 +1024,8 @@ fun EditItemScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             attachments.forEach { meta ->

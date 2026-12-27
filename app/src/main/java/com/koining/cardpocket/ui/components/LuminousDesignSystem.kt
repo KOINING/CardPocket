@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -155,6 +156,22 @@ fun Modifier.luminousContourGlow(
         brush = rimBrush,
         style = Stroke(width = strokeWidth.toPx())
     )
+}
+
+/**
+ * Allows a horizontally scrollable child row to bleed past its parent's horizontal padding
+ * so chips scroll smoothly off the screen or card edges without an invisible inner wall.
+ */
+fun Modifier.bleedHorizontal(horizontal: Dp): Modifier = this.layout { measurable, constraints ->
+    val extraPx = (horizontal * 2).roundToPx()
+    val looseConstraints = constraints.copy(
+        minWidth = (constraints.minWidth + extraPx).coerceAtLeast(0),
+        maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extraPx else constraints.maxWidth
+    )
+    val placeable = measurable.measure(looseConstraints)
+    layout((placeable.width - extraPx).coerceAtLeast(0), placeable.height) {
+        placeable.place(-horizontal.roundToPx(), 0)
+    }
 }
 
 /**
