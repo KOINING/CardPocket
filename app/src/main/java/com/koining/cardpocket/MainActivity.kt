@@ -315,7 +315,7 @@ private fun CardPocketAppRoot(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 22.dp, bottom = 92.dp)
+                .padding(end = 24.dp, bottom = 92.dp)
         ) {
             com.koining.cardpocket.ui.components.FloatingAddIslandButton(
                 onClick = { showAddSheet = true }

@@ -362,22 +362,38 @@ fun FloatingAddIslandButton(
     )
 
     val bgBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF2C2C2E), Color(0xFF1F1F22)))
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF28282B).copy(alpha = 0.92f),
+                Color(0xFF1C1C1E).copy(alpha = 0.94f)
+            )
+        )
     } else {
-        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F6F8)))
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF).copy(alpha = 0.94f),
+                Color(0xFFF8F8FA).copy(alpha = 0.90f)
+            )
+        )
     }
     val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+    val ambientShadow = if (isDark) {
+        Color.Black.copy(alpha = 0.65f)
+    } else {
+        Color.Black.copy(alpha = 0.11f)
+    }
 
     Box(
         modifier = modifier
-            .size(54.dp)
+            .size(56.dp)
             .scale(addScale)
             .shadow(
-                elevation = 14.dp,
+                elevation = 16.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                ambientColor = ambientShadow,
+                spotColor = ambientShadow
             )
+            .outerNavContourGlow(isDark = isDark)
             .clip(CircleShape)
             .background(bgBrush)
             .clickable(
@@ -391,7 +407,7 @@ fun FloatingAddIslandButton(
             imageVector = Icons.Filled.Add,
             contentDescription = "新增卡片",
             tint = iconTint,
-            modifier = Modifier.size(25.dp)
+            modifier = Modifier.size(26.dp)
         )
     }
 }
