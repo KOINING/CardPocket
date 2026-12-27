@@ -63,12 +63,13 @@ fun cardGradientColors(theme: CardColorTheme): List<Color> = when (theme) {
 @Composable
 fun CardPocketTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    typography: Typography = Typography(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography(),
+        typography = typography,
         content = content
     )
 }

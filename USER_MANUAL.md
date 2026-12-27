@@ -54,9 +54,15 @@ flowchart TD
 
 ---
 
-## 四、各页面详细介绍与操作指南
+## 四、各页面实际界面与操作指南
+
+> 以下所有界面截图均为 CardPocket 真实 Jetpack Compose 页面按真机分辨率（412×915dp）渲染截取。
 
 ### 1. 首次初始化与锁屏解锁页（LockScreen）
+
+<p align="center">
+  <img src="docs/screenshots/01_lock_screen.png" width="280" alt="锁屏解锁页" />
+</p>
 
 - **首次使用（创建加密卡包）**：
   1. 输入至少 6 位主密码，页面会实时显示密码强度条（弱 / 一般 / 较强 / 极强）。
@@ -71,6 +77,10 @@ flowchart TD
 ---
 
 ### 2. 卡包主页（VaultHomeScreen）
+
+<p align="center">
+  <img src="docs/screenshots/02_vault_home.png" width="280" alt="卡包主页" />
+</p>
 
 底部浮岛导航第 1 项「**卡包**」，是所有卡片的统一入口：
 
@@ -88,17 +98,25 @@ flowchart TD
 
 ### 3. 动态验证码中心（TotpHubScreen）
 
+<p align="center">
+  <img src="docs/screenshots/03_totp_hub.png" width="280" alt="动态验证码中心" />
+</p>
+
 底部浮岛导航第 2 项「**动态码**」，内置符合 **RFC 6238** 标准的离线 2FA 验证器：
 
 - **什么是 TOTP**：即「基于时间的一次性密码」，常见于 GitHub、Google、微软、云服务等平台开启两步验证（2FA）时所需的 6 位动态数字，每 30 秒离线自动刷新一次，无需联网且比短信验证码更安全。
 - **页面功能**：
   - 自动汇总所有已绑定 TOTP 密钥的账号卡片。
-  - 实时显示 6 位格式化动态码（如 `287 082`）、剩余秒数与进度条（最后 5 秒变红提示即将刷新）。
+  - 实时显示 6 位格式化动态码（如 `651 803`）、剩余秒数与进度条（最后 5 秒变红提示即将刷新）。
   - 点击右上角圆形玻璃复制按钮可一键复制当前 6 位验证码；点击卡片主体可跳转至对应账号详情页。
 
 ---
 
 ### 4. 密码安全体检中心（SecurityAuditScreen）
+
+<p align="center">
+  <img src="docs/screenshots/04_security_audit.png" width="280" alt="密码安全体检中心" />
+</p>
 
 底部浮岛导航第 3 项「**体检**」（当安全评分低于 75 分时，底栏图标右上角会自动亮起红点提示）：
 
@@ -113,6 +131,10 @@ flowchart TD
 ---
 
 ### 5. 安全与备份设置页（SettingsScreen）
+
+<p align="center">
+  <img src="docs/screenshots/05_settings.png" width="280" alt="安全与备份设置页" />
+</p>
 
 底部浮岛导航第 4 项「**设置**」，集中管理所有隐私保护与数据迁移能力：
 
@@ -132,6 +154,10 @@ flowchart TD
 
 ### 6. 卡片详情页（ItemDetailScreen）
 
+<p align="center">
+  <img src="docs/screenshots/06_item_detail.png" width="280" alt="卡片详情页" />
+</p>
+
 点击任意银行卡、账号或证件卡片进入详情页：
 
 - **顶部浮岛导航**：左侧圆形返回按钮；右侧悬浮操作胶囊集中提供「收藏 / 编辑 / 删除」按钮。
@@ -144,6 +170,10 @@ flowchart TD
 ---
 
 ### 7. 新增与编辑页（EditItemScreen）
+
+<p align="center">
+  <img src="docs/screenshots/07_edit_item.png" width="280" alt="新增与编辑页" />
+</p>
 
 通过底部右侧圆形浮岛「+」或详情页「编辑」进入，根据卡片类型动态切换表单：
 
@@ -162,10 +192,14 @@ flowchart TD
 
 ### 8. 回收站（TrashScreen）
 
+<p align="center">
+  <img src="docs/screenshots/08_trash.png" width="280" alt="回收站" />
+</p>
+
 入口位于「设置 -> 回收站」：
 
 - **30 天防误删保护**：在详情页删除卡片时，卡片不会立刻丢失，而是移入回收站并保留 30 天（每张卡片会显示剩余保留天数）。
-- **操作方式**：支持单条**恢复**回卡包、单条**彻底删除**，或点击右上角「清空」按钮一次性永久清空回收站。超过 30 天的条目会在下次解锁卡包时自动永久清除。
+- **操作方式**：支持单条**恢复**回卡包、单条**彻底删除**，或点击右上角红色凝光「清空」胶囊按钮一次性永久清空回收站。超过 30 天的条目会在下次解锁卡包时自动永久清除。
 
 ---
 
