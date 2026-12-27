@@ -114,29 +114,23 @@ fun ItemDetailScreen(
                     onBack = onBack,
                     actions = {
                         FloatingGlassActionPill {
-                            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
-                                Icon(
-                                    imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                    contentDescription = "收藏",
-                                    tint = if (item.isFavorite) Color(0xFFEAB308) else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            IconButton(onClick = onEdit, modifier = Modifier.size(38.dp)) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = "编辑",
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(38.dp)) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = "删除",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            com.koining.cardpocket.ui.components.FloatingPillActionIcon(
+                                icon = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = "收藏",
+                                tint = if (item.isFavorite) Color(0xFFEAB308) else MaterialTheme.colorScheme.onSurface,
+                                onClick = onToggleFavorite
+                            )
+                            com.koining.cardpocket.ui.components.FloatingPillActionIcon(
+                                icon = Icons.Filled.Edit,
+                                contentDescription = "编辑",
+                                onClick = onEdit
+                            )
+                            com.koining.cardpocket.ui.components.FloatingPillActionIcon(
+                                icon = Icons.Filled.Delete,
+                                contentDescription = "删除",
+                                tint = MaterialTheme.colorScheme.error,
+                                onClick = { showDeleteConfirm = true }
+                            )
                         }
                     }
                 )

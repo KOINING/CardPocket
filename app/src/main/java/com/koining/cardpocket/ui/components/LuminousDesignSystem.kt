@@ -160,6 +160,65 @@ fun Modifier.luminousContourGlow(
 }
 
 /**
+ * Optical Contour Glow specifically tuned for light porcelain floating island buttons:
+ * - Soft inner white bloom
+ * - Full-perimeter pure-white specular bevel (brightest at top & bottom)
+ * - Ultra-subtle outer refraction edge so the white rim pops cleanly against #F5F5F7
+ */
+fun Modifier.islandContourGlow(
+    shape: Shape,
+    isDark: Boolean,
+    intensity: Float = 1f
+): Modifier = this.drawWithContent {
+    drawContent()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    if (isDark) {
+        val rimBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = (0.50f * intensity).coerceIn(0f, 1f)),
+                0.50f to Color.White.copy(alpha = (0.14f * intensity).coerceIn(0f, 1f)),
+                1.00f to Color.White.copy(alpha = (0.28f * intensity).coerceIn(0f, 1f))
+            )
+        )
+        drawOutline(outline = outline, brush = rimBrush, style = Stroke(width = 1.4.dp.toPx()))
+    } else {
+        // Subtle inner white luminous bloom
+        val bloomBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = (0.65f * intensity).coerceIn(0f, 1f)),
+                0.50f to Color.White.copy(alpha = (0.20f * intensity).coerceIn(0f, 1f)),
+                1.00f to Color.White.copy(alpha = (0.55f * intensity).coerceIn(0f, 1f))
+            )
+        )
+        // Bright concentric pure-white specular rim matching ColorOS 17 reference
+        val rimBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = (1.00f * intensity).coerceIn(0f, 1f)),
+                0.35f to Color.White.copy(alpha = (0.82f * intensity).coerceIn(0f, 1f)),
+                0.55f to Color.White.copy(alpha = (0.72f * intensity).coerceIn(0f, 1f)),
+                1.00f to Color.White.copy(alpha = (0.98f * intensity).coerceIn(0f, 1f))
+            )
+        )
+        // Hairline optical edge separation so white glow reads clearly on #F5F5F7
+        drawOutline(
+            outline = outline,
+            brush = bloomBrush,
+            style = Stroke(width = 3.6.dp.toPx())
+        )
+        drawOutline(
+            outline = outline,
+            brush = rimBrush,
+            style = Stroke(width = 1.8.dp.toPx())
+        )
+        drawOutline(
+            outline = outline,
+            color = Color.Black.copy(alpha = 0.05f * intensity),
+            style = Stroke(width = 0.6.dp.toPx())
+        )
+    }
+}
+
+/**
  * Allows a horizontally scrollable child row to bleed past its parent's horizontal padding
  * so chips scroll smoothly off the screen or card edges without an invisible inner wall.
  */
@@ -289,13 +348,13 @@ fun FloatingGlassIconButton(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "floating_icon_contact"
     )
-    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFFFFFFF)
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
     val pressedBg = if (isDark) {
         Color(0xFF3E3E42)
     } else if (containerColor != null) {
         Color(0xFFE3E4EA)
     } else {
-        Color(0xFFF0F0F4)
+        Color(0xFFEBEBF0)
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
@@ -305,7 +364,7 @@ fun FloatingGlassIconButton(
     val topSheenBrush = if (isFloating) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (isDark) 0.08f else 0.72f),
+                Color.White.copy(alpha = if (isDark) 0.10f else 0.65f),
                 Color.Transparent
             )
         )
@@ -320,16 +379,16 @@ fun FloatingGlassIconButton(
             .shadow(
                 elevation = floatElevation,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.18f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.24f)
             )
             .then(
                 if (isFloating) {
                     Modifier.shadow(
                         elevation = contactElevation,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f)
                     )
                 } else {
                     Modifier
@@ -338,11 +397,21 @@ fun FloatingGlassIconButton(
             .clip(CircleShape)
             .background(bgColor)
             .background(topSheenBrush)
-            .luminousContourGlow(
-                shape = CircleShape,
-                isDark = isDark,
-                intensity = if (pressed) 0.55f else 1.05f,
-                strokeWidth = 1.25.dp
+            .then(
+                if (isFloating) {
+                    Modifier.islandContourGlow(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        intensity = if (pressed) 0.65f else 1f
+                    )
+                } else {
+                    Modifier.luminousContourGlow(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        intensity = if (pressed) 0.55f else 0.9f,
+                        strokeWidth = 1.1.dp
+                    )
+                }
             )
             .clickable(
                 interactionSource = interaction,
@@ -561,7 +630,7 @@ fun FloatingGlassActionPill(
     val fillBrush = if (isDark) {
         Brush.verticalGradient(listOf(Color(0xFF323236), Color(0xFF242428)))
     } else {
-        Brush.verticalGradient(listOf(Color.White, Color(0xFFFDFDFF)))
+        Brush.verticalGradient(listOf(Color(0xFFFAFAFC), Color(0xFFF3F3F6)))
     }
 
     Box(
@@ -570,22 +639,21 @@ fun FloatingGlassActionPill(
             .shadow(
                 elevation = 16.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.18f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.24f)
             )
             .shadow(
                 elevation = 5.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f)
             )
             .clip(CircleShape)
             .background(fillBrush)
-            .luminousContourGlow(
+            .islandContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = 1.05f,
-                strokeWidth = 1.25.dp
+                intensity = 1f
             )
     ) {
         Row(
@@ -594,6 +662,60 @@ fun FloatingGlassActionPill(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
+        )
+    }
+}
+
+/**
+ * Tactile icon button inside [FloatingGlassActionPill] with bouncy press scale & soft highlight.
+ */
+@Composable
+fun FloatingPillActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    size: Dp = 38.dp
+) {
+    val isDark = isSystemInDarkTheme()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.84f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "pill_action_icon_scale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            !pressed -> Color.Transparent
+            isDark -> Color.White.copy(alpha = 0.14f)
+            else -> Color.Black.copy(alpha = 0.08f)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "pill_action_icon_bg"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
         )
     }
 }
@@ -627,7 +749,7 @@ fun FloatingGlassTextButton(
         targetValue = when {
             !isFloating -> if (pressed) 1.dp else 2.dp
             pressed -> 3.dp
-            else -> 14.dp
+            else -> 16.dp
         },
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "white_pill_elevation"
@@ -636,16 +758,16 @@ fun FloatingGlassTextButton(
         targetValue = when {
             !isFloating -> 0.dp
             pressed -> 1.dp
-            else -> 4.dp
+            else -> 5.dp
         },
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "white_pill_contact"
     )
-    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color.White
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
     val pressedBg = if (isDark) {
         Color(0xFF48484D)
     } else {
-        Color(0xFFD9D9DF)
+        Color(0xFFE0E0E6)
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
@@ -661,16 +783,16 @@ fun FloatingGlassTextButton(
             .shadow(
                 elevation = floatElevation,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.13f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.22f)
             )
             .then(
                 if (isFloating) {
                     Modifier.shadow(
                         elevation = contactElevation,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.07f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.09f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.09f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.12f)
                     )
                 } else {
                     Modifier
@@ -678,11 +800,21 @@ fun FloatingGlassTextButton(
             )
             .clip(CircleShape)
             .background(bgColor)
-            .luminousContourGlow(
-                shape = CircleShape,
-                isDark = isDark,
-                intensity = if (pressed) 0.55f else 1.0f,
-                strokeWidth = 1.2.dp
+            .then(
+                if (isFloating) {
+                    Modifier.islandContourGlow(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        intensity = if (pressed) 0.65f else 1f
+                    )
+                } else {
+                    Modifier.luminousContourGlow(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        intensity = if (pressed) 0.55f else 0.9f,
+                        strokeWidth = 1.1.dp
+                    )
+                }
             )
             .clickable(
                 interactionSource = interaction,
