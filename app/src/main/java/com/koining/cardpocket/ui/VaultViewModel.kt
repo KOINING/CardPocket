@@ -58,6 +58,7 @@ data class VaultUiState(
     val searchQuery: String = "",
     val activeFilter: VaultFilter = VaultFilter.ALL,
     val currentScreen: AppScreen = AppScreen.Home,
+    val backStack: List<AppScreen> = emptyList(),
     val settings: VaultSettings = VaultSettings(),
     val biometricAvailable: Boolean = false,
     val biometricReadyToUnlock: Boolean = false,
@@ -510,24 +511,46 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(dismissedReminderKeys = it.dismissedReminderKeys + reminderKey) }
     }
 
-    fun navigateTo(screen: AppScreen) {
+    fun navigateTo(screen: AppScreen, clearStack: Boolean = false) {
         recordUserActivity()
-        _uiState.update { it.copy(currentScreen = screen) }
+        _uiState.update { state ->
+            if (clearStack) {
+                state.copy(currentScreen = screen, backStack = emptyList())
+            } else if (state.currentScreen == screen) {
+                state
+            } else {
+                state.copy(
+                    currentScreen = screen,
+                    backStack = state.backStack + state.currentScreen
+                )
+            }
+        }
     }
 
     fun navigateBack(): Boolean {
         recordUserActivity()
-        return when (_uiState.value.currentScreen) {
-            AppScreen.Home -> false
-            AppScreen.TotpHub,
-            is AppScreen.Detail,
-            is AppScreen.Edit,
-            AppScreen.Settings,
-            AppScreen.SecurityAudit,
-            AppScreen.Trash -> {
-                _uiState.update { it.copy(currentScreen = AppScreen.Home) }
+        val state = _uiState.value
+        return when {
+            state.backStack.isNotEmpty() -> {
+                val previous = state.backStack.last()
+                _uiState.update {
+                    it.copy(
+                        currentScreen = previous,
+                        backStack = it.backStack.dropLast(1)
+                    )
+                }
                 true
             }
+            state.currentScreen != AppScreen.Home -> {
+                _uiState.update {
+                    it.copy(
+                        currentScreen = AppScreen.Home,
+                        backStack = emptyList()
+                    )
+                }
+                true
+            }
+            else -> false
         }
     }
 
@@ -543,7 +566,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             currentList.add(0, updatedItem)
         }
-        persistItems(session, currentList, targetScreen = AppScreen.Detail(updatedItem.id), toast = "已加密保存")
+        val state = _uiState.value
+        // Replace Edit screen with Detail(id) without duplicating Detail(id) on the stack
+        val nextStack = if (state.backStack.lastOrNull() == AppScreen.Detail(updatedItem.id)) {
+            state.backStack.dropLast(1)
+        } else {
+            state.backStack
+        }
+        persistItems(
+            session = session,
+            newItems = currentList,
+            targetScreen = AppScreen.Detail(updatedItem.id),
+            targetBackStack = nextStack,
+            toast = "已加密保存"
+        )
     }
 
     fun toggleFavorite(itemId: String) {
@@ -566,10 +602,15 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 it
             }
         }
+        val state = _uiState.value
+        val cleanedStack = state.backStack.filterNot { it == AppScreen.Detail(itemId) }
+        val destination = cleanedStack.lastOrNull() ?: AppScreen.Home
+        val remainingStack = if (cleanedStack.isNotEmpty()) cleanedStack.dropLast(1) else emptyList()
         persistItems(
             session = session,
             newItems = updatedList,
-            targetScreen = AppScreen.Home,
+            targetScreen = destination,
+            targetBackStack = remainingStack,
             toast = "已移入回收站（30 天内可恢复）"
         )
     }
@@ -611,7 +652,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         recordUserActivity()
         val session = unlockedSession ?: return
         val merged = SampleDataProvider.createSampleItems() + _uiState.value.items
-        persistItems(session, merged, targetScreen = AppScreen.Home, toast = "已加载示例卡片")
+        persistItems(session, merged, targetScreen = AppScreen.Home, targetBackStack = emptyList(), toast = "已加载示例卡片")
     }
 
     private fun persistItems(
@@ -619,6 +660,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         newItems: List<VaultItem>,
         targetScreen: AppScreen?,
         toast: String?,
+        targetBackStack: List<AppScreen>? = null,
         countAsBackupChange: Boolean = true
     ) {
         viewModelScope.launch {
@@ -641,7 +683,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(
                     items = newItems,
                     settings = updatedSettings,
-                    currentScreen = targetScreen ?: state.currentScreen
+                    currentScreen = targetScreen ?: state.currentScreen,
+                    backStack = targetBackStack ?: state.backStack
                 )
             }
             if (toast != null) {

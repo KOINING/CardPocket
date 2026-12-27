@@ -216,12 +216,12 @@ private fun CardPocketAppRoot(
                         val item = uiState.activeItems.find { it.id == screen.itemId }
                         if (item == null) {
                             LaunchedEffect(screen.itemId) {
-                                viewModel.navigateTo(AppScreen.Home)
+                                viewModel.navigateBack()
                             }
                         } else {
                             ItemDetailScreen(
                                 item = item,
-                                onBack = { viewModel.navigateTo(AppScreen.Home) },
+                                onBack = { viewModel.navigateBack() },
                                 onEdit = {
                                     viewModel.navigateTo(AppScreen.Edit(item.id, item.type))
                                 },
@@ -241,13 +241,7 @@ private fun CardPocketAppRoot(
                         EditItemScreen(
                             existingItem = existing,
                             defaultType = screen.defaultType,
-                            onBack = {
-                                if (existing != null) {
-                                    viewModel.navigateTo(AppScreen.Detail(existing.id))
-                                } else {
-                                    viewModel.navigateTo(AppScreen.Home)
-                                }
-                            },
+                            onBack = { viewModel.navigateBack() },
                             onSave = viewModel::saveItem,
                             onSaveAttachment = viewModel::saveEncryptedAttachment,
                             onLoadAttachment = viewModel::loadDecryptedAttachment,
@@ -272,7 +266,7 @@ private fun CardPocketAppRoot(
                             onDisableFingerprint = viewModel::disableFingerprint,
                             onEnableFaceUnlock = { viewModel.enableFaceUnlock(activity) },
                             onDisableFaceUnlock = viewModel::disableFaceUnlock,
-                            onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
+                            onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit, clearStack = true) },
                             onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
                             onOpenOnboarding = viewModel::openOnboarding,
                             onChangeMasterPassword = viewModel::changeMasterPassword,
@@ -297,7 +291,7 @@ private fun CardPocketAppRoot(
                     AppScreen.Trash -> {
                         TrashScreen(
                             trashedItems = uiState.trashedItems,
-                            onBack = { viewModel.navigateTo(AppScreen.Settings) },
+                            onBack = { viewModel.navigateBack() },
                             onRestore = viewModel::restoreFromTrash,
                             onDeletePermanently = viewModel::permanentlyDelete,
                             onEmptyTrash = viewModel::emptyTrash
@@ -340,7 +334,7 @@ private fun CardPocketAppRoot(
                             MainTab.AUDIT -> AppScreen.SecurityAudit
                             MainTab.SETTINGS -> AppScreen.Settings
                         }
-                        viewModel.navigateTo(target)
+                        viewModel.navigateTo(target, clearStack = true)
                     }
                 )
             }
