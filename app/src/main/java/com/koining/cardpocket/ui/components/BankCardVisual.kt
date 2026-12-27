@@ -82,6 +82,7 @@ fun BankCardVisual(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(206.dp)
             .scale(scale)
             .shadow(
                 elevation = 14.dp,
@@ -123,7 +124,7 @@ fun BankCardVisual(
                     it
                 }
             }
-            .padding(20.dp)
+            .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
         // Luminous floating orb highlight
         Box(
@@ -138,7 +139,10 @@ fun BankCardVisual(
                 )
         )
 
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -193,23 +197,23 @@ fun BankCardVisual(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Metallic EMV chip with specular rim
             Box(
                 modifier = Modifier
-                    .width(40.dp)
-                    .height(27.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .width(38.dp)
+                    .height(25.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(Color(0xFFFEF3C7), Color(0xFFF59E0B), Color(0xFFB45309))
                         )
                     )
-                    .border(0.8.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(7.dp))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -151,6 +151,24 @@ object SampleDataProvider {
                 updatedAt = now - 1000
             ),
             VaultItem(
+                type = ItemType.BANK_CARD,
+                title = "建设银行 龙卡储蓄卡",
+                subtitle = "日常备用 · 储蓄卡",
+                tags = listOf("备用", "储蓄"),
+                isFavorite = false,
+                notes = "日常水电煤自动代扣卡",
+                bankCard = BankCardData(
+                    bankName = "中国建设银行",
+                    cardCategory = "储蓄卡",
+                    cardNumber = "6217000010089912",
+                    holderName = "ZHANG SAN",
+                    expiryDate = "06/30",
+                    colorTheme = CardColorTheme.SAPPHIRE
+                ),
+                createdAt = now - 1500,
+                updatedAt = now - 1500
+            ),
+            VaultItem(
                 type = ItemType.ACCOUNT,
                 title = "GitHub 开发者账号",
                 subtitle = "dev@example.com",

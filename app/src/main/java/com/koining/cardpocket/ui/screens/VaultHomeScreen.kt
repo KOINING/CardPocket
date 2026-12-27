@@ -39,7 +39,9 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -270,6 +272,15 @@ fun VaultHomeScreen(
                     }
                 }
             } else {
+                var isBankDeckExpanded by androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
+                val bankCards = filtered.filter { it.type == ItemType.BANK_CARD && it.bankCard != null }
+                val nonBankItems = filtered.filter { it.type != ItemType.BANK_CARD }
+                val useStackedDeck = bankCards.size >= com.koining.cardpocket.ui.components.BANK_CARD_STACK_THRESHOLD &&
+                    uiState.searchQuery.isBlank() &&
+                    (uiState.activeFilter == VaultFilter.ALL || uiState.activeFilter == VaultFilter.FAVORITES)
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -280,56 +291,107 @@ fun VaultHomeScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filtered, key = { it.id }) { item ->
-                        when (item.type) {
-                            ItemType.BANK_CARD -> {
-                                val bankData = item.bankCard
-                                if (bankData != null) {
-                                    BankCardVisual(
-                                        title = item.title,
-                                        bankCard = bankData,
-                                        isFavorite = item.isFavorite,
-                                        revealNumber = false,
+                    if (useStackedDeck) {
+                        item(key = "bank_card_deck") {
+                            com.koining.cardpocket.ui.components.StackedBankCardDeck(
+                                bankCards = bankCards,
+                                isExpanded = isBankDeckExpanded,
+                                onToggleExpanded = { isBankDeckExpanded = !isBankDeckExpanded },
+                                onOpenItem = onOpenItem,
+                                onToggleFavorite = onToggleFavorite,
+                                onCopyCardNumber = { number -> onCopySensitive("银行卡号", number) }
+                            )
+                        }
+                        items(nonBankItems, key = { it.id }) { item ->
+                            when (item.type) {
+                                ItemType.ACCOUNT -> {
+                                    AccountOrCustomListCard(
+                                        item = item,
                                         onClick = { onOpenItem(item.id) },
                                         onToggleFavorite = { onToggleFavorite(item.id) },
-                                        onCopyCardNumber = {
-                                            onCopySensitive("银行卡号", bankData.cardNumber)
-                                        }
+                                        onQuickCopy = {
+                                            val acc = item.account
+                                            if (acc != null) {
+                                                when {
+                                                    acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
+                                                    acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
+                                                }
+                                            }
+                                        },
+                                        copyContentDescription = "复制密码"
                                     )
                                 }
-                            }
 
-                            ItemType.ACCOUNT -> {
-                                AccountOrCustomListCard(
-                                    item = item,
-                                    onClick = { onOpenItem(item.id) },
-                                    onToggleFavorite = { onToggleFavorite(item.id) },
-                                    onQuickCopy = {
-                                        val acc = item.account
-                                        if (acc != null) {
-                                            when {
-                                                acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
-                                                acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
+                                ItemType.CUSTOM_CARD -> {
+                                    AccountOrCustomListCard(
+                                        item = item,
+                                        onClick = { onOpenItem(item.id) },
+                                        onToggleFavorite = { onToggleFavorite(item.id) },
+                                        onQuickCopy = {
+                                            val custom = item.customCard
+                                            if (custom != null && custom.identifierNumber.isNotBlank()) {
+                                                onCopySensitive("编号/卡号", custom.identifierNumber)
                                             }
-                                        }
-                                    },
-                                    copyContentDescription = "复制密码"
-                                )
-                            }
+                                        },
+                                        copyContentDescription = "复制编号"
+                                    )
+                                }
 
-                            ItemType.CUSTOM_CARD -> {
-                                AccountOrCustomListCard(
-                                    item = item,
-                                    onClick = { onOpenItem(item.id) },
-                                    onToggleFavorite = { onToggleFavorite(item.id) },
-                                    onQuickCopy = {
-                                        val custom = item.customCard
-                                        if (custom != null && custom.identifierNumber.isNotBlank()) {
-                                            onCopySensitive("编号/卡号", custom.identifierNumber)
-                                        }
-                                    },
-                                    copyContentDescription = "复制编号"
-                                )
+                                ItemType.BANK_CARD -> Unit
+                            }
+                        }
+                    } else {
+                        items(filtered, key = { it.id }) { item ->
+                            when (item.type) {
+                                ItemType.BANK_CARD -> {
+                                    val bankData = item.bankCard
+                                    if (bankData != null) {
+                                        BankCardVisual(
+                                            title = item.title,
+                                            bankCard = bankData,
+                                            isFavorite = item.isFavorite,
+                                            revealNumber = false,
+                                            onClick = { onOpenItem(item.id) },
+                                            onToggleFavorite = { onToggleFavorite(item.id) },
+                                            onCopyCardNumber = {
+                                                onCopySensitive("银行卡号", bankData.cardNumber)
+                                            }
+                                        )
+                                    }
+                                }
+
+                                ItemType.ACCOUNT -> {
+                                    AccountOrCustomListCard(
+                                        item = item,
+                                        onClick = { onOpenItem(item.id) },
+                                        onToggleFavorite = { onToggleFavorite(item.id) },
+                                        onQuickCopy = {
+                                            val acc = item.account
+                                            if (acc != null) {
+                                                when {
+                                                    acc.password.isNotBlank() -> onCopySensitive("密码", acc.password)
+                                                    acc.username.isNotBlank() -> onCopySensitive("用户名", acc.username)
+                                                }
+                                            }
+                                        },
+                                        copyContentDescription = "复制密码"
+                                    )
+                                }
+
+                                ItemType.CUSTOM_CARD -> {
+                                    AccountOrCustomListCard(
+                                        item = item,
+                                        onClick = { onOpenItem(item.id) },
+                                        onToggleFavorite = { onToggleFavorite(item.id) },
+                                        onQuickCopy = {
+                                            val custom = item.customCard
+                                            if (custom != null && custom.identifierNumber.isNotBlank()) {
+                                                onCopySensitive("编号/卡号", custom.identifierNumber)
+                                            }
+                                        },
+                                        copyContentDescription = "复制编号"
+                                    )
+                                }
                             }
                         }
                     }
