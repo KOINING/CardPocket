@@ -450,12 +450,12 @@ private fun Modifier.outerNavContourGlow(isDark: Boolean): Modifier = this.drawW
     drawContent()
     val corner = CornerRadius(size.height / 2f, size.height / 2f)
 
-    // Soft outer refractive bloom
+    // Soft outer refractive bloom (pure neutral white/gray, zero blue tint)
     val outerHaloBrush = if (isDark) {
         Brush.linearGradient(
             colorStops = arrayOf(
                 0.00f to Color.White.copy(alpha = 0.24f),
-                0.35f to Color(0xFF93C5FD).copy(alpha = 0.10f),
+                0.35f to Color.White.copy(alpha = 0.10f),
                 0.65f to Color.White.copy(alpha = 0.04f),
                 1.00f to Color.White.copy(alpha = 0.16f)
             ),
@@ -465,18 +465,18 @@ private fun Modifier.outerNavContourGlow(isDark: Boolean): Modifier = this.drawW
     } else {
         Brush.linearGradient(
             colorStops = arrayOf(
-                0.00f to Color.White.copy(alpha = 0.92f),
-                0.32f to Color(0xFFBFD7FF).copy(alpha = 0.42f),
-                0.55f to Color(0xFFDCE4F2).copy(alpha = 0.26f),
-                0.78f to Color(0xFFCBD9F2).copy(alpha = 0.36f),
-                1.00f to Color.White.copy(alpha = 0.85f)
+                0.00f to Color.White.copy(alpha = 0.94f),
+                0.32f to Color(0xFFE2E2E6).copy(alpha = 0.36f),
+                0.55f to Color(0xFFEAEAEF).copy(alpha = 0.24f),
+                0.78f to Color(0xFFE2E2E6).copy(alpha = 0.32f),
+                1.00f to Color.White.copy(alpha = 0.88f)
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
         )
     }
 
-    // Crisp outer specular contour rim
+    // Crisp outer specular contour rim (pure neutral white/silver-gray)
     val outerRimBrush = if (isDark) {
         Brush.linearGradient(
             colorStops = arrayOf(
@@ -493,9 +493,9 @@ private fun Modifier.outerNavContourGlow(isDark: Boolean): Modifier = this.drawW
         Brush.linearGradient(
             colorStops = arrayOf(
                 0.00f to Color.White,
-                0.22f to Color(0xFFCAD8EE).copy(alpha = 0.72f),
-                0.48f to Color(0xFFD5DCE8).copy(alpha = 0.52f),
-                0.76f to Color(0xFFCAD8EE).copy(alpha = 0.68f),
+                0.22f to Color(0xFFDCDCE0).copy(alpha = 0.65f),
+                0.48f to Color(0xFFE3E3E7).copy(alpha = 0.46f),
+                0.76f to Color(0xFFDCDCE0).copy(alpha = 0.60f),
                 1.00f to Color.White.copy(alpha = 0.96f)
             ),
             start = Offset.Zero,
