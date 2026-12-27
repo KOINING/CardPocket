@@ -53,24 +53,13 @@ fun TrashScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             FloatingIslandTopBar(
                 title = "回收站 (${trashedItems.size})",
-                subtitle = "已删除卡片保留 ${VaultViewModel.TRASH_RETENTION_DAYS} 天，支持随时恢复",
                 onBack = onBack,
                 actions = {
                     if (trashedItems.isNotEmpty()) {
-                        LiquidGlassCard(
-                            shape = CircleShape,
-                            tintColor = MaterialTheme.colorScheme.error,
-                            elevation = 6.dp,
+                        com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                            text = "清空",
                             onClick = { showEmptyConfirm = true }
-                        ) {
-                            Text(
-                                text = "清空",
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
-                        }
+                        )
                     }
                 }
             )

@@ -92,17 +92,15 @@ enum class MainTab(
 }
 
 /**
- * ColorOS 17 inspired Floating Island Navigation Bar (浮岛式导航 + 凝光液态玻璃):
- * - Frosted acrylic/liquid-glass translucent capsule with top-edge specular rim light.
- * - Fluid liquid pill indicator supporting both tap and horizontal finger drag with elastic stretch.
- * - Detached circular floating '+' action island with matching specular highlight & spring press feedback.
+ * ColorOS 17 Floating Island Navigation Bar (纯居中 4 标签浮岛胶囊 + 凝光液态玻璃):
+ * - Centered frosted liquid-glass capsule without competing side buttons.
+ * - Fluid sliding liquid pill indicator supporting both tap and horizontal finger drag.
  */
 @Composable
 fun ColorOsFloatingNavBar(
     selectedTab: MainTab,
     hasAuditWarning: Boolean,
     onSelectTab: (MainTab) -> Unit,
-    onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
@@ -110,31 +108,28 @@ fun ColorOsFloatingNavBar(
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
     val density = LocalDensity.current
 
-    // Soft bottom gradient scrim to make the floating glass island pop over scrolled cards
     val scrimColors = listOf(
         Color.Transparent,
         MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
         MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
     )
 
-    // ColorOS 17 acrylic / liquid-glass surface gradient
     val glassSurfaceBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF28344B).copy(alpha = 0.86f),
-                Color(0xFF151C2B).copy(alpha = 0.90f)
+                Color(0xFF28344B).copy(alpha = 0.88f),
+                Color(0xFF151C2B).copy(alpha = 0.92f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFFFFFFF).copy(alpha = 0.88f),
-                Color(0xFFF1F5FB).copy(alpha = 0.82f)
+                Color(0xFFFFFFFF).copy(alpha = 0.90f),
+                Color(0xFFF1F5FB).copy(alpha = 0.84f)
             )
         )
     }
 
-    // Specular luminous border (stronger top-left highlight, softer bottom-right)
     val glassRimBrush = if (isDark) {
         Brush.linearGradient(
             colors = listOf(
@@ -148,12 +143,11 @@ fun ColorOsFloatingNavBar(
             colors = listOf(
                 Color.White.copy(alpha = 0.98f),
                 Color(0xFFCBD5E1).copy(alpha = 0.35f),
-                Color.White.copy(alpha = 0.75f)
+                Color.White.copy(alpha = 0.78f)
             )
         )
     }
 
-    // Inner liquid pill indicator gradient + highlight rim
     val activePillBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
@@ -179,264 +173,262 @@ fun ColorOsFloatingNavBar(
     val ambientShadow = if (isDark) {
         Color.Black.copy(alpha = 0.65f)
     } else {
-        Color(0xFF0F172A).copy(alpha = 0.18f)
+        Color(0xFF0F172A).copy(alpha = 0.16f)
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(scrimColors))
+            .navigationBarsPadding()
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .height(64.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = CircleShape,
+                    ambientColor = ambientShadow,
+                    spotColor = ambientShadow
+                )
+                .clip(CircleShape)
+                .background(glassSurfaceBrush)
+                .border(width = 1.1.dp, brush = glassRimBrush, shape = CircleShape)
+                .padding(5.dp)
         ) {
-            // Left/Main Floating Liquid Glass Island
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(64.dp)
-                    .shadow(
-                        elevation = 18.dp,
-                        shape = CircleShape,
-                        ambientColor = ambientShadow,
-                        spotColor = ambientShadow
-                    )
-                    .clip(CircleShape)
-                    .background(glassSurfaceBrush)
-                    .border(width = 1.1.dp, brush = glassRimBrush, shape = CircleShape)
-                    .padding(5.dp)
-            ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val tabWidth = maxWidth / tabs.size
-                    val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
-                    val maxOffsetPx = tabWidthPx * (tabs.size - 1)
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val tabWidth = maxWidth / tabs.size
+                val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
+                val maxOffsetPx = tabWidthPx * (tabs.size - 1)
 
-                    var isDragging by remember { mutableStateOf(false) }
-                    var dragOffsetPx by remember { mutableFloatStateOf(selectedIndex * tabWidthPx) }
+                var isDragging by remember { mutableStateOf(false) }
+                var dragOffsetPx by remember { mutableFloatStateOf(selectedIndex * tabWidthPx) }
 
-                    val targetOffsetDp = if (isDragging) {
-                        with(density) { dragOffsetPx.toDp() }
+                val targetOffsetDp = if (isDragging) {
+                    with(density) { dragOffsetPx.toDp() }
+                } else {
+                    tabWidth * selectedIndex
+                }
+
+                val animatedOffset by animateDpAsState(
+                    targetValue = targetOffsetDp,
+                    animationSpec = if (isDragging) {
+                        spring(stiffness = Spring.StiffnessHigh)
                     } else {
-                        tabWidth * selectedIndex
-                    }
+                        spring(
+                            dampingRatio = 0.72f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    },
+                    label = "coloros17_liquid_pill_offset"
+                )
 
-                    val animatedOffset by animateDpAsState(
-                        targetValue = targetOffsetDp,
-                        animationSpec = if (isDragging) {
-                            spring(stiffness = Spring.StiffnessHigh)
-                        } else {
-                            spring(
-                                dampingRatio = 0.72f,
-                                stiffness = Spring.StiffnessMediumLow
+                val pillScaleX by animateFloatAsState(
+                    targetValue = if (isDragging) 1.09f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "pill_stretch_x"
+                )
+                val pillScaleY by animateFloatAsState(
+                    targetValue = if (isDragging) 0.94f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "pill_stretch_y"
+                )
+
+                val hoveredIndex = if (isDragging) {
+                    (dragOffsetPx / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                } else {
+                    selectedIndex
+                }
+
+                Box(
+                    modifier = Modifier
+                        .offset(x = animatedOffset)
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = pillScaleX
+                            scaleY = pillScaleY
+                        }
+                        .shadow(
+                            elevation = if (isDark) 4.dp else 6.dp,
+                            shape = CircleShape,
+                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        )
+                        .clip(CircleShape)
+                        .background(activePillBrush)
+                        .border(width = 0.9.dp, color = activePillRim, shape = CircleShape)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(tabs.size, tabWidthPx, selectedIndex) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    isDragging = true
+                                    dragOffsetPx = (startOffset.x - tabWidthPx / 2f)
+                                        .coerceIn(0f, maxOffsetPx)
+                                },
+                                onDragEnd = {
+                                    val finalIndex = (dragOffsetPx / tabWidthPx)
+                                        .roundToInt()
+                                        .coerceIn(0, tabs.lastIndex)
+                                    isDragging = false
+                                    onSelectTab(tabs[finalIndex])
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                },
+                                onHorizontalDrag = { _, dragAmount ->
+                                    dragOffsetPx = (dragOffsetPx + dragAmount)
+                                        .coerceIn(0f, maxOffsetPx)
+                                }
                             )
                         },
-                        label = "coloros17_liquid_pill_offset"
-                    )
-
-                    // Subtle liquid-glass stretch while finger is dragging across tabs
-                    val pillScaleX by animateFloatAsState(
-                        targetValue = if (isDragging) 1.09f else 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "pill_stretch_x"
-                    )
-                    val pillScaleY by animateFloatAsState(
-                        targetValue = if (isDragging) 0.94f else 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "pill_stretch_y"
-                    )
-
-                    val hoveredIndex = if (isDragging) {
-                        (dragOffsetPx / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
-                    } else {
-                        selectedIndex
-                    }
-
-                    // Liquid Glass Sliding Pill Indicator
-                    Box(
-                        modifier = Modifier
-                            .offset(x = animatedOffset)
-                            .width(tabWidth)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                scaleX = pillScaleX
-                                scaleY = pillScaleY
-                            }
-                            .shadow(
-                                elevation = if (isDark) 4.dp else 6.dp,
-                                shape = CircleShape,
-                                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                            )
-                            .clip(CircleShape)
-                            .background(activePillBrush)
-                            .border(width = 0.9.dp, color = activePillRim, shape = CircleShape)
-                    )
-
-                    // Interactive Tab Row with fluid horizontal drag support
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(tabs.size, tabWidthPx, selectedIndex) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { startOffset ->
-                                        isDragging = true
-                                        dragOffsetPx = (startOffset.x - tabWidthPx / 2f)
-                                            .coerceIn(0f, maxOffsetPx)
-                                    },
-                                    onDragEnd = {
-                                        val finalIndex = (dragOffsetPx / tabWidthPx)
-                                            .roundToInt()
-                                            .coerceIn(0, tabs.lastIndex)
-                                        isDragging = false
-                                        onSelectTab(tabs[finalIndex])
-                                    },
-                                    onDragCancel = {
-                                        isDragging = false
-                                    },
-                                    onHorizontalDrag = { _, dragAmount ->
-                                        dragOffsetPx = (dragOffsetPx + dragAmount)
-                                            .coerceIn(0f, maxOffsetPx)
-                                    }
-                                )
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val isSelected = index == hoveredIndex
+                        val contentColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                             },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        tabs.forEachIndexed { index, tab ->
-                            val isSelected = index == hoveredIndex
-                            val contentColor by animateColorAsState(
-                                targetValue = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                                },
-                                label = "tab_content_color"
-                            )
-                            val iconScale by animateFloatAsState(
-                                targetValue = if (isSelected) 1.1f else 0.95f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "tab_icon_scale"
-                            )
+                            label = "tab_content_color"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.1f else 0.95f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "tab_icon_scale"
+                        )
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = { onSelectTab(tab) }
-                                    ),
-                                contentAlignment = Alignment.Center
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(28.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onSelectTab(tab) }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Box(contentAlignment = Alignment.TopEnd) {
-                                        Icon(
-                                            imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label,
-                                            tint = contentColor,
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .scale(iconScale)
-                                        )
-                                        if (tab == MainTab.AUDIT && hasAuditWarning) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .offset(x = 3.dp, y = (-2).dp)
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFFEF4444))
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = tab.label,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = contentColor,
-                                        maxLines = 1
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    Icon(
+                                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                        tint = contentColor,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .scale(iconScale)
                                     )
+                                    if (tab == MainTab.AUDIT && hasAuditWarning) {
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = 3.dp, y = (-2).dp)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFEF4444))
+                                        )
+                                    }
                                 }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = contentColor,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
                 }
             }
-
-            // Detached Circular Floating Action Island (ColorOS 17 Luminous Glass Style)
-            val addInteraction = remember { MutableInteractionSource() }
-            val addPressed by addInteraction.collectIsPressedAsState()
-            val addScale by animateFloatAsState(
-                targetValue = if (addPressed) 0.90f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "add_island_scale"
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(60.dp)
-                    .scale(addScale)
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = CircleShape,
-                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                    )
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.2.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.65f),
-                                Color.White.copy(alpha = 0.14f)
-                            )
-                        ),
-                        shape = CircleShape
-                    )
-                    .clickable(
-                        interactionSource = addInteraction,
-                        indication = null,
-                        onClick = onAddClick
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = "新增卡片",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
         }
+    }
+}
+
+/**
+ * Standalone circular floating '+' button placed cleanly above the floating nav bar (not on the same row).
+ */
+@Composable
+fun FloatingAddIslandButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val addInteraction = remember { MutableInteractionSource() }
+    val addPressed by addInteraction.collectIsPressedAsState()
+    val addScale by animateFloatAsState(
+        targetValue = if (addPressed) 0.90f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "add_island_scale"
+    )
+
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .scale(addScale)
+            .shadow(
+                elevation = 16.dp,
+                shape = CircleShape,
+                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
+            )
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.84f)
+                    )
+                )
+            )
+            .border(
+                width = 1.2.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.65f),
+                        Color.White.copy(alpha = 0.14f)
+                    )
+                ),
+                shape = CircleShape
+            )
+            .clickable(
+                interactionSource = addInteraction,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = "新增卡片",
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(26.dp)
+        )
     }
 }

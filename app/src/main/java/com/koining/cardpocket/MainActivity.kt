@@ -272,7 +272,22 @@ private fun CardPocketAppRoot(
             }
         }
 
-        // ColorOS 17 Floating Liquid-Glass Bottom Navigation Bar
+        // Standalone Floating '+' Island above bottom-right of nav bar (only on Vault / TOTP tabs)
+        AnimatedVisibility(
+            visible = activeMainTab == MainTab.VAULT || activeMainTab == MainTab.TOTP,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 22.dp, bottom = 92.dp)
+        ) {
+            com.koining.cardpocket.ui.components.FloatingAddIslandButton(
+                onClick = { showAddSheet = true }
+            )
+        }
+
+        // ColorOS 17 Floating Liquid-Glass Bottom Navigation Bar (pure centered 4-tab capsule)
         AnimatedVisibility(
             visible = activeMainTab != null,
             enter = fadeIn() + slideInVertically { it / 2 },
@@ -291,8 +306,7 @@ private fun CardPocketAppRoot(
                             MainTab.SETTINGS -> AppScreen.Settings
                         }
                         viewModel.navigateTo(target)
-                    },
-                    onAddClick = { showAddSheet = true }
+                    }
                 )
             }
         }

@@ -55,8 +55,7 @@ fun SecurityAuditScreen(
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
             FloatingIslandTopBar(
-                title = "密码安全体检中心",
-                subtitle = "实时评估密码强度、重复使用与 2FA 保护状态",
+                title = "密码安全体检",
                 onBack = onBack
             )
 

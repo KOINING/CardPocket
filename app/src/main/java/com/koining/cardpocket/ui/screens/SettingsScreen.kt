@@ -129,8 +129,7 @@ fun SettingsScreen(
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
             FloatingIslandTopBar(
-                title = "安全与备份设置",
-                subtitle = "本地加密策略、生物识别与离线备份管理",
+                title = "设置",
                 onBack = onBack
             )
 
@@ -316,37 +315,13 @@ fun SettingsScreen(
                     }
                 }
 
-                LiquidGlassCard(
+                com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                    text = "立即锁定卡包",
+                    leadingIcon = Icons.Filled.Lock,
+                    onClick = onLockNow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    shape = CircleShape,
-                    tintColor = MaterialTheme.colorScheme.primary,
-                    onClick = onLockNow
-                ) {
-                    Row(
-                        modifier = Modifier.align(Alignment.Center),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "立即锁定卡包",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Text(
-                    text = "CardPocket v1.0.0 · ColorOS 17 凝光液态玻璃设计 · PBKDF2-HMAC-SHA256 + AES-256-GCM",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                        .height(50.dp)
                 )
 
                 Spacer(modifier = Modifier.height(104.dp))

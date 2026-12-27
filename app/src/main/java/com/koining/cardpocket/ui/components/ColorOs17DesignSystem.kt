@@ -310,6 +310,76 @@ fun FloatingGlassActionPill(
 }
 
 /**
+ * ColorOS 17 Crisp White-Surface / Black-Text Floating Pill Action Button (e.g. 保存, 清空).
+ */
+@Composable
+fun FloatingGlassTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    textColor: Color? = null,
+    leadingIcon: ImageVector? = null
+) {
+    val isDark = isSystemInDarkTheme()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "white_pill_scale"
+    )
+    val bgColor = if (isDark) Color(0xFF1F2A3F) else Color.White
+    val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFE2E8F0)
+
+    Box(
+        modifier = modifier
+            .scale(scale)
+            .height(40.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
+            )
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = resolvedTextColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                color = resolvedTextColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
  * ColorOS 17 Floating Liquid-Glass Search Capsule.
  */
 @Composable

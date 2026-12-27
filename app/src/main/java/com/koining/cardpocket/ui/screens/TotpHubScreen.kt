@@ -69,8 +69,7 @@ fun TotpHubScreen(
     ColorOs17AmbientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
             FloatingIslandTopBar(
-                title = "动态验证码 (2FA)",
-                subtitle = "已绑定 ${totpItems.size} 个两步验证账号 · 纯离线每 30 秒自动刷新"
+                title = "动态验证码"
             )
 
             if (totpItems.isEmpty()) {

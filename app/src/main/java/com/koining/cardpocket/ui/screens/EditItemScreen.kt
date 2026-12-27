@@ -217,20 +217,10 @@ fun EditItemScreen(
                 title = if (isEditing) "编辑${itemType.displayName}" else "新增${itemType.displayName}",
                 onBack = onBack,
                 actions = {
-                    com.koining.cardpocket.ui.components.LiquidGlassCard(
-                        shape = CircleShape,
-                        tintColor = MaterialTheme.colorScheme.primary,
-                        elevation = 6.dp,
+                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                        text = "保存",
                         onClick = { saveNow() }
-                    ) {
-                        Text(
-                            text = "保存",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
-                    }
+                    )
                 }
             )
 

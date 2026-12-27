@@ -6,12 +6,14 @@ import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.AccountData
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.data.SampleDataProvider
@@ -159,11 +161,16 @@ class AppScreenshotsTest {
                     onLockNow = {},
                     onLoadSamples = {}
                 )
+                com.koining.cardpocket.ui.components.FloatingAddIslandButton(
+                    onClick = {},
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 22.dp, bottom = 92.dp)
+                )
                 ColorOsFloatingNavBar(
                     selectedTab = MainTab.VAULT,
                     hasAuditWarning = state.auditReport.score < 75,
                     onSelectTab = {},
-                    onAddClick = {},
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
@@ -181,11 +188,16 @@ class AppScreenshotsTest {
                     onAddAccount = {},
                     onCopyCode = { _, _ -> }
                 )
+                com.koining.cardpocket.ui.components.FloatingAddIslandButton(
+                    onClick = {},
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 22.dp, bottom = 92.dp)
+                )
                 ColorOsFloatingNavBar(
                     selectedTab = MainTab.TOTP,
                     hasAuditWarning = true,
                     onSelectTab = {},
-                    onAddClick = {},
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
@@ -207,7 +219,6 @@ class AppScreenshotsTest {
                     selectedTab = MainTab.AUDIT,
                     hasAuditWarning = report.score < 75,
                     onSelectTab = {},
-                    onAddClick = {},
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
@@ -245,7 +256,6 @@ class AppScreenshotsTest {
                     selectedTab = MainTab.SETTINGS,
                     hasAuditWarning = true,
                     onSelectTab = {},
-                    onAddClick = {},
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
