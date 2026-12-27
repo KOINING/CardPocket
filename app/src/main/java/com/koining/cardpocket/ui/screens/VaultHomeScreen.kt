@@ -2,6 +2,7 @@ package com.koining.cardpocket.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -13,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,8 +65,12 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +86,7 @@ import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LiquidGlassSearchBar
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.luminousContourGlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,23 +117,35 @@ fun VaultHomeScreen(
     val coroutineScope = rememberCoroutineScope()
     var isSearchManuallyExpanded by remember { mutableStateOf(false) }
 
+    val isDark = isSystemInDarkTheme()
     val scrollFraction by remember {
         androidx.compose.runtime.derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
             else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
         }
     }
-    val isScrolledDown by remember {
+    val rawSearchCollapse by remember(uiState.searchQuery) {
         androidx.compose.runtime.derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80
+            when {
+                uiState.searchQuery.isNotBlank() -> 0f
+                listState.firstVisibleItemIndex > 0 -> 1f
+                else -> (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f)
+            }
         }
     }
-    LaunchedEffect(isScrolledDown) {
-        if (!isScrolledDown) {
+    LaunchedEffect(rawSearchCollapse) {
+        if (rawSearchCollapse <= 0.05f) {
             isSearchManuallyExpanded = false
         }
     }
-    val showCompactSearchIcon = isScrolledDown && uiState.searchQuery.isBlank() && !isSearchManuallyExpanded
+    val searchCollapseProgress by animateFloatAsState(
+        targetValue = if (isSearchManuallyExpanded) 0f else rawSearchCollapse,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "search_collapse_progress"
+    )
     val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 80.dp
     var isBankDeckExpanded by remember { mutableStateOf(false) }
 
@@ -140,30 +159,30 @@ fun VaultHomeScreen(
                     subtitle = "共 $totalCount 项 · 银行卡 $bankCount · 谷歌 $googleCount · 账号 $accountCount · 证件 $customCount",
                     scrollFraction = scrollFraction,
                     actions = {
-                        AnimatedVisibility(
-                            visible = showCompactSearchIcon,
-                            enter = fadeIn(tween(220)) + scaleIn(
-                                initialScale = 0.65f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.72f,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            ),
-                            exit = fadeOut(tween(150)) + scaleOut(
-                                targetScale = 0.65f,
-                                animationSpec = tween(150)
-                            )
-                        ) {
-                            FloatingGlassIconButton(
-                                icon = Icons.Filled.Search,
-                                contentDescription = "展开搜索",
-                                onClick = {
-                                    isSearchManuallyExpanded = true
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(0)
+                        if (searchCollapseProgress > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .width((42f * searchCollapseProgress).dp)
+                                    .graphicsLayer {
+                                        val p = searchCollapseProgress
+                                        alpha = p
+                                        scaleX = 0.65f + 0.35f * p
+                                        scaleY = 0.65f + 0.35f * p
+                                        translationX = (1f - p) * 14f
+                                    },
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                FloatingGlassIconButton(
+                                    icon = Icons.Filled.Search,
+                                    contentDescription = "展开搜索",
+                                    onClick = {
+                                        isSearchManuallyExpanded = true
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(0)
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                         FloatingGlassIconButton(
                             icon = Icons.Filled.Lock,
@@ -193,35 +212,19 @@ fun VaultHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "search_bar") {
-                    AnimatedVisibility(
-                        visible = !showCompactSearchIcon,
-                        enter = expandVertically(
-                            expandFrom = Alignment.Top,
-                            animationSpec = spring(
-                                dampingRatio = 0.86f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        ) + fadeIn(tween(220)) + scaleIn(
-                            initialScale = 0.94f,
-                            animationSpec = tween(220)
-                        ),
-                        exit = shrinkVertically(
-                            shrinkTowards = Alignment.Top,
-                            animationSpec = spring(
-                                dampingRatio = 0.92f,
-                                stiffness = Spring.StiffnessMedium
-                            )
-                        ) + fadeOut(tween(150)) + scaleOut(
-                            targetScale = 0.94f,
-                            animationSpec = tween(150)
-                        )
-                    ) {
-                        LiquidGlassSearchBar(
-                            query = uiState.searchQuery,
-                            onQueryChange = onSearchChange,
-                            placeholder = "搜索银行卡、谷歌账号、密码或标签..."
-                        )
-                    }
+                    // Keep slot height stable so LazyColumn never jumps; smoothly fade/scale/lift with scroll
+                    LiquidGlassSearchBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = "搜索银行卡、谷歌账号、密码或标签...",
+                        modifier = Modifier.graphicsLayer {
+                            val p = searchCollapseProgress
+                            alpha = (1f - p * 1.18f).coerceIn(0f, 1f)
+                            scaleX = 1f - 0.08f * p
+                            scaleY = 1f - 0.10f * p
+                            translationY = -p * 18.dp.toPx()
+                        }
+                    )
                 }
 
                 item(key = "filter_chips") {
@@ -262,36 +265,64 @@ fun VaultHomeScreen(
                                         }
                                     )
                                     val accent = if (rem.isUrgent) Color(0xFFE53935) else Color(0xFFF59E0B)
+                                    val isSwiping = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled
+                                    val pillScale by animateFloatAsState(
+                                        targetValue = if (isSwiping) 1f else 0.72f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                        label = "reminder_dismiss_pill_scale"
+                                    )
+                                    val pillAlpha by animateFloatAsState(
+                                        targetValue = if (isSwiping) 1f else 0f,
+                                        animationSpec = tween(160),
+                                        label = "reminder_dismiss_pill_alpha"
+                                    )
 
                                     SwipeToDismissBox(
                                         state = dismissState,
                                         backgroundContent = {
+                                            val alignStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .clip(RoundedCornerShape(18.dp))
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                                    .padding(horizontal = 20.dp),
-                                                contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
-                                                    Alignment.CenterStart
-                                                } else {
-                                                    Alignment.CenterEnd
-                                                }
+                                                    .padding(horizontal = 4.dp),
+                                                contentAlignment = if (alignStart) Alignment.CenterStart else Alignment.CenterEnd
                                             ) {
                                                 Row(
+                                                    modifier = Modifier
+                                                        .scale(pillScale)
+                                                        .alpha(pillAlpha)
+                                                        .shadow(
+                                                            elevation = 8.dp,
+                                                            shape = CircleShape,
+                                                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f),
+                                                            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f)
+                                                        )
+                                                        .clip(CircleShape)
+                                                        .background(if (isDark) Color(0xFF2C2C2E) else Color.White)
+                                                        .luminousContourGlow(
+                                                            shape = CircleShape,
+                                                            isDark = isDark,
+                                                            intensity = 0.9f,
+                                                            strokeWidth = 1.1.dp
+                                                        )
+                                                        .padding(horizontal = 14.dp, vertical = 9.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Close,
-                                                        contentDescription = "移除通知",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        contentDescription = "忽略提醒",
+                                                        tint = Color(0xFFE53935),
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Text(
-                                                        text = "忽略提醒",
+                                                        text = "忽略",
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
                                                     )
                                                 }
                                             }
