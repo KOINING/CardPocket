@@ -1125,7 +1125,7 @@ fun EditItemScreen(
 
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(16.dp),
                 elevation = 2.dp
             ) {
                 Row(
