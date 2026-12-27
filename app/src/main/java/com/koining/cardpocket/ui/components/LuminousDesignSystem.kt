@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -235,42 +236,50 @@ fun FloatingGlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    containerColor: Color? = null,
     size: Dp = 42.dp
 ) {
     val isDark = isSystemInDarkTheme()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
+        targetValue = if (pressed) 0.90f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "floating_icon_scale"
     )
-
-    val fillBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF2C2C2E).copy(alpha = 0.92f), Color(0xFF1C1C1E).copy(alpha = 0.92f)))
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2C2C2E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
+    val pressedBg = if (isDark) {
+        Color(0xFF3E3E42)
+    } else if (containerColor != null) {
+        Color(0xFFE3E4EA)
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Color(0xFFFAFAFC).copy(alpha = 0.86f)))
+        Color(0xFFECECF0)
     }
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) pressedBg else baseBg,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "floating_icon_bg"
+    )
 
     Box(
         modifier = modifier
             .size(size)
             .scale(scale)
             .shadow(
-                elevation = 8.dp,
+                elevation = if (pressed) 2.dp else if (containerColor != null) 2.dp else 8.dp,
                 shape = CircleShape,
                 ambientColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f),
                 spotColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.09f)
             )
             .clip(CircleShape)
-            .background(fillBrush)
+            .background(bgColor)
             .luminousContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = 1f,
+                intensity = if (pressed) 0.55f else 1f,
                 strokeWidth = 1.25.dp
             )
             .clickable(
@@ -286,6 +295,59 @@ fun FloatingGlassIconButton(
             tint = tint,
             modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/**
+ * Circular luminous checkbox matching the rounded borderless design language
+ * (replaces square Material 3 Checkbox).
+ */
+@Composable
+fun LuminousCheckCircle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val scale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0.94f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "check_circle_scale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            checked -> Color(0xFF0066FF)
+            isDark -> Color(0xFF3A3A3C)
+            else -> Color(0xFFE5E5EA)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "check_circle_bg"
+    )
+
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { onCheckedChange(!checked) }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp)
+            )
+        }
     }
 }
 

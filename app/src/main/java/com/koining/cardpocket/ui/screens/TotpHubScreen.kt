@@ -198,10 +198,16 @@ fun TotpHubScreen(
                                     }
 
                                     totpResult.onSuccess { totp ->
+                                        val copyBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                                            androidx.compose.ui.graphics.Color(0xFF2C2C2E)
+                                        } else {
+                                            androidx.compose.ui.graphics.Color(0xFFF2F2F5)
+                                        }
                                         FloatingGlassIconButton(
                                             icon = Icons.Filled.ContentCopy,
                                             contentDescription = "复制动态码",
                                             tint = MaterialTheme.colorScheme.onSurface,
+                                            containerColor = copyBtnBg,
                                             size = 40.dp,
                                             onClick = { onCopyCode("${item.title} 动态码", totp.code) }
                                         )

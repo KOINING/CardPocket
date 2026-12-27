@@ -41,8 +41,6 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -362,17 +360,17 @@ fun LockScreen(
                                     )
 
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeSampleData = !includeSampleData }
+                                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Checkbox(
+                                        com.koining.cardpocket.ui.components.LuminousCheckCircle(
                                             checked = includeSampleData,
-                                            onCheckedChange = { includeSampleData = it },
-                                            colors = CheckboxDefaults.colors(
-                                                checkedColor = Color(0xFF0066FF),
-                                                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                checkmarkColor = Color.White
-                                            )
+                                            onCheckedChange = { includeSampleData = it }
                                         )
                                         Text(
                                             text = "预置示例卡片",
