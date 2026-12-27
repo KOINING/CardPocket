@@ -151,6 +151,8 @@ private fun CardPocketAppRoot(
                 isLoading = uiState.isLoading,
                 authError = uiState.authError,
                 biometricReadyToUnlock = uiState.biometricReadyToUnlock,
+                fingerprintReadyToUnlock = uiState.fingerprintReadyToUnlock,
+                faceReadyToUnlock = uiState.faceReadyToUnlock,
                 lockoutUntilMillis = uiState.settings.lockoutUntilMillis,
                 onCreateVault = { pwd, includeSample ->
                     viewModel.createMasterVault(pwd, includeSample)
@@ -160,6 +162,18 @@ private fun CardPocketAppRoot(
                 },
                 onBiometricUnlock = {
                     viewModel.unlockWithBiometric(activity)
+                },
+                onFingerprintUnlock = {
+                    viewModel.unlockWithBiometric(
+                        activity,
+                        com.koining.cardpocket.security.BiometricAuthMode.FINGERPRINT
+                    )
+                },
+                onFaceUnlock = {
+                    viewModel.unlockWithBiometric(
+                        activity,
+                        com.koining.cardpocket.security.BiometricAuthMode.FACE
+                    )
                 }
             )
         } else {
@@ -246,12 +260,18 @@ private fun CardPocketAppRoot(
                         SettingsScreen(
                             settings = uiState.settings,
                             biometricAvailable = uiState.biometricAvailable,
+                            fingerprintAvailable = uiState.fingerprintAvailable,
+                            faceAvailable = uiState.faceAvailable,
                             auditScore = uiState.auditReport.score,
                             trashedCount = uiState.trashedItems.size,
                             onBack = null,
                             onUpdateSettings = viewModel::updateSettings,
                             onEnableBiometric = { viewModel.enableBiometric(activity) },
                             onDisableBiometric = viewModel::disableBiometric,
+                            onEnableFingerprint = { viewModel.enableFingerprint(activity) },
+                            onDisableFingerprint = viewModel::disableFingerprint,
+                            onEnableFaceUnlock = { viewModel.enableFaceUnlock(activity) },
+                            onDisableFaceUnlock = viewModel::disableFaceUnlock,
                             onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
                             onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
                             onOpenOnboarding = viewModel::openOnboarding,

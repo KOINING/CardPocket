@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
@@ -65,8 +66,14 @@ fun SettingsScreen(
     trashedCount: Int,
     onBack: (() -> Unit)? = null,
     onUpdateSettings: ((VaultSettings) -> VaultSettings) -> Unit,
-    onEnableBiometric: () -> Unit,
-    onDisableBiometric: () -> Unit,
+    onEnableBiometric: () -> Unit = {},
+    onDisableBiometric: () -> Unit = {},
+    fingerprintAvailable: Boolean = biometricAvailable,
+    faceAvailable: Boolean = biometricAvailable,
+    onEnableFingerprint: () -> Unit = onEnableBiometric,
+    onDisableFingerprint: () -> Unit = onDisableBiometric,
+    onEnableFaceUnlock: () -> Unit = onEnableBiometric,
+    onDisableFaceUnlock: () -> Unit = onDisableBiometric,
     onOpenSecurityAudit: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenOnboarding: () -> Unit = {},
@@ -172,16 +179,35 @@ fun SettingsScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ListItem(
                             colors = transparentListColors,
-                            headlineContent = { Text("指纹 / 面部快速解锁") },
+                            headlineContent = { Text("指纹解锁") },
                             leadingContent = {
                                 Icon(imageVector = Icons.Filled.Fingerprint, contentDescription = null)
                             },
                             trailingContent = {
                                 com.koining.cardpocket.ui.components.LuminousSwitch(
-                                    checked = settings.biometricEnabled,
-                                    enabled = biometricAvailable,
+                                    checked = settings.isFingerprintEnabled,
+                                    enabled = fingerprintAvailable,
                                     onCheckedChange = { checked ->
-                                        if (checked) onEnableBiometric() else onDisableBiometric()
+                                        if (checked) onEnableFingerprint() else onDisableFingerprint()
+                                    }
+                                )
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("面部解锁") },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Face, contentDescription = null)
+                            },
+                            trailingContent = {
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
+                                    checked = settings.isFaceUnlockEnabled,
+                                    enabled = faceAvailable,
+                                    onCheckedChange = { checked ->
+                                        if (checked) onEnableFaceUnlock() else onDisableFaceUnlock()
                                     }
                                 )
                             }

@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
@@ -86,11 +87,16 @@ fun LockScreen(
     isLoading: Boolean,
     authError: String?,
     biometricReadyToUnlock: Boolean = false,
+    fingerprintReadyToUnlock: Boolean = biometricReadyToUnlock,
+    faceReadyToUnlock: Boolean = false,
     lockoutUntilMillis: Long = 0L,
     onCreateVault: (password: String, includeSampleData: Boolean) -> Unit,
     onUnlockVault: (password: String) -> Unit,
-    onBiometricUnlock: () -> Unit = {}
+    onBiometricUnlock: () -> Unit = {},
+    onFingerprintUnlock: () -> Unit = onBiometricUnlock,
+    onFaceUnlock: () -> Unit = onBiometricUnlock
 ) {
+    val anyBiometricReady = biometricReadyToUnlock || fingerprintReadyToUnlock || faceReadyToUnlock
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -108,9 +114,12 @@ fun LockScreen(
     val remainingCooldownSec = ((lockoutUntilMillis - nowMillis + 999L) / 1000L).coerceAtLeast(0L)
     val isLockedOut = remainingCooldownSec > 0L
 
-    // Default to biometric-first view ONLY when vault exists AND biometric is enabled & ready
-    var usePasswordMode by remember(hasVault, biometricReadyToUnlock) {
-        mutableStateOf(!hasVault || !biometricReadyToUnlock)
+    // Default to biometric-first view ONLY when vault exists AND at least one biometric is enabled & ready
+    var usePasswordMode by remember(hasVault, anyBiometricReady) {
+        mutableStateOf(!hasVault || !anyBiometricReady)
+    }
+    var preferFaceOnLock by remember(fingerprintReadyToUnlock, faceReadyToUnlock) {
+        mutableStateOf(faceReadyToUnlock && !fingerprintReadyToUnlock)
     }
     var showMoreOptionsSheet by remember { mutableStateOf(false) }
 
@@ -170,7 +179,8 @@ fun LockScreen(
                 },
                 label = "lock_auth_mode"
             ) { isPasswordMode ->
-                if (!isPasswordMode && hasVault && biometricReadyToUnlock) {
+                if (!isPasswordMode && hasVault && anyBiometricReady) {
+                    val activeIsFace = preferFaceOnLock && faceReadyToUnlock
                     // Biometric-first minimalist unlock view
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -195,16 +205,18 @@ fun LockScreen(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Filled.Fingerprint,
-                                contentDescription = "点击进行指纹或面部解锁",
-                                tint = Color(0xFFD63E4D),
+                                imageVector = if (activeIsFace) Icons.Filled.Face else Icons.Filled.Fingerprint,
+                                contentDescription = if (activeIsFace) "点击进行面部解锁" else "点击进行指纹解锁",
+                                tint = if (activeIsFace) Color(0xFF0066FF) else Color(0xFFD63E4D),
                                 modifier = Modifier
                                     .size(68.dp)
                                     .scale(fpScale)
                                     .clickable(
                                         interactionSource = fpInteraction,
                                         indication = null,
-                                        onClick = onBiometricUnlock
+                                        onClick = {
+                                            if (activeIsFace) onFaceUnlock() else onFingerprintUnlock()
+                                        }
                                     )
                             )
                         }
@@ -212,7 +224,7 @@ fun LockScreen(
                         Spacer(modifier = Modifier.height(18.dp))
 
                         Text(
-                            text = "点击进行指纹 / 面部解锁",
+                            text = if (activeIsFace) "点击进行面部解锁" else "点击进行指纹解锁",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -407,7 +419,7 @@ fun LockScreen(
                             }
                         }
 
-                        if (hasVault && biometricReadyToUnlock) {
+                        if (hasVault && anyBiometricReady) {
                             Spacer(modifier = Modifier.height(16.dp))
                             val moreInteraction = remember { MutableInteractionSource() }
                             val morePressed by moreInteraction.collectIsPressedAsState()
@@ -470,7 +482,7 @@ fun LockScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (biometricReadyToUnlock) {
+                    if (fingerprintReadyToUnlock) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -479,7 +491,8 @@ fun LockScreen(
                                 .clickable {
                                     showMoreOptionsSheet = false
                                     usePasswordMode = false
-                                    onBiometricUnlock()
+                                    preferFaceOnLock = false
+                                    onFingerprintUnlock()
                                 }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -501,13 +514,59 @@ fun LockScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "指纹 / 面部快速解锁",
+                                    text = "指纹解锁",
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "支持指纹与面部识别，轻触即开",
+                                    text = "使用已录入指纹快速安全解锁",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (faceReadyToUnlock) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable {
+                                    showMoreOptionsSheet = false
+                                    usePasswordMode = false
+                                    preferFaceOnLock = true
+                                    onFaceUnlock()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0066FF).copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Face,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0066FF),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "面部解锁",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "使用系统面部识别快速解锁",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

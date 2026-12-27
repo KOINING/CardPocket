@@ -116,12 +116,23 @@ data class VaultSettings(
     val preventScreenshots: Boolean = true,
     val lockOnBackground: Boolean = true,
     val biometricEnabled: Boolean = false,
+    val fingerprintEnabled: Boolean = false,
+    val faceUnlockEnabled: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val lastBackupAt: Long = 0L,
     val changesSinceLastBackup: Int = 0,
     val failedUnlockAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L
-)
+) {
+    val isFingerprintEnabled: Boolean
+        get() = fingerprintEnabled || (biometricEnabled && !faceUnlockEnabled)
+
+    val isFaceUnlockEnabled: Boolean
+        get() = faceUnlockEnabled
+
+    val hasAnyBiometricEnabled: Boolean
+        get() = isFingerprintEnabled || isFaceUnlockEnabled
+}
 
 @Serializable
 data class VaultBackupEnvelope(

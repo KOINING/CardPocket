@@ -116,15 +116,15 @@ fun FloatingIslandNavBar(
     val glassSurfaceBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF28282B).copy(alpha = 0.92f),
-                Color(0xFF1C1C1E).copy(alpha = 0.94f)
+                Color(0xFF2A2A2E).copy(alpha = 0.88f),
+                Color(0xFF1A1A1E).copy(alpha = 0.92f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFFFFFFF).copy(alpha = 0.94f),
-                Color(0xFFF8F8FA).copy(alpha = 0.90f)
+                Color(0xFFF1F2F6).copy(alpha = 0.86f),
+                Color(0xFFE7E9F0).copy(alpha = 0.82f)
             )
         )
     }
@@ -139,8 +139,8 @@ fun FloatingIslandNavBar(
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF111111).copy(alpha = 0.08f),
-                Color(0xFF111111).copy(alpha = 0.05f)
+                Color.White.copy(alpha = 0.92f),
+                Color(0xFFFDFDFF).copy(alpha = 0.80f)
             )
         )
     }
@@ -148,7 +148,7 @@ fun FloatingIslandNavBar(
     val ambientShadow = if (isDark) {
         Color.Black.copy(alpha = 0.65f)
     } else {
-        Color.Black.copy(alpha = 0.11f)
+        Color.Black.copy(alpha = 0.14f)
     }
 
     Box(
@@ -164,7 +164,7 @@ fun FloatingIslandNavBar(
                 .fillMaxWidth()
                 .height(64.dp)
                 .shadow(
-                    elevation = 16.dp,
+                    elevation = 18.dp,
                     shape = CircleShape,
                     ambientColor = ambientShadow,
                     spotColor = ambientShadow
@@ -174,8 +174,8 @@ fun FloatingIslandNavBar(
                 .luminousContourGlow(
                     shape = CircleShape,
                     isDark = isDark,
-                    intensity = 1f,
-                    strokeWidth = 1.25.dp
+                    intensity = if (isDark) 1.2f else 1.25f,
+                    strokeWidth = 1.65.dp
                 )
                 .padding(5.dp)
         ) {
@@ -273,10 +273,10 @@ fun FloatingIslandNavBar(
                     tabs.forEachIndexed { index, tab ->
                         val isSelected = index == hoveredIndex
                         val contentColor by animateColorAsState(
-                            targetValue = if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
+                            targetValue = if (isDark) {
+                                Color(0xFFF5F5F7)
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                Color(0xFF111111)
                             },
                             label = "tab_content_color"
                         )
@@ -363,9 +363,9 @@ fun FloatingAddIslandButton(
     )
 
     val bgBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF2C2C2E), Color(0xFF1F1F22)))
+        Brush.verticalGradient(listOf(Color(0xFF2C2C30).copy(alpha = 0.90f), Color(0xFF1D1D21).copy(alpha = 0.92f)))
     } else {
-        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F6F8)))
+        Brush.verticalGradient(listOf(Color(0xFFF3F4F8).copy(alpha = 0.90f), Color(0xFFE9EBF2).copy(alpha = 0.86f)))
     }
     val iconTint = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
@@ -374,18 +374,18 @@ fun FloatingAddIslandButton(
             .size(54.dp)
             .scale(addScale)
             .shadow(
-                elevation = 14.dp,
+                elevation = 16.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
             )
             .clip(CircleShape)
             .background(bgBrush)
             .luminousContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
-                intensity = 1f,
-                strokeWidth = 1.25.dp
+                intensity = if (isDark) 1.2f else 1.25f,
+                strokeWidth = 1.6.dp
             )
             .clickable(
                 interactionSource = addInteraction,
