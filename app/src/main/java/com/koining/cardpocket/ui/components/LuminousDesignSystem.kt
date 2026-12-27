@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -764,32 +765,19 @@ fun CollapsingBlurTopBar(
     collapseOnScroll: Boolean = (onBack == null),
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val clamped = scrollFraction.coerceIn(0f, 1f)
-    val smoothProgress by animateFloatAsState(
-        targetValue = if (collapseOnScroll) clamped else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "collapsing_blur_progress"
-    )
-
-    val titleSizeSp = if (collapseOnScroll) {
-        (26f - 6f * smoothProgress).sp
-    } else {
-        20.sp
-    }
-    val verticalPad = if (collapseOnScroll) {
-        lerp(14.dp, 8.dp, smoothProgress)
-    } else {
-        12.dp
-    }
+    val progress = if (collapseOnScroll) scrollFraction.coerceIn(0f, 1f) else 0f
+    val hasSubtitle = !subtitle.isNullOrBlank()
+    val density = LocalDensity.current
+    val titleScale = 1f - (1f - 20f / 26f) * progress
+    val titleRestShiftPx = with(density) { (-9).dp.toPx() }
+    val subtitleBaseOffsetPx = with(density) { 16.dp.toPx() }
+    val subtitleFadeSlidePx = with(density) { 5.dp.toPx() }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = verticalPad),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
@@ -801,24 +789,42 @@ fun CollapsingBlurTopBar(
             Spacer(modifier = Modifier.width(12.dp))
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (hasSubtitle) Modifier.height(48.dp) else Modifier),
+            contentAlignment = Alignment.CenterStart
+        ) {
             Text(
                 text = title,
-                fontSize = titleSizeSp,
+                fontSize = if (collapseOnScroll) 26.sp else 20.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.3).sp,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (collapseOnScroll) {
+                    Modifier.graphicsLayer {
+                        scaleX = titleScale
+                        scaleY = titleScale
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        translationY = if (hasSubtitle) titleRestShiftPx * (1f - progress) else 0f
+                    }
+                } else {
+                    Modifier
+                }
             )
-            if (!subtitle.isNullOrBlank() && smoothProgress < 0.85f) {
+            if (hasSubtitle) {
                 Text(
-                    text = subtitle,
+                    text = subtitle!!,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.alpha((1f - smoothProgress * 1.4f).coerceIn(0f, 1f))
+                    modifier = Modifier.graphicsLayer {
+                        alpha = (1f - progress * 1.6f).coerceIn(0f, 1f)
+                        translationY = subtitleBaseOffsetPx + subtitleFadeSlidePx * progress
+                    }
                 )
             }
         }

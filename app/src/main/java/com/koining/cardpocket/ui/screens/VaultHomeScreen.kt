@@ -122,7 +122,7 @@ fun VaultHomeScreen(
     val scrollFraction by remember {
         androidx.compose.runtime.derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
+            else (listState.firstVisibleItemScrollOffset / 150f).coerceIn(0f, 1f)
         }
     }
     val rawSearchCollapse by remember(uiState.searchQuery) {
