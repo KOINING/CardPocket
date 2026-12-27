@@ -54,25 +54,25 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -767,6 +767,7 @@ fun ProgressiveBlurTopContainer(
     val isDark = isSystemInDarkTheme()
     val canvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF5F5F7)
     val view = LocalView.current
+    val density = LocalDensity.current
     val canUseRealBlurApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view.isHardwareAccelerated
 
     val smoothStrength by animateFloatAsState(
@@ -782,7 +783,10 @@ fun ProgressiveBlurTopContainer(
     val contentLayer = rememberGraphicsLayer()
     val midBlurLayer = rememberGraphicsLayer()
     val strongBlurLayer = rememberGraphicsLayer()
-    val layerPaint = remember { Paint() }
+
+    val headerDp = with(density) { topBarHeightPx.toDp() }
+    val midZoneHeightDp = headerDp + 64.dp
+    val strongZoneHeightDp = headerDp + 44.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         // Scrollable content layer (recorded only on API 31+ hardware-accelerated canvas)
@@ -809,98 +813,135 @@ fun ProgressiveBlurTopContainer(
             content = content
         )
 
-        // Seamless progressive blur + atmospheric mist overlay sitting under topBar controls
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Real progressive blur overlays using CompositingStrategy.Offscreen + DstIn fade.
+        // Recording full contentLayer height (+ bleed) guarantees BlurEffect never hits a clip edge inside the visible mask,
+        // and fading strictly to Color.Transparent at 0.86f / 0.80f mathematically eliminates any bottom horizontal seam.
+        if (canUseRealBlurApi && smoothStrength > 0.005f && topBarHeightPx > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(midZoneHeightDp)
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        scrollSignal()
+                        val s = smoothStrength
+                        if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated ||
+                            contentLayer.size.width <= 0 || contentLayer.size.height <= 0
+                        ) {
+                            return@drawWithContent
+                        }
+                        val midRadius = (10f * s).dp.toPx()
+                        if (midRadius > 0.5f) {
+                            midBlurLayer.renderEffect = BlurEffect(
+                                renderEffect = null,
+                                radiusX = midRadius,
+                                radiusY = midRadius,
+                                edgeTreatment = TileMode.Clamp
+                            )
+                            midBlurLayer.record(
+                                size = IntSize(
+                                    size.width.toInt().coerceAtLeast(1),
+                                    contentLayer.size.height.coerceAtLeast(1)
+                                )
+                            ) {
+                                drawRect(color = canvasColor, size = Size(size.width, contentLayer.size.height.toFloat()))
+                                drawLayer(contentLayer)
+                            }
+                            drawLayer(midBlurLayer)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.White.copy(alpha = s),
+                                        0.40f to Color.White.copy(alpha = 0.90f * s),
+                                        0.58f to Color.White.copy(alpha = 0.56f * s),
+                                        0.72f to Color.White.copy(alpha = 0.24f * s),
+                                        0.82f to Color.White.copy(alpha = 0.06f * s),
+                                        0.88f to Color.Transparent,
+                                        1.00f to Color.Transparent
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                    }
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(strongZoneHeightDp)
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        scrollSignal()
+                        val s = smoothStrength
+                        if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated ||
+                            contentLayer.size.width <= 0 || contentLayer.size.height <= 0
+                        ) {
+                            return@drawWithContent
+                        }
+                        val strongRadius = (22f * s).dp.toPx()
+                        if (strongRadius > 0.5f) {
+                            strongBlurLayer.renderEffect = BlurEffect(
+                                renderEffect = null,
+                                radiusX = strongRadius,
+                                radiusY = strongRadius,
+                                edgeTreatment = TileMode.Clamp
+                            )
+                            strongBlurLayer.record(
+                                size = IntSize(
+                                    size.width.toInt().coerceAtLeast(1),
+                                    contentLayer.size.height.coerceAtLeast(1)
+                                )
+                            ) {
+                                drawRect(color = canvasColor, size = Size(size.width, contentLayer.size.height.toFloat()))
+                                drawLayer(contentLayer)
+                            }
+                            drawLayer(strongBlurLayer)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.White.copy(alpha = s),
+                                        0.34f to Color.White.copy(alpha = 0.92f * s),
+                                        0.52f to Color.White.copy(alpha = 0.52f * s),
+                                        0.68f to Color.White.copy(alpha = 0.18f * s),
+                                        0.78f to Color.White.copy(alpha = 0.04f * s),
+                                        0.84f to Color.Transparent,
+                                        1.00f to Color.Transparent
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                    }
+            )
+        }
+
+        // Seamless atmospheric mist veil sitting under topBar controls (also works as API 26–30 / software fallback)
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(midZoneHeightDp)
+        ) {
             scrollSignal()
             val s = smoothStrength
             if (s <= 0.005f || topBarHeightPx <= 0 || size.width < 1f || size.height < 1f) {
                 return@Canvas
             }
-
             val canRealBlur = canUseRealBlurApi && drawContext.canvas.nativeCanvas.isHardwareAccelerated
-            val headerPx = topBarHeightPx.toFloat()
-            val totalZonePx = (headerPx + 44.dp.toPx()).coerceAtMost(size.height)
-            val deepZonePx = totalZonePx * 0.82f
-            val zoneW = size.width.toInt().coerceAtLeast(1)
-            val totalZoneInt = totalZonePx.toInt().coerceAtLeast(1)
-            val deepZoneInt = deepZonePx.toInt().coerceAtLeast(1)
-
-            if (canRealBlur && contentLayer.size.width > 0 && contentLayer.size.height > 0) {
-                val midRadius = (9f * s).dp.toPx()
-                val strongRadius = (22f * s).dp.toPx()
-
-                if (midRadius > 0.5f) {
-                    midBlurLayer.renderEffect = BlurEffect(
-                        renderEffect = null,
-                        radiusX = midRadius,
-                        radiusY = midRadius,
-                        edgeTreatment = TileMode.Clamp
-                    )
-                    midBlurLayer.record(size = IntSize(zoneW, totalZoneInt)) {
-                        drawRect(color = canvasColor, size = Size(size.width, totalZonePx))
-                        drawLayer(contentLayer)
-                    }
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(0f, 0f, size.width, totalZonePx), layerPaint)
-                        drawLayer(midBlurLayer)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.White.copy(alpha = s),
-                                    0.58f to Color.White.copy(alpha = 0.92f * s),
-                                    0.78f to Color.White.copy(alpha = 0.52f * s),
-                                    0.92f to Color.White.copy(alpha = 0.14f * s),
-                                    1.00f to Color.Transparent
-                                ),
-                                startY = 0f,
-                                endY = totalZonePx
-                            ),
-                            topLeft = Offset.Zero,
-                            size = Size(size.width, totalZonePx),
-                            blendMode = BlendMode.DstIn
-                        )
-                        canvas.restore()
-                    }
-                }
-
-                if (strongRadius > 0.5f) {
-                    strongBlurLayer.renderEffect = BlurEffect(
-                        renderEffect = null,
-                        radiusX = strongRadius,
-                        radiusY = strongRadius,
-                        edgeTreatment = TileMode.Clamp
-                    )
-                    strongBlurLayer.record(size = IntSize(zoneW, deepZoneInt)) {
-                        drawRect(color = canvasColor, size = Size(size.width, deepZonePx))
-                        drawLayer(contentLayer)
-                    }
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(0f, 0f, size.width, deepZonePx), layerPaint)
-                        drawLayer(strongBlurLayer)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.White.copy(alpha = s),
-                                    0.42f to Color.White.copy(alpha = 0.96f * s),
-                                    0.68f to Color.White.copy(alpha = 0.56f * s),
-                                    0.86f to Color.White.copy(alpha = 0.16f * s),
-                                    1.00f to Color.Transparent
-                                ),
-                                startY = 0f,
-                                endY = deepZonePx
-                            ),
-                            topLeft = Offset.Zero,
-                            size = Size(size.width, deepZonePx),
-                            blendMode = BlendMode.DstIn
-                        )
-                        canvas.restore()
-                    }
-                }
-            }
-
             drawTopMistVeil(
                 canvasColor = canvasColor,
-                zoneHeightPx = totalZonePx,
+                zoneHeightPx = size.height,
                 strength = s,
                 alphaBoost = if (canRealBlur) 1f else 1.18f
             )
@@ -929,11 +970,12 @@ private fun DrawScope.drawTopMistVeil(
     drawRect(
         brush = Brush.verticalGradient(
             colorStops = arrayOf(
-                0.00f to canvasColor.copy(alpha = stopAlpha(0.76f)),
-                0.34f to canvasColor.copy(alpha = stopAlpha(0.60f)),
-                0.60f to canvasColor.copy(alpha = stopAlpha(0.32f)),
-                0.80f to canvasColor.copy(alpha = stopAlpha(0.11f)),
-                0.92f to canvasColor.copy(alpha = stopAlpha(0.03f)),
+                0.00f to canvasColor.copy(alpha = stopAlpha(0.74f)),
+                0.28f to canvasColor.copy(alpha = stopAlpha(0.58f)),
+                0.50f to canvasColor.copy(alpha = stopAlpha(0.32f)),
+                0.68f to canvasColor.copy(alpha = stopAlpha(0.12f)),
+                0.80f to canvasColor.copy(alpha = stopAlpha(0.03f)),
+                0.88f to Color.Transparent,
                 1.00f to Color.Transparent
             ),
             startY = 0f,
