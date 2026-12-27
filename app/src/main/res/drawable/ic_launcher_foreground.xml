@@ -4,42 +4,49 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Back-left tilted crimson card -->
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:rotation="-10"
-        android:translateX="-4"
-        android:translateY="-4">
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="-1">
+        <!-- Back-left tilted crimson card -->
+        <group
+            android:pivotX="54"
+            android:pivotY="54"
+            android:rotation="-10"
+            android:translateX="-4"
+            android:translateY="-4">
+            <path
+                android:fillColor="#D6334A"
+                android:pathData="M28,36h52a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-52a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z" />
+        </group>
+        <!-- Back-right tilted sapphire card -->
+        <group
+            android:pivotX="54"
+            android:pivotY="54"
+            android:rotation="9"
+            android:translateX="4"
+            android:translateY="-3">
+            <path
+                android:fillColor="#0066FF"
+                android:pathData="M28,36h52a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-52a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z" />
+        </group>
+        <!-- Front obsidian wallet card -->
         <path
-            android:fillColor="#D6334A"
-            android:pathData="M28,36h52a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-52a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z" />
-    </group>
-    <!-- Back-right tilted sapphire card -->
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:rotation="9"
-        android:translateX="4"
-        android:translateY="-3">
+            android:fillColor="#141519"
+            android:pathData="M26,40h56a7,7 0,0 1,7 7v28a7,7 0,0 1,-7 7h-56a7,7 0,0 1,-7 -7v-28a7,7 0,0 1,7 -7z" />
+        <!-- Subtle top specular highlight edge -->
         <path
-            android:fillColor="#0066FF"
-            android:pathData="M28,36h52a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-52a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z" />
+            android:fillColor="#26FFFFFF"
+            android:pathData="M26,40h56a7,7 0,0 1,7 7v2a7,7 0,0 0,-7 -7h-56a7,7 0,0 0,-7 7v-2a7,7 0,0 1,7 -7z" />
+        <!-- Metallic gold EMV chip -->
+        <path
+            android:fillColor="#F59E0B"
+            android:pathData="M28,50h13a2.5,2.5 0,0 1,2.5 2.5v7a2.5,2.5 0,0 1,-2.5 2.5h-13a2.5,2.5 0,0 1,-2.5 -2.5v-7a2.5,2.5 0,0 1,2.5 -2.5z" />
+        <!-- Masked card dots -->
+        <path
+            android:fillColor="#E5E5EA"
+            android:pathData="M28,70h10v3h-10zM42,70h10v3h-10zM56,70h16v3h-16z" />
     </group>
-    <!-- Front obsidian wallet card -->
-    <path
-        android:fillColor="#141519"
-        android:pathData="M26,40h56a7,7 0,0 1,7 7v28a7,7 0,0 1,-7 7h-56a7,7 0,0 1,-7 -7v-28a7,7 0,0 1,7 -7z" />
-    <!-- Subtle top specular highlight edge -->
-    <path
-        android:fillColor="#26FFFFFF"
-        android:pathData="M26,40h56a7,7 0,0 1,7 7v2a7,7 0,0 0,-7 -7h-56a7,7 0,0 0,-7 7v-2a7,7 0,0 1,7 -7z" />
-    <!-- Metallic gold EMV chip -->
-    <path
-        android:fillColor="#F59E0B"
-        android:pathData="M28,50h13a2.5,2.5 0,0 1,2.5 2.5v7a2.5,2.5 0,0 1,-2.5 2.5h-13a2.5,2.5 0,0 1,-2.5 -2.5v-7a2.5,2.5 0,0 1,2.5 -2.5z" />
-    <!-- Masked card dots -->
-    <path
-        android:fillColor="#E5E5EA"
-        android:pathData="M28,70h10v3h-10zM42,70h10v3h-10zM56,70h16v3h-16z" />
 </vector>

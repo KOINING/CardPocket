@@ -658,11 +658,13 @@ fun FloatingGlassActionPill(
     content: @Composable RowScope.() -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val fillBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF323236), Color(0xFF242428)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xFFFAFAFC), Color(0xFFF3F3F6)))
-    }
+    val baseBg = if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
+    val topSheenBrush = Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = if (isDark) 0.10f else 0.65f),
+            Color.Transparent
+        )
+    )
 
     Box(
         modifier = modifier
@@ -680,7 +682,8 @@ fun FloatingGlassActionPill(
                 spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f)
             )
             .clip(CircleShape)
-            .background(fillBrush)
+            .background(baseBg)
+            .background(topSheenBrush)
             .islandContourGlow(
                 shape = CircleShape,
                 isDark = isDark,
@@ -1436,11 +1439,15 @@ fun ProgressiveBlurTopContainer(
             )
         }
 
-        // Floating top bar controls measured for exact blur feather height
+        // Floating top bar controls isolated on their own compositing layer so blur buffers
+        // underneath never bleed or flash tinted colors through opaque buttons during scroll.
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
                 .onSizeChanged { topBarHeightPx = it.height },
             content = topBar
         )
