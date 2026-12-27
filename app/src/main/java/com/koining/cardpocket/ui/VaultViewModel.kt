@@ -60,6 +60,7 @@ data class VaultUiState(
     val settings: VaultSettings = VaultSettings(),
     val biometricAvailable: Boolean = false,
     val biometricReadyToUnlock: Boolean = false,
+    val showOnboarding: Boolean = false,
     val dismissedReminderKeys: Set<String> = emptySet()
 ) {
     val activeItems: List<VaultItem>
@@ -125,14 +126,29 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun buildInitialState(): VaultUiState {
         val settings = repository.loadSettings()
+        val hasVault = repository.hasVault()
         val bioAvailable = biometricKeyManager.canUseBiometrics()
         val bioReady = bioAvailable && settings.biometricEnabled && biometricKeyManager.hasEnrolledKey()
         return VaultUiState(
-            hasVault = repository.hasVault(),
+            hasVault = hasVault,
             settings = settings,
             biometricAvailable = bioAvailable,
-            biometricReadyToUnlock = bioReady
+            biometricReadyToUnlock = bioReady,
+            showOnboarding = !hasVault && !settings.hasCompletedOnboarding
         )
+    }
+
+    fun completeOnboarding() {
+        val updated = _uiState.value.settings.copy(hasCompletedOnboarding = true)
+        _uiState.update { it.copy(showOnboarding = false, settings = updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSettings(updated)
+        }
+    }
+
+    fun openOnboarding() {
+        recordUserActivity()
+        _uiState.update { it.copy(showOnboarding = true) }
     }
 
     fun refreshBiometricStatus() {

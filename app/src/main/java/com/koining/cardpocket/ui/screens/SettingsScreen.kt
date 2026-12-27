@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fingerprint
@@ -70,6 +71,7 @@ fun SettingsScreen(
     onDisableBiometric: () -> Unit,
     onOpenSecurityAudit: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenOnboarding: () -> Unit = {},
     onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
     onBuildBackup: (backupPwd: String, onResult: (Result<String>) -> Unit) -> Unit,
     onImportBackup: (json: String, backupPwd: String, replaceExisting: Boolean, onResult: (Boolean, String) -> Unit) -> Unit,
@@ -275,6 +277,21 @@ fun SettingsScreen(
                                 Icon(imageVector = Icons.Filled.DeleteOutline, contentDescription = null)
                             },
                             modifier = Modifier.clickable { onOpenTrash() }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("新手引导") },
+                            supportingContent = { Text("重新浏览卡包功能与手势介绍") },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Filled.AutoAwesome,
+                                    contentDescription = null
+                                )
+                            },
+                            modifier = Modifier.clickable { onOpenOnboarding() }
                         )
                     }
                 }

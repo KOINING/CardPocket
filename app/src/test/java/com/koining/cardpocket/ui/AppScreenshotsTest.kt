@@ -124,6 +124,16 @@ class AppScreenshotsTest {
     }
 
     @Test
+    fun capture00Onboarding() {
+        captureScreen("00_onboarding.png") {
+            com.koining.cardpocket.ui.screens.OnboardingScreen(
+                isReplay = false,
+                onFinish = {}
+            )
+        }
+    }
+
+    @Test
     fun capture01LockScreen() {
         captureScreen("01_lock_screen.png") {
             LockScreen(

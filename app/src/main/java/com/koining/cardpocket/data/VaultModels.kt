@@ -92,7 +92,8 @@ data class VaultSettings(
     val autoLockMinutes: Int = 3,
     val preventScreenshots: Boolean = true,
     val lockOnBackground: Boolean = true,
-    val biometricEnabled: Boolean = false
+    val biometricEnabled: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false
 )
 
 @Serializable

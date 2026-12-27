@@ -127,7 +127,7 @@ private fun CardPocketAppRoot(
         viewModel.navigateBack()
     }
 
-    val activeMainTab: MainTab? = if (!uiState.isUnlocked) {
+    val activeMainTab: MainTab? = if (!uiState.isUnlocked || uiState.showOnboarding) {
         null
     } else {
         when (uiState.currentScreen) {
@@ -140,7 +140,12 @@ private fun CardPocketAppRoot(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!uiState.isUnlocked) {
+        if (uiState.showOnboarding) {
+            com.koining.cardpocket.ui.screens.OnboardingScreen(
+                isReplay = uiState.isUnlocked,
+                onFinish = viewModel::completeOnboarding
+            )
+        } else if (!uiState.isUnlocked) {
             LockScreen(
                 hasVault = uiState.hasVault,
                 isLoading = uiState.isLoading,
@@ -242,6 +247,7 @@ private fun CardPocketAppRoot(
                             onDisableBiometric = viewModel::disableBiometric,
                             onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
                             onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
+                            onOpenOnboarding = viewModel::openOnboarding,
                             onChangeMasterPassword = viewModel::changeMasterPassword,
                             onBuildBackup = viewModel::buildEncryptedBackup,
                             onImportBackup = viewModel::importEncryptedBackup,
