@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1420,7 +1421,7 @@ fun LuminousSwitch(
     val animatedThumbWidth by androidx.compose.animation.core.animateDpAsState(
         targetValue = thumbStretch,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "luminous_switch_thumb_w"
@@ -1433,11 +1434,13 @@ fun LuminousSwitch(
     val animatedOffset by androidx.compose.animation.core.animateDpAsState(
         targetValue = targetOffset,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "luminous_switch_offset"
     )
+    val safeThumbWidth = animatedThumbWidth.coerceIn(thumbSize, 26.dp)
+    val safeOffset = animatedOffset.coerceIn(thumbPadding, trackWidth - thumbPadding - safeThumbWidth)
 
     val trackColor by animateColorAsState(
         targetValue = when {
@@ -1469,8 +1472,8 @@ fun LuminousSwitch(
     ) {
         Box(
             modifier = Modifier
-                .padding(start = animatedOffset)
-                .size(width = animatedThumbWidth, height = thumbSize)
+                .offset(x = safeOffset)
+                .size(width = safeThumbWidth, height = thumbSize)
                 .shadow(
                     elevation = if (enabled) 2.5.dp else 0.dp,
                     shape = CircleShape,
