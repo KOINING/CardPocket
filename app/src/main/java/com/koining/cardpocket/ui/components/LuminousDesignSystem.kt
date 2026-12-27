@@ -761,11 +761,12 @@ fun CollapsingBlurTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    collapseOnScroll: Boolean = (onBack == null),
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val clamped = scrollFraction.coerceIn(0f, 1f)
     val smoothProgress by animateFloatAsState(
-        targetValue = clamped,
+        targetValue = if (collapseOnScroll) clamped else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -773,8 +774,16 @@ fun CollapsingBlurTopBar(
         label = "collapsing_blur_progress"
     )
 
-    val titleSizeSp = (26f - 6f * smoothProgress).sp
-    val verticalPad = lerp(14.dp, 8.dp, smoothProgress)
+    val titleSizeSp = if (collapseOnScroll) {
+        (26f - 6f * smoothProgress).sp
+    } else {
+        20.sp
+    }
+    val verticalPad = if (collapseOnScroll) {
+        lerp(14.dp, 8.dp, smoothProgress)
+    } else {
+        12.dp
+    }
 
     Row(
         modifier = modifier
