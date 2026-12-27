@@ -443,7 +443,7 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "v1.0.0",
+                                        text = "v${com.koining.cardpocket.BuildConfig.VERSION_NAME}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -501,7 +501,7 @@ fun SettingsScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "版本：v1.0.0 (Build 1)",
+                    text = "版本：v${com.koining.cardpocket.BuildConfig.VERSION_NAME} (Build ${com.koining.cardpocket.BuildConfig.VERSION_CODE})",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
