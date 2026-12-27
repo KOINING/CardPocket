@@ -407,6 +407,7 @@ fun EditItemScreen(
                     actions = {
                         FloatingGlassTextButton(
                             text = "保存",
+                            height = 44.dp,
                             onClick = { saveNow() }
                         )
                     }
@@ -1129,12 +1130,17 @@ fun EditItemScreen(
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                elevation = 2.dp
+                elevation = 2.dp,
+                enableContourGlow = false
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { isFavorite = !isFavorite }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = { isFavorite = !isFavorite }
+                        )
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically

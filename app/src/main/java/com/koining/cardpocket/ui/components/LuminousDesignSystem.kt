@@ -256,6 +256,7 @@ fun LiquidGlassCard(
     shape: Shape = RoundedCornerShape(22.dp),
     tintColor: Color? = null,
     elevation: Dp = 2.dp,
+    enableContourGlow: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -307,11 +308,17 @@ fun LiquidGlassCard(
             )
             .clip(shape)
             .background(bgColor)
-            .luminousContourGlow(
-                shape = shape,
-                isDark = isDark,
-                intensity = if (isDark) 0.75f else 0.85f,
-                strokeWidth = 1.dp
+            .then(
+                if (enableContourGlow) {
+                    Modifier.luminousContourGlow(
+                        shape = shape,
+                        isDark = isDark,
+                        intensity = if (isDark) 0.75f else 0.85f,
+                        strokeWidth = 1.dp
+                    )
+                } else {
+                    Modifier
+                }
             )
             .let {
                 if (onClick != null) {
@@ -755,13 +762,14 @@ fun FloatingGlassTextButton(
     textColor: Color? = null,
     containerColor: Color? = null,
     height: Dp = 40.dp,
-    leadingIcon: ImageVector? = null
+    leadingIcon: ImageVector? = null,
+    useGrayRipple: Boolean = false
 ) {
     val isDark = isSystemInDarkTheme()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
+        targetValue = if (pressed) (if (useGrayRipple) 0.94f else 0.90f) else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -772,7 +780,7 @@ fun FloatingGlassTextButton(
     val floatElevation by androidx.compose.animation.core.animateDpAsState(
         targetValue = when {
             !isFloating -> if (pressed) 1.dp else 2.dp
-            pressed -> 3.dp
+            pressed -> 4.dp
             else -> 16.dp
         },
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
@@ -788,10 +796,11 @@ fun FloatingGlassTextButton(
         label = "white_pill_contact"
     )
     val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
-    val pressedBg = if (isDark) {
-        Color(0xFF48484D)
-    } else {
-        Color(0xFFE0E0E6)
+    val pressedBg = when {
+        isDark && useGrayRipple -> Color(0xFF48484D)
+        isDark -> Color(0xFF3E3E42)
+        useGrayRipple -> Color(0xFFD9D9DF)
+        else -> Color(0xFFEBEBF0)
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
@@ -842,10 +851,14 @@ fun FloatingGlassTextButton(
             )
             .clickable(
                 interactionSource = interaction,
-                indication = ripple(
-                    bounded = true,
-                    color = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF6E6E73).copy(alpha = 0.30f)
-                ),
+                indication = if (useGrayRipple) {
+                    ripple(
+                        bounded = true,
+                        color = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF6E6E73).copy(alpha = 0.30f)
+                    )
+                } else {
+                    null
+                },
                 onClick = onClick
             )
             .padding(horizontal = 18.dp),
@@ -1651,6 +1664,7 @@ fun LuminousDialog(
                     FloatingGlassTextButton(
                         text = dismissText,
                         height = 46.dp,
+                        useGrayRipple = true,
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f)
                     )
@@ -1659,6 +1673,7 @@ fun LuminousDialog(
                             text = confirmText,
                             textColor = MaterialTheme.colorScheme.error,
                             height = 46.dp,
+                            useGrayRipple = true,
                             onClick = onConfirm,
                             modifier = Modifier.weight(1f)
                         )
