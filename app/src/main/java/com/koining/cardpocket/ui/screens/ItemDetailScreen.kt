@@ -809,11 +809,7 @@ private fun DetailSectionCard(content: @Composable () -> Unit) {
 
 @Composable
 private fun DetailDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
-        thickness = 0.8.dp,
-        modifier = Modifier.padding(horizontal = 14.dp)
-    )
+    com.koining.cardpocket.ui.components.LuminousDivider()
 }
 
 @Composable

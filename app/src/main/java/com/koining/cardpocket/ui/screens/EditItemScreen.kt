@@ -1189,7 +1189,6 @@ private fun PasswordGeneratorDialog(
         com.koining.cardpocket.security.PasswordStrength.STRONG -> Color(0xFF059669)
     }
     val cardBg = if (isDark) Color(0xFF2C2C2E) else Color.White
-    val dividerColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
 
     com.koining.cardpocket.ui.components.LuminousDialog(
         title = "随机强密码生成器",
@@ -1344,13 +1343,13 @@ private fun PasswordGeneratorDialog(
                     .background(cardBg)
             ) {
                 GeneratorOptionRow("大写字母 (A-Z)", upper) { upper = it; preview = regenerate() }
-                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                com.koining.cardpocket.ui.components.LuminousDivider()
                 GeneratorOptionRow("小写字母 (a-z)", lower) { lower = it; preview = regenerate() }
-                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                com.koining.cardpocket.ui.components.LuminousDivider()
                 GeneratorOptionRow("数字 (0-9)", digits) { digits = it; preview = regenerate() }
-                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                com.koining.cardpocket.ui.components.LuminousDivider()
                 GeneratorOptionRow("特殊符号 (!@#...)", symbols) { symbols = it; preview = regenerate() }
-                androidx.compose.material3.HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                com.koining.cardpocket.ui.components.LuminousDivider()
                 GeneratorOptionRow("排除易混淆 (0/O/1/l/I)", excludeAmbiguous) {
                     excludeAmbiguous = it; preview = regenerate()
                 }

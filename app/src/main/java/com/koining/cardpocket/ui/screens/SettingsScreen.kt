@@ -198,7 +198,7 @@ fun SettingsScreen(
                             }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -217,7 +217,7 @@ fun SettingsScreen(
                             }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         Column(modifier = Modifier.padding(vertical = 16.dp)) {
                             Text(
@@ -244,7 +244,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -259,7 +259,7 @@ fun SettingsScreen(
                             }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -274,7 +274,7 @@ fun SettingsScreen(
                             }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -327,7 +327,7 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { onOpenSecurityAudit() }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -354,7 +354,7 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { onOpenTrash() }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -403,7 +403,7 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { showExportDialog = true }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,
@@ -461,7 +461,7 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { showVersionDialog = true }
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        com.koining.cardpocket.ui.components.LuminousDivider()
 
                         ListItem(
                             colors = transparentListColors,

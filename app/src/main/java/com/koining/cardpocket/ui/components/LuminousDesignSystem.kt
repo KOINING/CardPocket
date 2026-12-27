@@ -1381,33 +1381,105 @@ fun LuminousTextField(
 }
 
 /**
- * Neutral blue-accent Switch without native Material purple/gray borders.
+ * Unified subtle inset hairline divider across Settings, ItemDetail, and Dialog cards.
+ */
+@Composable
+fun LuminousDivider(
+    modifier: Modifier = Modifier,
+    horizontalInset: Dp = 14.dp
+) {
+    androidx.compose.material3.HorizontalDivider(
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+        thickness = 0.8.dp,
+        modifier = modifier.padding(horizontal = horizontalInset)
+    )
+}
+
+/**
+ * Custom sleek pill Switch (48x28dp) with uniform 22dp thumb, soft drop shadow,
+ * fluid spring slide, and tactile press-stretch feedback matching CardPocket's
+ * monochrome visual language.
  */
 @Composable
 fun LuminousSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
-    androidx.compose.material3.Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        colors = androidx.compose.material3.SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
-            checkedTrackColor = Color(0xFF0066FF),
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = Color.White,
-            uncheckedTrackColor = if (isDark) Color(0xFF3A3A3C) else Color(0xFFD1D1D6),
-            uncheckedBorderColor = Color.Transparent,
-            disabledCheckedThumbColor = Color.White.copy(alpha = 0.6f),
-            disabledCheckedTrackColor = Color(0xFF0066FF).copy(alpha = 0.4f),
-            disabledUncheckedThumbColor = Color.White.copy(alpha = 0.6f),
-            disabledUncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
-            disabledUncheckedBorderColor = Color.Transparent
-        )
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    val trackWidth = 48.dp
+    val trackHeight = 28.dp
+    val thumbSize = 22.dp
+    val thumbStretch = if (enabled && pressed) 26.dp else thumbSize
+    val thumbPadding = 3.dp
+
+    val animatedThumbWidth by androidx.compose.animation.core.animateDpAsState(
+        targetValue = thumbStretch,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "luminous_switch_thumb_w"
     )
+    val targetOffset = if (checked) {
+        trackWidth - thumbPadding - thumbStretch
+    } else {
+        thumbPadding
+    }
+    val animatedOffset by androidx.compose.animation.core.animateDpAsState(
+        targetValue = targetOffset,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "luminous_switch_offset"
+    )
+
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            !enabled && checked -> if (isDark) Color(0xFFF5F5F7).copy(alpha = 0.35f) else Color(0xFF111111).copy(alpha = 0.30f)
+            !enabled -> if (isDark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
+            checked -> if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+            else -> if (isDark) Color(0xFF3A3A3C) else Color(0xFFE2E2E7)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "luminous_switch_track"
+    )
+    val thumbColor = when {
+        !enabled -> if (isDark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.85f)
+        checked && isDark -> Color(0xFF111111)
+        else -> Color.White
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = trackWidth, height = trackHeight)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = { onCheckedChange(!checked) }
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(start = animatedOffset)
+                .size(width = animatedThumbWidth, height = thumbSize)
+                .shadow(
+                    elevation = if (enabled) 2.5.dp else 0.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.18f),
+                    spotColor = Color.Black.copy(alpha = 0.22f)
+                )
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
 }
-
-
