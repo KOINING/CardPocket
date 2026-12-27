@@ -718,7 +718,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         recordUserActivity()
         if (value.isBlank()) return
         clipboardGuard.copySensitive(label, value)
-        _messages.tryEmit("已复制「$label」，30 秒后自动清空剪贴板")
+        _messages.tryEmit("已复制，30 秒后自动清空剪贴板")
     }
 
     fun updateSettings(transform: (VaultSettings) -> VaultSettings) {

@@ -400,6 +400,7 @@ fun FloatingGlassTextButton(
     modifier: Modifier = Modifier,
     textColor: Color? = null,
     containerColor: Color? = null,
+    height: Dp = 40.dp,
     leadingIcon: ImageVector? = null
 ) {
     val isDark = isSystemInDarkTheme()
@@ -431,7 +432,7 @@ fun FloatingGlassTextButton(
     Box(
         modifier = modifier
             .scale(scale)
-            .height(40.dp)
+            .height(height)
             .shadow(
                 elevation = if (pressed) 2.dp else if (containerColor != null) 2.dp else 6.dp,
                 shape = CircleShape,
@@ -618,6 +619,7 @@ fun LiquidGlassPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    height: Dp = 52.dp,
     leadingIcon: ImageVector? = null
 ) {
     val isDark = isSystemInDarkTheme()
@@ -642,7 +644,7 @@ fun LiquidGlassPrimaryButton(
     Box(
         modifier = modifier
             .scale(scale)
-            .height(52.dp)
+            .height(height)
             .shadow(
                 elevation = if (enabled) 8.dp else 0.dp,
                 shape = CircleShape,
@@ -1182,10 +1184,12 @@ fun LuminousDialog(
                 content()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     FloatingGlassTextButton(
                         text = dismissText,
+                        height = 46.dp,
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f)
                     )
@@ -1193,12 +1197,14 @@ fun LuminousDialog(
                         FloatingGlassTextButton(
                             text = confirmText,
                             textColor = MaterialTheme.colorScheme.error,
+                            height = 46.dp,
                             onClick = onConfirm,
                             modifier = Modifier.weight(1f)
                         )
                     } else {
                         LiquidGlassPrimaryButton(
                             text = confirmText,
+                            height = 46.dp,
                             onClick = onConfirm,
                             enabled = confirmEnabled,
                             modifier = Modifier.weight(1f)
