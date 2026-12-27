@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -886,10 +887,27 @@ fun LiquidGlassSearchBar(
     val isDark = isSystemInDarkTheme()
     val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
 
+    val searchInteraction = remember { MutableInteractionSource() }
+    val searchFocused by searchInteraction.collectIsFocusedAsState()
+    val searchScale by animateFloatAsState(
+        targetValue = if (searchFocused) 1.018f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "search_focus_scale"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp)
+            .scale(searchScale)
+            .shadow(
+                elevation = if (searchFocused) 10.dp else 4.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.11f)
+            )
             .clip(CircleShape)
             .background(bgColor)
     ) {
@@ -920,6 +938,7 @@ fun LiquidGlassSearchBar(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
+                    interactionSource = searchInteraction,
                     textStyle = TextStyle(
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp
@@ -949,6 +968,7 @@ fun LiquidGlassSearchBar(
  * ColorOS 17 Minimalist Monochrome Filter Chip:
  * Selected: Solid Charcoal Black (#111111) with pure white text (inverted in dark mode).
  * Unselected: Pure White (#FFFFFF) with neutral dark gray text.
+ * Elastic feedback: subtle shrink (0.91f) on press, bouncy rebound on release.
  */
 @Composable
 fun LiquidGlassChip(
@@ -958,8 +978,14 @@ fun LiquidGlassChip(
     modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.02f else 1f,
+        targetValue = when {
+            pressed -> 0.91f
+            selected -> 1.02f
+            else -> 1f
+        },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -970,6 +996,8 @@ fun LiquidGlassChip(
         targetValue = when {
             selected && isDark -> Color(0xFFF5F5F7)
             selected -> Color(0xFF111111)
+            pressed && isDark -> Color(0xFF2E2E32)
+            pressed -> Color(0xFFEBEBF0)
             isDark -> Color(0xFF1C1C1E)
             else -> Color.White
         },
@@ -988,9 +1016,19 @@ fun LiquidGlassChip(
     Box(
         modifier = modifier
             .scale(scale)
+            .shadow(
+                elevation = if (pressed) 1.dp else if (selected) 4.dp else 2.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f)
+            )
             .clip(CircleShape)
             .background(bgColor)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 15.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {

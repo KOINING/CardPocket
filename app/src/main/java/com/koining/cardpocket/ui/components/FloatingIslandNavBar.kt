@@ -219,7 +219,7 @@ fun FloatingIslandNavBar(
                 )
 
                 val pillScaleX by animateFloatAsState(
-                    targetValue = if (isDragging) 1.09f else 1f,
+                    targetValue = if (isDragging) 1.13f else 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
@@ -227,7 +227,7 @@ fun FloatingIslandNavBar(
                     label = "pill_stretch_x"
                 )
                 val pillScaleY by animateFloatAsState(
-                    targetValue = if (isDragging) 0.94f else 1f,
+                    targetValue = if (isDragging) 0.91f else 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium

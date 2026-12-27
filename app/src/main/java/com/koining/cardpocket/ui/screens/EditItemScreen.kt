@@ -8,6 +8,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -1310,6 +1313,17 @@ private fun PasswordGeneratorDialog(
                             .padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
+                val sliderInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val sliderPressed by sliderInteraction.collectIsPressedAsState()
+                val sliderDragged by sliderInteraction.collectIsDraggedAsState()
+                val thumbScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (sliderPressed || sliderDragged) 1.28f else 1f,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                    ),
+                    label = "slider_thumb_scale"
+                )
                 Slider(
                     value = length,
                     onValueChange = {
@@ -1320,20 +1334,23 @@ private fun PasswordGeneratorDialog(
                         }
                     },
                     valueRange = 8f..32f,
+                    interactionSource = sliderInteraction,
                     thumb = {
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
-                                .background(Color.White, CircleShape)
-                                .let {
-                                    it.padding(2.dp)
+                                .graphicsLayer {
+                                    scaleX = thumbScale
+                                    scaleY = thumbScale
                                 }
+                                .background(Color.White, CircleShape)
+                                .padding(2.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0066FF).copy(alpha = 0.18f))
+                                    .background(Color(0xFF0066FF).copy(alpha = if (sliderPressed || sliderDragged) 0.26f else 0.18f))
                             )
                             Box(
                                 modifier = Modifier
