@@ -22,16 +22,18 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.coroutines.cancellation.CancellationException
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CreditCard
@@ -52,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -60,6 +64,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.koining.cardpocket.data.ItemType
 import com.koining.cardpocket.ui.AppScreen
+import com.koining.cardpocket.ui.VaultUiState
 import com.koining.cardpocket.ui.VaultViewModel
 import com.koining.cardpocket.ui.components.FloatingIslandNavBar
 import com.koining.cardpocket.ui.components.MainTab
@@ -139,7 +144,6 @@ private fun CardPocketAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     var showAddSheet by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
-    var backSwipeEdge by remember { mutableIntStateOf(0) }
 
     val animBackProgress by animateFloatAsState(
         targetValue = backProgress,
@@ -160,7 +164,6 @@ private fun CardPocketAppRoot(
         try {
             progress.collect { backEvent ->
                 backProgress = backEvent.progress
-                backSwipeEdge = backEvent.swipeEdge
             }
             backProgress = 0f
             viewModel.navigateBack()
@@ -216,149 +219,72 @@ private fun CardPocketAppRoot(
                 CompositionLocalProvider(
                     com.koining.cardpocket.ui.components.LocalSharedTransitionScope provides this@SharedTransitionLayout
                 ) {
-                    AnimatedContent(
-                        targetState = uiState.currentScreen,
-                        transitionSpec = {
-                            (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
-                                .togetherWith(fadeOut(animationSpec = tween(200)))
-                        },
-                        modifier = Modifier.graphicsLayer {
-                            val p = animBackProgress.coerceIn(0f, 1f)
-                            val edgeSign = if (backSwipeEdge == 0) 1f else -1f
-                            scaleX = 1f - 0.08f * p
-                            scaleY = 1f - 0.08f * p
-                            translationX = edgeSign * p * 36.dp.toPx()
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape((28f * p).dp)
-                            clip = p > 0.005f
-                            alpha = 1f - 0.12f * p
-                        },
-                        label = "fluid_screen_transition"
-                    ) { screen ->
-                        CompositionLocalProvider(
-                            com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides this@AnimatedContent
-                        ) {
-                when (screen) {
-                    AppScreen.Home -> {
-                        val density = androidx.compose.ui.platform.LocalDensity.current
-                        val cardRadiusPx = with(density) { 24.dp.toPx() }
-                        VaultHomeScreen(
-                            uiState = uiState,
-                            onSearchChange = viewModel::updateSearchQuery,
-                            onSelectFilter = viewModel::selectFilter,
-                            onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
-                            onOpenBankCardWithOrigin = { id, bounds, bmp ->
-                                com.koining.cardpocket.ui.components.SharedViewKitBridge.launchBankCardDetail(
-                                    activity = activity,
-                                    itemId = id,
-                                    originBounds = bounds,
-                                    radiusPx = cardRadiusPx,
-                                    cardBitmap = bmp,
-                                    onFallback = { viewModel.navigateTo(AppScreen.Detail(id)) }
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val screenWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                        val p = animBackProgress.coerceIn(0f, 1f)
+                        val showPrevPreview = p > 0.002f && uiState.currentScreen != AppScreen.Home
+                        val prevScreen = uiState.backStack.lastOrNull() ?: AppScreen.Home
+
+                        // ColorOS-style lower layer: actual previous screen slides in from left parallax offset
+                        if (showPrevPreview) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        translationX = -0.28f * (1f - p) * screenWidthPx
+                                    }
+                            ) {
+                                CompositionLocalProvider(
+                                    com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides null
+                                ) {
+                                    RenderAppScreen(
+                                        screen = prevScreen,
+                                        activity = activity,
+                                        viewModel = viewModel,
+                                        uiState = uiState,
+                                        isPreview = true
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.22f * (1f - p)))
+                                        .pointerInput(Unit) {}
                                 )
+                            }
+                        }
+
+                        // ColorOS-style upper layer: current screen slides right out with rounded left corners & edge shadow
+                        AnimatedContent(
+                            targetState = uiState.currentScreen,
+                            transitionSpec = {
+                                (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
+                                    .togetherWith(fadeOut(animationSpec = tween(200)))
                             },
-                            onAddItem = { type -> viewModel.navigateTo(AppScreen.Edit(null, type)) },
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onCopySensitive = viewModel::copySensitive,
-                            onDismissReminder = viewModel::dismissReminder,
-                            onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
-                            onOpenSettings = { viewModel.navigateTo(AppScreen.Settings) },
-                            onLockNow = { viewModel.lockVault("卡包已锁定") },
-                            onLoadSamples = viewModel::loadSampleItems
-                        )
-                    }
-
-                    AppScreen.TotpHub -> {
-                        TotpHubScreen(
-                            items = uiState.activeItems,
-                            onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
-                            onAddAccount = { viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT)) },
-                            onCopyCode = viewModel::copySensitive
-                        )
-                    }
-
-                    is AppScreen.Detail -> {
-                        val item = uiState.activeItems.find { it.id == screen.itemId }
-                        if (item == null) {
-                            LaunchedEffect(screen.itemId) {
-                                viewModel.navigateBack()
-                            }
-                        } else {
-                            ItemDetailScreen(
-                                item = item,
-                                onBack = { viewModel.navigateBack() },
-                                onEdit = {
-                                    viewModel.navigateTo(AppScreen.Edit(item.id, item.type))
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = p * screenWidthPx
+                                    shape = RoundedCornerShape(
+                                        topStart = (28f * p).dp,
+                                        bottomStart = (28f * p).dp
+                                    )
+                                    clip = p > 0.002f
+                                    shadowElevation = if (p > 0.002f) 24.dp.toPx() else 0f
                                 },
-                                onToggleFavorite = { viewModel.toggleFavorite(item.id) },
-                                onDelete = { viewModel.moveToTrash(item.id) },
-                                onCopySensitive = viewModel::copySensitive,
-                                onLoadAttachment = viewModel::loadDecryptedAttachment,
-                                onNotify = viewModel::notifyMessage
-                            )
-                        }
-                    }
-
-                    is AppScreen.Edit -> {
-                        val existing = screen.itemId?.let { id ->
-                            uiState.activeItems.find { it.id == id }
-                        }
-                        EditItemScreen(
-                            existingItem = existing,
-                            defaultType = screen.defaultType,
-                            onBack = { viewModel.navigateBack() },
-                            onSave = viewModel::saveItem,
-                            onSaveAttachment = viewModel::saveEncryptedAttachment,
-                            onLoadAttachment = viewModel::loadDecryptedAttachment,
-                            onDeleteAttachment = viewModel::deleteAttachmentFile,
-                            onNotify = viewModel::notifyMessage
-                        )
-                    }
-
-                    AppScreen.Settings -> {
-                        SettingsScreen(
-                            settings = uiState.settings,
-                            biometricAvailable = uiState.biometricAvailable,
-                            fingerprintAvailable = uiState.fingerprintAvailable,
-                            auditScore = uiState.auditReport.score,
-                            trashedCount = uiState.trashedItems.size,
-                            onBack = null,
-                            onUpdateSettings = viewModel::updateSettings,
-                            onEnableBiometric = { viewModel.enableBiometric(activity) },
-                            onDisableBiometric = viewModel::disableBiometric,
-                            onEnableFingerprint = { viewModel.enableFingerprint(activity) },
-                            onDisableFingerprint = viewModel::disableFingerprint,
-                            onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit, clearStack = true) },
-                            onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
-                            onOpenOnboarding = viewModel::openOnboarding,
-                            onChangeMasterPassword = viewModel::changeMasterPassword,
-                            onBuildBackup = viewModel::buildEncryptedBackup,
-                            onBackupExported = viewModel::markBackupExported,
-                            onImportBackup = viewModel::importEncryptedBackup,
-                            onLockNow = { viewModel.lockVault("卡包已锁定") },
-                            onNotify = viewModel::notifyMessage
-                        )
-                    }
-
-                    AppScreen.SecurityAudit -> {
-                        SecurityAuditScreen(
-                            report = uiState.auditReport,
-                            onBack = null,
-                            onFixItem = { id, type ->
-                                viewModel.navigateTo(AppScreen.Edit(id, type))
+                            label = "fluid_screen_transition"
+                        ) { screen ->
+                            CompositionLocalProvider(
+                                com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides this@AnimatedContent
+                            ) {
+                                RenderAppScreen(
+                                    screen = screen,
+                                    activity = activity,
+                                    viewModel = viewModel,
+                                    uiState = uiState,
+                                    isPreview = false
+                                )
                             }
-                        )
-                    }
-
-                    AppScreen.Trash -> {
-                        TrashScreen(
-                            trashedItems = uiState.trashedItems,
-                            onBack = { viewModel.navigateBack() },
-                            onRestore = viewModel::restoreFromTrash,
-                            onDeletePermanently = viewModel::permanentlyDelete,
-                            onEmptyTrash = viewModel::emptyTrash
-                        )
-                    }
-                }
                         }
                     }
                 }
@@ -507,6 +433,140 @@ private fun CardPocketAppRoot(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RenderAppScreen(
+    screen: AppScreen,
+    activity: FragmentActivity,
+    viewModel: VaultViewModel,
+    uiState: VaultUiState,
+    isPreview: Boolean = false
+) {
+    when (screen) {
+        AppScreen.Home -> {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val cardRadiusPx = with(density) { 24.dp.toPx() }
+            VaultHomeScreen(
+                uiState = uiState,
+                onSearchChange = viewModel::updateSearchQuery,
+                onSelectFilter = viewModel::selectFilter,
+                onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
+                onOpenBankCardWithOrigin = { id, bounds, bmp ->
+                    com.koining.cardpocket.ui.components.SharedViewKitBridge.launchBankCardDetail(
+                        activity = activity,
+                        itemId = id,
+                        originBounds = bounds,
+                        radiusPx = cardRadiusPx,
+                        cardBitmap = bmp,
+                        onFallback = { viewModel.navigateTo(AppScreen.Detail(id)) }
+                    )
+                },
+                onAddItem = { type -> viewModel.navigateTo(AppScreen.Edit(null, type)) },
+                onToggleFavorite = viewModel::toggleFavorite,
+                onCopySensitive = viewModel::copySensitive,
+                onDismissReminder = viewModel::dismissReminder,
+                onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
+                onOpenSettings = { viewModel.navigateTo(AppScreen.Settings) },
+                onLockNow = { viewModel.lockVault("卡包已锁定") },
+                onLoadSamples = viewModel::loadSampleItems
+            )
+        }
+
+        AppScreen.TotpHub -> {
+            TotpHubScreen(
+                items = uiState.activeItems,
+                onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
+                onAddAccount = { viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT)) },
+                onCopyCode = viewModel::copySensitive
+            )
+        }
+
+        is AppScreen.Detail -> {
+            val item = uiState.activeItems.find { it.id == screen.itemId }
+            if (item == null) {
+                if (!isPreview) {
+                    LaunchedEffect(screen.itemId) {
+                        viewModel.navigateBack()
+                    }
+                }
+            } else {
+                ItemDetailScreen(
+                    item = item,
+                    onBack = { viewModel.navigateBack() },
+                    onEdit = {
+                        viewModel.navigateTo(AppScreen.Edit(item.id, item.type))
+                    },
+                    onToggleFavorite = { viewModel.toggleFavorite(item.id) },
+                    onDelete = { viewModel.moveToTrash(item.id) },
+                    onCopySensitive = viewModel::copySensitive,
+                    onLoadAttachment = viewModel::loadDecryptedAttachment,
+                    onNotify = viewModel::notifyMessage
+                )
+            }
+        }
+
+        is AppScreen.Edit -> {
+            val existing = screen.itemId?.let { id ->
+                uiState.activeItems.find { it.id == id }
+            }
+            EditItemScreen(
+                existingItem = existing,
+                defaultType = screen.defaultType,
+                onBack = { viewModel.navigateBack() },
+                onSave = viewModel::saveItem,
+                onSaveAttachment = viewModel::saveEncryptedAttachment,
+                onLoadAttachment = viewModel::loadDecryptedAttachment,
+                onDeleteAttachment = viewModel::deleteAttachmentFile,
+                onNotify = viewModel::notifyMessage
+            )
+        }
+
+        AppScreen.Settings -> {
+            SettingsScreen(
+                settings = uiState.settings,
+                biometricAvailable = uiState.biometricAvailable,
+                fingerprintAvailable = uiState.fingerprintAvailable,
+                auditScore = uiState.auditReport.score,
+                trashedCount = uiState.trashedItems.size,
+                onBack = null,
+                onUpdateSettings = viewModel::updateSettings,
+                onEnableBiometric = { viewModel.enableBiometric(activity) },
+                onDisableBiometric = viewModel::disableBiometric,
+                onEnableFingerprint = { viewModel.enableFingerprint(activity) },
+                onDisableFingerprint = viewModel::disableFingerprint,
+                onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit, clearStack = true) },
+                onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
+                onOpenOnboarding = viewModel::openOnboarding,
+                onChangeMasterPassword = viewModel::changeMasterPassword,
+                onBuildBackup = viewModel::buildEncryptedBackup,
+                onBackupExported = viewModel::markBackupExported,
+                onImportBackup = viewModel::importEncryptedBackup,
+                onLockNow = { viewModel.lockVault("卡包已锁定") },
+                onNotify = viewModel::notifyMessage
+            )
+        }
+
+        AppScreen.SecurityAudit -> {
+            SecurityAuditScreen(
+                report = uiState.auditReport,
+                onBack = null,
+                onFixItem = { id, type ->
+                    viewModel.navigateTo(AppScreen.Edit(id, type))
+                }
+            )
+        }
+
+        AppScreen.Trash -> {
+            TrashScreen(
+                trashedItems = uiState.trashedItems,
+                onBack = { viewModel.navigateBack() },
+                onRestore = viewModel::restoreFromTrash,
+                onDeletePermanently = viewModel::permanentlyDelete,
+                onEmptyTrash = viewModel::emptyTrash
+            )
         }
     }
 }
