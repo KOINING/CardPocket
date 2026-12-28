@@ -175,8 +175,7 @@ fun VersionInfoScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -209,34 +208,44 @@ fun VersionInfoScreen(
                                     )
                                 }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDark) Color(0xFF2E2E2E) else Color.White)
-                                    .border(
-                                        width = 0.5.dp,
-                                        color = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
-                                        shape = CircleShape
-                                    )
-                                    .clickable { latestExpanded = !latestExpanded },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (latestExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = if (latestExpanded) "收起" else "展开",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            com.koining.cardpocket.ui.components.FloatingGlassIconButton(
+                                icon = if (latestExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                contentDescription = if (latestExpanded) "收起" else "展开",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                containerColor = if (isDark) Color(0xFF2E2E2E) else Color.White,
+                                size = 34.dp,
+                                onClick = { latestExpanded = !latestExpanded }
+                            )
                         }
 
                         AnimatedVisibility(
                             visible = latestExpanded,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
+                            enter = fadeIn(
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = 220,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            ) + expandVertically(
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = 260,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            ),
+                            exit = fadeOut(
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = 160,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            ) + shrinkVertically(
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = 240,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            )
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Column {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 // Section 1: Smart OCR
                                 ChangelogGroup(title = "智能识别") {
                                     ChangelogBullet(
@@ -291,6 +300,7 @@ fun VersionInfoScreen(
                                     ChangelogBullet(
                                         "设置页「版本信息」升级为独立图文更新日志页面，查阅更清晰。"
                                     )
+                                }
                                 }
                             }
                         }

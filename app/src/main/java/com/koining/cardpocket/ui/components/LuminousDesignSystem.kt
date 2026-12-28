@@ -2036,28 +2036,64 @@ fun LuminousTextField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    onCard: Boolean = false,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null
+) {
+    LuminousTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = modifier.fillMaxWidth(),
+        singleLine = singleLine,
+        minLines = minLines,
+        onCard = onCard,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText
+    )
+}
+
+@Composable
+fun LuminousTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    onCard: Boolean = false,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null
 ) {
     val isDark = isSystemInDarkTheme()
-    val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldBg = when {
+        onCard && isDark -> Color(0xFF2C2C2E)
+        onCard -> Color(0xFFF5F5F7)
+        isDark -> Color(0xFF1C1C1E)
+        else -> Color.White
+    }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         androidx.compose.material3.TextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(label) },
+            label = label,
             singleLine = singleLine,
             minLines = minLines,
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
             trailingIcon = trailingIcon,
-            shape = RoundedCornerShape(16.dp),
+            shape = fieldShape,
             colors = androidx.compose.material3.TextFieldDefaults.colors(
                 focusedContainerColor = fieldBg,
                 unfocusedContainerColor = fieldBg,
@@ -2069,7 +2105,21 @@ fun LuminousTextField(
                 focusedLabelColor = Color(0xFF0066FF),
                 unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(fieldShape)
+                .let {
+                    if (!onCard) {
+                        it.luminousContourGlow(
+                            shape = fieldShape,
+                            isDark = isDark,
+                            intensity = if (isDark) 0.65f else 0.8f,
+                            strokeWidth = 1.dp
+                        )
+                    } else {
+                        it
+                    }
+                }
         )
         if (supportingText != null) {
             Box(modifier = Modifier.padding(horizontal = 6.dp)) {

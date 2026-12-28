@@ -1524,56 +1524,17 @@ private fun LuminousFormField(
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val fieldShape = RoundedCornerShape(16.dp)
-    val fieldBg = when {
-        onCard && isDark -> Color(0xFF2C2C2E)
-        onCard -> Color(0xFFF5F5F7)
-        isDark -> Color(0xFF1C1C1E)
-        else -> Color.White
-    }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.material3.TextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = label,
-            singleLine = singleLine,
-            minLines = minLines,
-            keyboardOptions = keyboardOptions,
-            visualTransformation = visualTransformation,
-            trailingIcon = trailingIcon,
-            shape = fieldShape,
-            colors = androidx.compose.material3.TextFieldDefaults.colors(
-                focusedContainerColor = fieldBg,
-                unfocusedContainerColor = fieldBg,
-                disabledContainerColor = fieldBg,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                cursorColor = Color(0xFF0066FF),
-                focusedLabelColor = Color(0xFF0066FF),
-                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(fieldShape)
-                .let {
-                    if (!onCard) {
-                        it.luminousContourGlow(
-                            shape = fieldShape,
-                            isDark = isDark,
-                            intensity = if (isDark) 0.65f else 0.8f,
-                            strokeWidth = 1.dp
-                        )
-                    } else {
-                        it
-                    }
-                }
-        )
-        if (supportingText != null) {
-            Box(modifier = Modifier.padding(horizontal = 6.dp)) {
-                supportingText()
-            }
-        }
-    }
+    com.koining.cardpocket.ui.components.LuminousTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier,
+        singleLine = singleLine,
+        minLines = minLines,
+        onCard = onCard,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText
+    )
 }
