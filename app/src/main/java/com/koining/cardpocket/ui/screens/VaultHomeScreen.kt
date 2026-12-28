@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -467,36 +468,17 @@ fun VaultHomeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "谷歌账号区",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "${googleAccounts.size}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF4285F4),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF4285F4).copy(alpha = 0.12f))
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
                                 Text(
-                                    text = "+ 添加谷歌账号",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = "谷歌账号 (${googleAccounts.size})",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onAddItem(ItemType.GOOGLE_ACCOUNT) }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                com.koining.cardpocket.ui.components.LuminousPillButton(
+                                    text = "添加谷歌账号",
+                                    leadingIcon = Icons.Filled.Add,
+                                    height = 34.dp,
+                                    onClick = { onAddItem(ItemType.GOOGLE_ACCOUNT) }
                                 )
                             }
                         }
@@ -525,10 +507,10 @@ fun VaultHomeScreen(
                         if (bankCards.isNotEmpty() || googleAccounts.isNotEmpty()) {
                             item(key = "other_items_header") {
                                 Text(
-                                    text = "其他账号与证件",
+                                    text = "其他账号与证件 (${otherItems.size})",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
                                 )
                             }
