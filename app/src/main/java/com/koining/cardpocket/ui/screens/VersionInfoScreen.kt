@@ -73,7 +73,6 @@ fun VersionInfoScreen(
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
     }
     var latestExpanded by remember { mutableStateOf(true) }
-    var historyExpanded by remember { mutableStateOf(false) }
 
     LuminousAmbientBackground {
         ProgressiveBlurTopContainer(
@@ -182,8 +181,6 @@ fun VersionInfoScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { latestExpanded = !latestExpanded }
                                 .padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -212,11 +209,26 @@ fun VersionInfoScreen(
                                     )
                                 }
                             }
-                            Icon(
-                                imageVector = if (latestExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0xFF2E2E2E) else Color.White)
+                                    .border(
+                                        width = 0.5.dp,
+                                        color = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { latestExpanded = !latestExpanded },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (latestExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (latestExpanded) "收起" else "展开",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
 
                         AnimatedVisibility(
@@ -280,61 +292,6 @@ fun VersionInfoScreen(
                                         "设置页「版本信息」升级为独立图文更新日志页面，查阅更清晰。"
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-
-                // Historical milestones card (collapsible)
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { historyExpanded = !historyExpanded }
-                                .padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "历史版本回顾",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Icon(
-                                imageVector = if (historyExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        AnimatedVisibility(
-                            visible = historyExpanded,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                HistoryReleaseRow(
-                                    version = "v1.2.0 – v1.2.7",
-                                    desc = "全分辨率双模型离线 OCR、无标签 CVV 提取、敏感信息指纹/密码查看验证、骰子密码生成图标与无框应用图标 Toast。"
-                                )
-                                LuminousDivider()
-                                HistoryReleaseRow(
-                                    version = "v1.0.45 – v1.0.52",
-                                    desc = "接入 SharedView Kit 与 Compose 共享元素一镜到底转场，修复堆叠卡片返回层级与最终尺寸，完善必填校验。"
-                                )
-                                LuminousDivider()
-                                HistoryReleaseRow(
-                                    version = "v1.0.26 – v1.0.44",
-                                    desc = "全面统一流体设计语言：凝光轮廓流光、弹性拖拽反馈、中性弹窗与底部二次确认框、通知滑动优化与列表分隔线。"
-                                )
                             }
                         }
                     }
@@ -410,27 +367,6 @@ private fun ChangelogBullet(text: String) {
             style = MaterialTheme.typography.bodyMedium,
             lineHeight = 22.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
-        )
-    }
-}
-
-@Composable
-private fun HistoryReleaseRow(
-    version: String,
-    desc: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = version,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = desc,
-            style = MaterialTheme.typography.bodySmall,
-            lineHeight = 19.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
