@@ -47,9 +47,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -246,6 +251,70 @@ fun Modifier.bleedHorizontal(horizontal: Dp): Modifier = this.layout { measurabl
 }
 
 /**
+ * Living Flow Design elastic drag-stretch feedback for interactive button controls:
+ * Observes pointer movement non-destructively (never blocks onClick taps or parent scroll)
+ * and applies damped rubber-band translation + directional stretch with bouncy spring rebound.
+ */
+fun Modifier.elasticDragStretch(
+    enabled: Boolean = true,
+    maxOffsetDp: Dp = 6.dp,
+    maxStretch: Float = 0.08f
+): Modifier = composed {
+    if (!enabled) return@composed this
+    val density = LocalDensity.current
+    val maxOffsetPx = with(density) { maxOffsetDp.toPx() }.coerceAtLeast(1f)
+    var rawDx by remember { mutableFloatStateOf(0f) }
+    var rawDy by remember { mutableFloatStateOf(0f) }
+
+    val animDx by animateFloatAsState(
+        targetValue = rawDx,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "elastic_drag_dx"
+    )
+    val animDy by animateFloatAsState(
+        targetValue = rawDy,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "elastic_drag_dy"
+    )
+
+    val normX = (kotlin.math.abs(animDx) / maxOffsetPx).coerceIn(0f, 1f)
+    val normY = (kotlin.math.abs(animDy) / maxOffsetPx).coerceIn(0f, 1f)
+
+    this
+        .pointerInput(maxOffsetPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val startPos = down.position
+                while (true) {
+                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) {
+                        rawDx = 0f
+                        rawDy = 0f
+                        break
+                    }
+                    val deltaX = change.position.x - startPos.x
+                    val deltaY = change.position.y - startPos.y
+                    rawDx = maxOffsetPx * (deltaX / (kotlin.math.abs(deltaX) + maxOffsetPx * 4f))
+                    rawDy = maxOffsetPx * (deltaY / (kotlin.math.abs(deltaY) + maxOffsetPx * 4f))
+                }
+            }
+        }
+        .graphicsLayer {
+            translationX = animDx
+            translationY = animDy
+            scaleX = 1f + normX * maxStretch - normY * (maxStretch * 0.35f)
+            scaleY = 1f + normY * maxStretch - normX * (maxStretch * 0.35f)
+        }
+}
+
+/**
  * ColorOS 17 Solid High-Legibility Content Card:
  * Pure #FFFFFF surface (#1C1C1E dark) with directional Contour Glow & soft elevation,
  * plus fluid spring press-scale feedback.
@@ -406,6 +475,7 @@ fun FloatingGlassIconButton(
     Box(
         modifier = modifier
             .size(size)
+            .elasticDragStretch()
             .scale(scale)
             .shadow(
                 elevation = floatElevation,
@@ -735,6 +805,7 @@ fun FloatingPillActionIcon(
     Box(
         modifier = Modifier
             .size(size)
+            .elasticDragStretch(maxOffsetDp = 4.dp, maxStretch = 0.08f)
             .scale(scale)
             .clip(CircleShape)
             .background(bgColor)
@@ -814,6 +885,7 @@ fun FloatingGlassTextButton(
 
     Box(
         modifier = modifier
+            .elasticDragStretch(maxOffsetDp = 5.dp, maxStretch = 0.06f)
             .scale(scale)
             .height(height)
             .shadow(
@@ -917,6 +989,7 @@ fun LiquidGlassSearchBar(
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp)
+            .elasticDragStretch(maxOffsetDp = 4.dp, maxStretch = 0.03f)
             .scale(searchScale)
             .shadow(
                 elevation = if (searchFocused) 10.dp else 4.dp,
@@ -1031,6 +1104,7 @@ fun LiquidGlassChip(
 
     Box(
         modifier = modifier
+            .elasticDragStretch(maxOffsetDp = 4.dp, maxStretch = 0.06f)
             .scale(scale)
             .shadow(
                 elevation = if (pressed) 1.dp else if (selected) 4.dp else 2.dp,
@@ -1075,7 +1149,7 @@ fun LiquidGlassPrimaryButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.94f else 1f,
+        targetValue = if (enabled && pressed) 0.92f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -1085,8 +1159,6 @@ fun LiquidGlassPrimaryButton(
 
     val targetBgColor = when {
         !enabled -> MaterialTheme.colorScheme.outline
-        pressed && isDark -> Color(0xFFC8C8CE)
-        pressed && !isDark -> Color(0xFF5A5A60)
         isDark -> Color(0xFFF5F5F7)
         else -> Color(0xFF111111)
     }
@@ -1099,6 +1171,7 @@ fun LiquidGlassPrimaryButton(
 
     Box(
         modifier = modifier
+            .elasticDragStretch(enabled = enabled, maxOffsetDp = 5.dp, maxStretch = 0.05f)
             .scale(scale)
             .height(height)
             .shadow(
@@ -1116,10 +1189,7 @@ fun LiquidGlassPrimaryButton(
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
-                indication = ripple(
-                    bounded = true,
-                    color = if (isDark) Color(0xFF111111).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.28f)
-                ),
+                indication = null,
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
@@ -1671,7 +1741,7 @@ fun LuminousDialog(
                     FloatingGlassTextButton(
                         text = dismissText,
                         height = 46.dp,
-                        useGrayRipple = true,
+                        useGrayRipple = false,
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f)
                     )
@@ -1680,7 +1750,7 @@ fun LuminousDialog(
                             text = confirmText,
                             textColor = MaterialTheme.colorScheme.error,
                             height = 46.dp,
-                            useGrayRipple = true,
+                            useGrayRipple = false,
                             onClick = onConfirm,
                             modifier = Modifier.weight(1f)
                         )

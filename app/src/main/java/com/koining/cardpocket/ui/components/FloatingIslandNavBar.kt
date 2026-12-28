@@ -421,6 +421,7 @@ fun FloatingAddIslandButton(
     Box(
         modifier = modifier
             .size(56.dp)
+            .elasticDragStretch(maxOffsetDp = 7.dp, maxStretch = 0.09f)
             .scale(addScale)
             .shadow(
                 elevation = floatElevation,

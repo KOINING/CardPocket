@@ -106,6 +106,7 @@ fun SettingsScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var showVersionDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showAutoLockDialog by remember { mutableStateOf(false) }
 
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -241,39 +242,42 @@ fun SettingsScreen(
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
 
-                        Column(modifier = Modifier.padding(vertical = 16.dp)) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        val autoLockLabel = when (settings.autoLockMinutes) {
+                            1 -> "1分钟"
+                            3 -> "3分钟"
+                            5 -> "5分钟"
+                            15 -> "15分钟"
+                            0 -> "关闭"
+                            else -> "${settings.autoLockMinutes}分钟"
+                        }
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("无操作自动锁定") },
+                            leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.Timer,
                                     tint = Color(0xFFFF9500)
                                 )
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Text(
-                                    text = "无操作自动锁定",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(1 to "1分钟", 3 to "3分钟", 5 to "5分钟", 15 to "15分钟", 0 to "关闭").forEach { (mins, label) ->
-                                    LiquidGlassChip(
-                                        label = label,
-                                        selected = settings.autoLockMinutes == mins,
-                                        onClick = { onUpdateSettings { it.copy(autoLockMinutes = mins) } }
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = autoLockLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            }
-                        }
+                            },
+                            modifier = Modifier.clickable { showAutoLockDialog = true }
+                        )
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
 
@@ -593,6 +597,56 @@ fun SettingsScreen(
                 )
 
                 Spacer(modifier = Modifier.height(104.dp))
+            }
+        }
+    }
+
+    if (showAutoLockDialog) {
+        val isDarkDlg = androidx.compose.foundation.isSystemInDarkTheme()
+        val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
+        val options = listOf(1 to "1分钟", 3 to "3分钟", 5 to "5分钟", 15 to "15分钟", 0 to "关闭")
+        var pendingMinutes by remember(settings.autoLockMinutes) {
+            mutableStateOf(settings.autoLockMinutes)
+        }
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "无操作自动锁定",
+            onDismissRequest = { showAutoLockDialog = false },
+            confirmText = "确定",
+            dismissText = "取消",
+            onConfirm = {
+                onUpdateSettings { it.copy(autoLockMinutes = pendingMinutes) }
+                showAutoLockDialog = false
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+            ) {
+                options.forEachIndexed { idx, (mins, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pendingMinutes = mins }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (pendingMinutes == mins) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        com.koining.cardpocket.ui.components.LuminousRadioCircle(
+                            selected = pendingMinutes == mins
+                        )
+                    }
+                    if (idx < options.lastIndex) {
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+                    }
+                }
             }
         }
     }
