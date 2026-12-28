@@ -79,7 +79,7 @@ fun TotpHubScreen(
             else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
         }
     }
-    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 62.dp
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp
 
     LuminousAmbientBackground {
         ProgressiveBlurTopContainer(
