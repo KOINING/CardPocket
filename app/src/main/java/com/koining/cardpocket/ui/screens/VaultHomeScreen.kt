@@ -90,6 +90,7 @@ import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LiquidGlassSearchBar
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
+import com.koining.cardpocket.ui.components.sharedBankCardTransition
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -484,7 +485,9 @@ fun VaultHomeScreen(
                                     onCopyCardNumber = {
                                         onCopySensitive("银行卡号", bankData.cardNumber)
                                     },
-                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .sharedBankCardTransition(item.id)
                                 )
                             }
                         }

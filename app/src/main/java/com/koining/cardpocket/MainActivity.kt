@@ -2,12 +2,17 @@ package com.koining.cardpocket
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +20,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,7 +121,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun CardPocketAppRoot(
     activity: FragmentActivity,
@@ -120,6 +130,17 @@ private fun CardPocketAppRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showAddSheet by remember { mutableStateOf(false) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backSwipeEdge by remember { mutableIntStateOf(0) }
+
+    val animBackProgress by animateFloatAsState(
+        targetValue = backProgress,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 700f
+        ),
+        label = "predictive_back_progress"
+    )
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -127,8 +148,17 @@ private fun CardPocketAppRoot(
         }
     }
 
-    BackHandler(enabled = uiState.isUnlocked && uiState.currentScreen != AppScreen.Home) {
-        viewModel.navigateBack()
+    PredictiveBackHandler(enabled = uiState.isUnlocked && uiState.currentScreen != AppScreen.Home) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backProgress = backEvent.progress
+                backSwipeEdge = backEvent.swipeEdge
+            }
+            backProgress = 0f
+            viewModel.navigateBack()
+        } catch (_: CancellationException) {
+            backProgress = 0f
+        }
     }
 
     val activeMainTab: MainTab? = if (!uiState.isUnlocked || uiState.showOnboarding) {
@@ -174,14 +204,31 @@ private fun CardPocketAppRoot(
                 }
             )
         } else {
-            AnimatedContent(
-                targetState = uiState.currentScreen,
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.975f, animationSpec = tween(240)))
-                        .togetherWith(fadeOut(animationSpec = tween(160)))
-                },
-                label = "fluid_screen_transition"
-            ) { screen ->
+            SharedTransitionLayout {
+                CompositionLocalProvider(
+                    com.koining.cardpocket.ui.components.LocalSharedTransitionScope provides this@SharedTransitionLayout
+                ) {
+                    AnimatedContent(
+                        targetState = uiState.currentScreen,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
+                                .togetherWith(fadeOut(animationSpec = tween(200)))
+                        },
+                        modifier = Modifier.graphicsLayer {
+                            val p = animBackProgress.coerceIn(0f, 1f)
+                            val edgeSign = if (backSwipeEdge == 0) 1f else -1f
+                            scaleX = 1f - 0.08f * p
+                            scaleY = 1f - 0.08f * p
+                            translationX = edgeSign * p * 36.dp.toPx()
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape((28f * p).dp)
+                            clip = p > 0.005f
+                            alpha = 1f - 0.12f * p
+                        },
+                        label = "fluid_screen_transition"
+                    ) { screen ->
+                        CompositionLocalProvider(
+                            com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides this@AnimatedContent
+                        ) {
                 when (screen) {
                     AppScreen.Home -> {
                         VaultHomeScreen(
@@ -290,6 +337,9 @@ private fun CardPocketAppRoot(
                             onDeletePermanently = viewModel::permanentlyDelete,
                             onEmptyTrash = viewModel::emptyTrash
                         )
+                    }
+                }
+                        }
                     }
                 }
             }

@@ -264,6 +264,36 @@ fun Modifier.bleedHorizontal(horizontal: Dp): Modifier = this.layout { measurabl
 }
 
 /**
+ * Shared-element transition scopes provided by [MainActivity] so cards can morph seamlessly
+ * between the Home vault (including stacked deck) and ItemDetailScreen without breaking
+ * standalone previews or Robolectric screenshot tests.
+ */
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+val LocalSharedTransitionScope = androidx.compose.runtime.compositionLocalOf<androidx.compose.animation.SharedTransitionScope?> { null }
+
+val LocalNavAnimatedVisibilityScope = androidx.compose.runtime.compositionLocalOf<androidx.compose.animation.AnimatedVisibilityScope?> { null }
+
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+fun Modifier.sharedBankCardTransition(cardId: String): Modifier = composed {
+    val sharedScope = LocalSharedTransitionScope.current ?: return@composed this
+    val animatedScope = LocalNavAnimatedVisibilityScope.current ?: return@composed this
+    with(sharedScope) {
+        this@composed.sharedBounds(
+            sharedContentState = rememberSharedContentState(key = "bank_card_$cardId"),
+            animatedVisibilityScope = animatedScope,
+            boundsTransform = { _, _ ->
+                spring(
+                    dampingRatio = 0.80f,
+                    stiffness = 380f
+                )
+            },
+            resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.ScaleToBounds(),
+            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(24.dp))
+        )
+    }
+}
+
+/**
  * Living Flow Design elastic drag-stretch feedback for interactive button controls:
  * Observes pointer movement non-destructively (never blocks onClick taps or parent scroll)
  * and applies damped rubber-band translation + directional stretch with bouncy spring rebound.

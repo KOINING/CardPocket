@@ -139,6 +139,7 @@ fun StackedBankCardDeck(
                             scaleX = cardScale
                             scaleY = cardScale
                         }
+                        .sharedBankCardTransition(item.id)
                 )
             }
         }
