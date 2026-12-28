@@ -272,8 +272,7 @@ fun VaultHomeScreen(
                                     val accent = if (rem.isUrgent) Color(0xFFE53935) else Color(0xFFF59E0B)
                                     val isSwiping = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled
                                     val passedThreshold = isSwiping &&
-                                        (dismissState.targetValue != SwipeToDismissBoxValue.Settled ||
-                                            dismissState.progress >= 0.52f)
+                                        dismissState.targetValue != SwipeToDismissBoxValue.Settled
                                     val pillScale by animateFloatAsState(
                                         targetValue = when {
                                             passedThreshold -> 1.06f
