@@ -451,10 +451,19 @@ fun SettingsScreen(
                             colors = transparentListColors,
                             headlineContent = { Text("AI 设置") },
                             leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.AutoAwesome,
-                                    tint = Color(0xFF8B5CF6)
-                                )
+                                Box(
+                                    modifier = Modifier.size(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = androidx.compose.ui.res.painterResource(
+                                            id = com.koining.cardpocket.R.drawable.ic_ai_settings
+                                        ),
+                                        contentDescription = null,
+                                        tint = Color(0xFF8B5CF6),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             },
                             trailingContent = {
                                 Row(
