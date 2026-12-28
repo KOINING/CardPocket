@@ -151,11 +151,11 @@ fun TrashScreen(
                                         onClick = { pendingRestoreItem = item },
                                         modifier = Modifier.weight(1f)
                                     )
-                                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                    com.koining.cardpocket.ui.components.LuminousPillButton(
                                         text = "彻底删除",
                                         leadingIcon = Icons.Filled.DeleteForever,
                                         textColor = MaterialTheme.colorScheme.error,
-                                        containerColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F5),
+                                        isPrimaryBold = true,
                                         height = 44.dp,
                                         onClick = { pendingDeleteItem = item },
                                         modifier = Modifier.weight(1f)

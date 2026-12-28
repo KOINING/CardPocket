@@ -428,9 +428,11 @@ fun FloatingGlassIconButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     containerColor: Color? = null,
-    size: Dp = 44.dp
+    size: Dp = 44.dp,
+    alpha: Float = 1f
 ) {
     val isDark = isSystemInDarkTheme()
+    val a = alpha.coerceIn(0f, 1f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -476,7 +478,7 @@ fun FloatingGlassIconButton(
     val topSheenBrush = if (isFloating) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (isDark) 0.10f else 0.65f),
+                Color.White.copy(alpha = (if (isDark) 0.10f else 0.65f) * a),
                 Color.Transparent
             )
         )
@@ -490,38 +492,38 @@ fun FloatingGlassIconButton(
             .elasticDragStretch()
             .scale(scale)
             .shadow(
-                elevation = floatElevation,
+                elevation = floatElevation * a,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.60f else 0.24f)
+                ambientColor = Color.Black.copy(alpha = (if (isDark) 0.55f else 0.18f) * a),
+                spotColor = Color.Black.copy(alpha = (if (isDark) 0.60f else 0.24f) * a)
             )
             .then(
                 if (isFloating) {
                     Modifier.shadow(
-                        elevation = contactElevation,
+                        elevation = contactElevation * a,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f)
+                        ambientColor = Color.Black.copy(alpha = (if (isDark) 0.35f else 0.10f) * a),
+                        spotColor = Color.Black.copy(alpha = (if (isDark) 0.35f else 0.14f) * a)
                     )
                 } else {
                     Modifier
                 }
             )
             .clip(CircleShape)
-            .background(bgColor)
+            .background(bgColor.copy(alpha = bgColor.alpha * a))
             .background(topSheenBrush)
             .then(
                 if (isFloating) {
                     Modifier.islandContourGlow(
                         shape = CircleShape,
                         isDark = isDark,
-                        intensity = if (pressed) 0.65f else 1f
+                        intensity = (if (pressed) 0.65f else 1f) * a
                     )
                 } else {
                     Modifier.luminousContourGlow(
                         shape = CircleShape,
                         isDark = isDark,
-                        intensity = if (pressed) 0.55f else 0.9f,
+                        intensity = (if (pressed) 0.55f else 0.9f) * a,
                         strokeWidth = 1.1.dp
                     )
                 }
@@ -536,7 +538,7 @@ fun FloatingGlassIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
+            tint = tint.copy(alpha = tint.alpha * a),
             modifier = Modifier.size(20.dp)
         )
     }
@@ -550,16 +552,24 @@ fun FloatingGlassIconButton(
 fun LuminousCheckCircle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource? = null
 ) {
     val isDark = isSystemInDarkTheme()
+    val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by resolvedInteraction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (checked) 1f else 0.94f,
+        targetValue = if (pressed) 0.92f else if (checked) 1f else 0.94f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "check_circle_scale"
+    )
+    val haloAlpha by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "check_circle_halo_alpha"
     )
     val bgColor by animateColorAsState(
         targetValue = when {
@@ -570,15 +580,30 @@ fun LuminousCheckCircle(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "check_circle_bg"
     )
+    val haloColor = if (isDark) {
+        Color.White.copy(alpha = 0.16f * haloAlpha)
+    } else {
+        Color.Black.copy(alpha = 0.11f * haloAlpha)
+    }
 
     Box(
         modifier = modifier
             .size(22.dp)
+            .drawWithContent {
+                if (haloAlpha > 0.01f) {
+                    drawCircle(
+                        color = haloColor,
+                        radius = 19.dp.toPx(),
+                        center = center
+                    )
+                }
+                drawContent()
+            }
             .scale(scale)
             .clip(CircleShape)
             .background(bgColor)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = resolvedInteraction,
                 indication = null,
                 onClick = { onCheckedChange(!checked) }
             ),
@@ -1749,19 +1774,17 @@ fun LuminousDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ConfirmSheetPillButton(
+                    LuminousPillButton(
                         text = dismissText,
                         textColor = MaterialTheme.colorScheme.onSurface,
-                        isDark = isDark,
                         onClick = onDismissRequest,
                         height = 46.dp,
                         modifier = Modifier.weight(1f)
                     )
                     if (isDestructiveConfirm) {
-                        ConfirmSheetPillButton(
+                        LuminousPillButton(
                             text = confirmText,
                             textColor = MaterialTheme.colorScheme.error,
-                            isDark = isDark,
                             isPrimaryBold = true,
                             onClick = onConfirm,
                             height = 46.dp,
@@ -1862,17 +1885,15 @@ fun LuminousConfirmBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ConfirmSheetPillButton(
+                    LuminousPillButton(
                         text = dismissText,
                         textColor = titleColor,
-                        isDark = isDark,
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f)
                     )
-                    ConfirmSheetPillButton(
+                    LuminousPillButton(
                         text = confirmText,
                         textColor = confirmColor,
-                        isDark = isDark,
                         isPrimaryBold = true,
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f)
@@ -1883,16 +1904,22 @@ fun LuminousConfirmBottomSheet(
     }
 }
 
+/**
+ * Pure white pill button for dialogs, bottom sheets, and in-card actions:
+ * Soft elevation, gentle 0.96f elastic shrink, smooth drag-stretch, and zero gray press tint.
+ */
 @Composable
-private fun ConfirmSheetPillButton(
+fun LuminousPillButton(
     text: String,
-    textColor: Color,
-    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    textColor: Color? = null,
+    leadingIcon: ImageVector? = null,
     height: Dp = 48.dp,
     isPrimaryBold: Boolean = false
 ) {
+    val isDark = isSystemInDarkTheme()
+    val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F5) else Color(0xFF111111)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1901,12 +1928,12 @@ private fun ConfirmSheetPillButton(
             dampingRatio = 0.68f,
             stiffness = 380f
         ),
-        label = "confirm_sheet_btn_scale"
+        label = "luminous_pill_btn_scale"
     )
     val elevation by androidx.compose.animation.core.animateDpAsState(
         targetValue = if (pressed) 1.5.dp else 5.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "confirm_sheet_btn_elev"
+        label = "luminous_pill_btn_elev"
     )
     val bgColor = if (isDark) Color(0xFF2E2E2E) else Color.White
 
@@ -1927,16 +1954,30 @@ private fun ConfirmSheetPillButton(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
-            ),
+            )
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = 15.sp,
-            fontWeight = if (isPrimaryBold) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = resolvedTextColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                color = resolvedTextColor,
+                fontSize = 15.sp,
+                fontWeight = if (isPrimaryBold) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }
 

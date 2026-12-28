@@ -1027,28 +1027,23 @@ fun EditItemScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    val attachBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
-                        Color(0xFF2C2C2E)
-                    } else {
-                        Color(0xFFF2F2F5)
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        FloatingGlassTextButton(
+                        com.koining.cardpocket.ui.components.LuminousPillButton(
                             text = "拍照加密",
                             leadingIcon = Icons.Filled.CameraAlt,
-                            containerColor = attachBtnBg,
+                            height = 44.dp,
                             onClick = { photoCameraLauncher.launch(null) },
                             modifier = Modifier.weight(1f)
                         )
-                        FloatingGlassTextButton(
+                        com.koining.cardpocket.ui.components.LuminousPillButton(
                             text = "相册导入",
                             leadingIcon = Icons.Filled.AddPhotoAlternate,
-                            containerColor = attachBtnBg,
+                            height = 44.dp,
                             onClick = { photoGalleryLauncher.launch("image/*") },
                             modifier = Modifier.weight(1f)
                         )

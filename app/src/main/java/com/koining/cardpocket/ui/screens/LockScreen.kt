@@ -355,18 +355,23 @@ fun LockScreen(
                                         onDone = { if (!isLoading) submit() }
                                     )
 
+                                    val sampleCheckInteraction = remember { MutableInteractionSource() }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { includeSampleData = !includeSampleData }
+                                            .clickable(
+                                                interactionSource = sampleCheckInteraction,
+                                                indication = null,
+                                                onClick = { includeSampleData = !includeSampleData }
+                                            )
                                             .padding(horizontal = 4.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         com.koining.cardpocket.ui.components.LuminousCheckCircle(
                                             checked = includeSampleData,
-                                            onCheckedChange = { includeSampleData = it }
+                                            onCheckedChange = { includeSampleData = it },
+                                            interactionSource = sampleCheckInteraction
                                         )
                                         Text(
                                             text = "预置示例卡片",
@@ -612,9 +617,10 @@ fun LockScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                    com.koining.cardpocket.ui.components.LuminousPillButton(
                         text = "取消",
                         onClick = { showMoreOptionsSheet = false },
+                        height = 48.dp,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

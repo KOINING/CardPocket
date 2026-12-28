@@ -166,9 +166,8 @@ fun VaultHomeScreen(
                                     .width((44f * searchCollapseProgress).dp)
                                     .graphicsLayer {
                                         val p = searchCollapseProgress
-                                        alpha = p
-                                        scaleX = 0.65f + 0.35f * p
-                                        scaleY = 0.65f + 0.35f * p
+                                        scaleX = 0.72f + 0.28f * p
+                                        scaleY = 0.72f + 0.28f * p
                                         translationX = (1f - p) * 14f
                                     },
                                 contentAlignment = Alignment.CenterEnd
@@ -176,6 +175,7 @@ fun VaultHomeScreen(
                                 FloatingGlassIconButton(
                                     icon = Icons.Filled.Search,
                                     contentDescription = "展开搜索",
+                                    alpha = searchCollapseProgress,
                                     onClick = {
                                         isSearchManuallyExpanded = true
                                         coroutineScope.launch {
