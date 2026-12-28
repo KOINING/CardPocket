@@ -24,7 +24,11 @@ class ClipboardGuard(
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     private var clearJob: Job? = null
 
-    fun copySensitive(label: String, value: String) {
+    fun copySensitive(
+        label: String,
+        value: String,
+        delayMs: Long = autoClearDelayMs
+    ) {
         val clip = ClipData.newPlainText(label, value)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             clip.description.extras = PersistableBundle().apply {
@@ -34,12 +38,16 @@ class ClipboardGuard(
         clipboard.setPrimaryClip(clip)
 
         clearJob?.cancel()
-        clearJob = scope.launch {
-            delay(autoClearDelayMs)
-            val currentText = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
-            if (currentText == value) {
-                clearNow()
+        if (delayMs > 0L) {
+            clearJob = scope.launch {
+                delay(delayMs)
+                val currentText = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+                if (currentText == value) {
+                    clearNow()
+                }
             }
+        } else {
+            clearJob = null
         }
     }
 

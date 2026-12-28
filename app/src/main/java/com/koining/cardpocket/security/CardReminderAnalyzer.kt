@@ -61,6 +61,16 @@ object CardReminderAnalyzer {
                     isUrgent = false
                 )
             }
+            settings.lastBackupAt == 0L && activeItemCount >= 3 -> {
+                CardReminder(
+                    itemId = BACKUP_REMINDER_TARGET_ID,
+                    cardTitle = "定期备份提醒",
+                    kind = ReminderKind.BACKUP_RECOMMENDED,
+                    daysRemaining = 0L,
+                    message = "尚未导出过加密备份，建议导出 .cpbak 防丢失",
+                    isUrgent = false
+                )
+            }
             else -> null
         }
     }

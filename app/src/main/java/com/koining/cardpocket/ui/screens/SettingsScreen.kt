@@ -26,11 +26,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentPasteOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
@@ -109,6 +111,8 @@ fun SettingsScreen(
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showAutoLockDialog by remember { mutableStateOf(false) }
     var showThemeModeDialog by remember { mutableStateOf(false) }
+    var showClipboardClearDialog by remember { mutableStateOf(false) }
+    var showUnlockHistoryDialog by remember { mutableStateOf(false) }
 
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -306,6 +310,45 @@ fun SettingsScreen(
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
 
+                        val clipboardClearLabel = when (settings.clipboardAutoClearSeconds) {
+                            15 -> "15秒"
+                            30 -> "30秒"
+                            60 -> "60秒"
+                            120 -> "2分钟"
+                            0 -> "关闭"
+                            else -> "${settings.clipboardAutoClearSeconds}秒"
+                        }
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("剪贴板自动清理") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.ContentPasteOff,
+                                    tint = Color(0xFF0EA5E9)
+                                )
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = clipboardClearLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showClipboardClearDialog = true }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("修改主密码") },
@@ -323,6 +366,43 @@ fun SettingsScreen(
                                 )
                             },
                             modifier = Modifier.clickable { showChangePasswordDialog = true }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        val failedCount = settings.unlockHistory.count { !it.success }
+                        val unlockLogLabel = when {
+                            settings.unlockHistory.isEmpty() -> "暂无记录"
+                            failedCount > 0 -> "含 $failedCount 次失败"
+                            else -> "无异常"
+                        }
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("解锁记录") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.History,
+                                    tint = if (failedCount > 0) Color(0xFFEF4444) else Color(0xFF64748B)
+                                )
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = unlockLogLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (failedCount > 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showUnlockHistoryDialog = true }
                         )
                     }
                 }
@@ -426,6 +506,15 @@ fun SettingsScreen(
 
                 LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        val backupStatusLabel = remember(settings.lastBackupAt) {
+                            if (settings.lastBackupAt <= 0L) {
+                                "从未备份"
+                            } else {
+                                val days = ((System.currentTimeMillis() - settings.lastBackupAt) / (24L * 60L * 60L * 1000L))
+                                    .coerceAtLeast(0L)
+                                if (days == 0L) "今天已备份" else "${days}天前"
+                            }
+                        }
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("导出加密备份文件 (.cpbak)") },
@@ -436,11 +525,21 @@ fun SettingsScreen(
                                 )
                             },
                             trailingContent = {
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = backupStatusLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (settings.lastBackupAt <= 0L) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             },
                             modifier = Modifier.clickable { showExportDialog = true }
                         )
@@ -734,6 +833,139 @@ fun SettingsScreen(
                     }
                     if (idx < options.lastIndex) {
                         com.koining.cardpocket.ui.components.LuminousDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showClipboardClearDialog) {
+        val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
+        val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
+        val options = listOf(15 to "15秒", 30 to "30秒", 60 to "60秒", 120 to "2分钟", 0 to "关闭")
+        var pendingSeconds by remember(settings.clipboardAutoClearSeconds) {
+            mutableStateOf(settings.clipboardAutoClearSeconds)
+        }
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "剪贴板自动清理",
+            onDismissRequest = { showClipboardClearDialog = false },
+            confirmText = "确定",
+            dismissText = "取消",
+            onConfirm = {
+                onUpdateSettings { it.copy(clipboardAutoClearSeconds = pendingSeconds) }
+                showClipboardClearDialog = false
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+            ) {
+                options.forEachIndexed { idx, (secs, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pendingSeconds = secs }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (pendingSeconds == secs) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        com.koining.cardpocket.ui.components.LuminousRadioCircle(
+                            selected = pendingSeconds == secs
+                        )
+                    }
+                    if (idx < options.lastIndex) {
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showUnlockHistoryDialog) {
+        val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
+        val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
+        val formatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "解锁记录",
+            onDismissRequest = { showUnlockHistoryDialog = false },
+            confirmText = if (settings.unlockHistory.isNotEmpty()) "清空记录" else "关闭",
+            isDestructiveConfirm = settings.unlockHistory.isNotEmpty(),
+            dismissText = if (settings.unlockHistory.isNotEmpty()) "关闭" else "",
+            onConfirm = {
+                if (settings.unlockHistory.isNotEmpty()) {
+                    onUpdateSettings { it.copy(unlockHistory = emptyList()) }
+                    onNotify("已清空解锁记录")
+                }
+                showUnlockHistoryDialog = false
+            }
+        ) {
+            if (settings.unlockHistory.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "暂无解锁记录",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    settings.unlockHistory.forEachIndexed { idx, entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${entry.method} · ${if (entry.success) "解锁成功" else "验证失败"}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (entry.success) MaterialTheme.colorScheme.onSurface else Color(0xFFEF4444)
+                                )
+                                Text(
+                                    text = formatter.format(Date(entry.timestampMillis)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = if (entry.success) "成功" else "失败",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (entry.success) Color(0xFF10B981) else Color(0xFFEF4444),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background((if (entry.success) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (idx < settings.unlockHistory.lastIndex) {
+                            com.koining.cardpocket.ui.components.LuminousDivider()
+                        }
                     }
                 }
             }

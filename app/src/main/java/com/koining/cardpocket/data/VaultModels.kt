@@ -118,6 +118,13 @@ enum class ThemeMode {
 }
 
 @Serializable
+data class UnlockLogEntry(
+    val timestampMillis: Long,
+    val method: String,
+    val success: Boolean
+)
+
+@Serializable
 data class VaultSettings(
     val autoLockMinutes: Int = 3,
     val preventScreenshots: Boolean = true,
@@ -131,7 +138,9 @@ data class VaultSettings(
     val failedUnlockAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L,
     val luminousEffectEnabled: Boolean = true,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val clipboardAutoClearSeconds: Int = 30,
+    val unlockHistory: List<UnlockLogEntry> = emptyList()
 ) {
     val isFingerprintEnabled: Boolean
         get() = fingerprintEnabled || (biometricEnabled && !faceUnlockEnabled)

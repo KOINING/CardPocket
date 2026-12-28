@@ -1,6 +1,10 @@
 package com.koining.cardpocket.ui.screens
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.provider.CalendarContract
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
@@ -282,6 +287,87 @@ fun ItemDetailScreen(
                                     label = "账单日 / 还款日",
                                     value = "${bank.billingDay.ifBlank { "-" }} / ${bank.repaymentDay.ifBlank { "-" }}"
                                 )
+                            }
+                        }
+                    }
+
+                    if (bank != null) {
+                        val repayDayInt = com.koining.cardpocket.security.CardReminderAnalyzer.parseDayOfMonth(bank.repaymentDay)
+                        val expiryYm = com.koining.cardpocket.security.CardReminderAnalyzer.parseExpiryYearMonth(bank.expiryDate)
+                        if (repayDayInt != null || expiryYm != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (repayDayInt != null) {
+                                    com.koining.cardpocket.ui.components.LuminousPillButton(
+                                        text = "还款日写入日历",
+                                        leadingIcon = Icons.Filled.EventAvailable,
+                                        height = 42.dp,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            val nextDate = com.koining.cardpocket.security.CardReminderAnalyzer.nextOccurrenceOfDay(
+                                                java.time.LocalDate.now(),
+                                                repayDayInt
+                                            )
+                                            val startMs = nextDate
+                                                .atStartOfDay(java.time.ZoneId.systemDefault())
+                                                .toInstant()
+                                                .toEpochMilli()
+                                            val last4 = bank.cardNumber.filter { it.isDigit() }.takeLast(4)
+                                            val desc = if (last4.isNotEmpty()) {
+                                                "尾号 $last4 信用卡每月 ${repayDayInt} 日还款提醒（由 CardPocket 添加）"
+                                            } else {
+                                                "每月 ${repayDayInt} 日还款提醒（由 CardPocket 添加）"
+                                            }
+                                            val intent = Intent(Intent.ACTION_INSERT).apply {
+                                                data = CalendarContract.Events.CONTENT_URI
+                                                putExtra(CalendarContract.Events.TITLE, "${item.title} 还款日")
+                                                putExtra(CalendarContract.Events.DESCRIPTION, desc)
+                                                putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+                                                putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
+                                                putExtra(CalendarContract.Events.RRULE, "FREQ=MONTHLY")
+                                            }
+                                            runCatching { context.startActivity(intent) }.onFailure {
+                                                Toast.makeText(context, "未找到可用的日历应用", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                                if (expiryYm != null) {
+                                    com.koining.cardpocket.ui.components.LuminousPillButton(
+                                        text = "到期日写入日历",
+                                        leadingIcon = Icons.Filled.EventAvailable,
+                                        height = 42.dp,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            val remindDate = expiryYm.atEndOfMonth().minusDays(30).let {
+                                                val today = java.time.LocalDate.now()
+                                                if (it.isBefore(today)) expiryYm.atEndOfMonth() else it
+                                            }
+                                            val startMs = remindDate
+                                                .atStartOfDay(java.time.ZoneId.systemDefault())
+                                                .toInstant()
+                                                .toEpochMilli()
+                                            val last4 = bank.cardNumber.filter { it.isDigit() }.takeLast(4)
+                                            val desc = if (last4.isNotEmpty()) {
+                                                "尾号 $last4 卡片将于 ${bank.expiryDate} 到期，请及时换卡（由 CardPocket 添加）"
+                                            } else {
+                                                "卡片将于 ${bank.expiryDate} 到期，请及时换卡（由 CardPocket 添加）"
+                                            }
+                                            val intent = Intent(Intent.ACTION_INSERT).apply {
+                                                data = CalendarContract.Events.CONTENT_URI
+                                                putExtra(CalendarContract.Events.TITLE, "${item.title} 到期提醒")
+                                                putExtra(CalendarContract.Events.DESCRIPTION, desc)
+                                                putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+                                                putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
+                                            }
+                                            runCatching { context.startActivity(intent) }.onFailure {
+                                                Toast.makeText(context, "未找到可用的日历应用", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

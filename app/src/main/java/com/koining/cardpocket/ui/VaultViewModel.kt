@@ -243,14 +243,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             result.onSuccess { session ->
-                val resetSettings = com.koining.cardpocket.security.LockoutGuard.resetOnSuccess(_uiState.value.settings)
-                if (resetSettings != _uiState.value.settings) {
-                    _uiState.update { it.copy(settings = resetSettings) }
-                    withContext(Dispatchers.IO) { repository.saveSettings(resetSettings) }
-                }
+                val resetSettings = appendUnlockLog(
+                    com.koining.cardpocket.security.LockoutGuard.resetOnSuccess(_uiState.value.settings),
+                    method = "主密码",
+                    success = true
+                )
+                _uiState.update { it.copy(settings = resetSettings) }
+                withContext(Dispatchers.IO) { repository.saveSettings(resetSettings) }
                 completeUnlock(session, toast = null)
             }.onFailure {
-                val updatedSettings = com.koining.cardpocket.security.LockoutGuard.recordFailedAttempt(_uiState.value.settings)
+                val updatedSettings = appendUnlockLog(
+                    com.koining.cardpocket.security.LockoutGuard.recordFailedAttempt(_uiState.value.settings),
+                    method = "主密码",
+                    success = false
+                )
                 withContext(Dispatchers.IO) { repository.saveSettings(updatedSettings) }
                 val newCooldown = com.koining.cardpocket.security.LockoutGuard.remainingCooldownSeconds(updatedSettings)
                 val msg = if (newCooldown > 0L) {
@@ -286,6 +292,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                         repository.unlockVaultWithKey(unwrappedKey)
                     }
                     result.onSuccess { session ->
+                        val updatedSettings = appendUnlockLog(
+                            com.koining.cardpocket.security.LockoutGuard.resetOnSuccess(_uiState.value.settings),
+                            method = "指纹",
+                            success = true
+                        )
+                        _uiState.update { it.copy(settings = updatedSettings) }
+                        withContext(Dispatchers.IO) { repository.saveSettings(updatedSettings) }
                         val msg = when (mode) {
                             com.koining.cardpocket.security.BiometricAuthMode.FINGERPRINT -> "指纹解锁成功"
                             com.koining.cardpocket.security.BiometricAuthMode.ANY -> "指纹解锁成功"
@@ -753,8 +766,28 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun copySensitive(label: String, value: String) {
         recordUserActivity()
         if (value.isBlank()) return
-        clipboardGuard.copySensitive(label, value)
-        _messages.tryEmit("已复制，30 秒后自动清空剪贴板")
+        val seconds = _uiState.value.settings.clipboardAutoClearSeconds
+        clipboardGuard.copySensitive(label, value, delayMs = seconds * 1000L)
+        val msg = if (seconds > 0) {
+            "已复制，${seconds} 秒后自动清空剪贴板"
+        } else {
+            "已复制"
+        }
+        _messages.tryEmit(msg)
+    }
+
+    private fun appendUnlockLog(
+        settings: VaultSettings,
+        method: String,
+        success: Boolean
+    ): VaultSettings {
+        val entry = com.koining.cardpocket.data.UnlockLogEntry(
+            timestampMillis = System.currentTimeMillis(),
+            method = method,
+            success = success
+        )
+        val updated = (listOf(entry) + settings.unlockHistory).take(20)
+        return settings.copy(unlockHistory = updated)
     }
 
     fun updateSettings(transform: (VaultSettings) -> VaultSettings) {

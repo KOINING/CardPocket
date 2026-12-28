@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -332,6 +333,67 @@ fun EditItemScreen(
             tempFile
         )
         ocrCameraLauncher.launch(uri)
+    }
+
+    var pendingQrFilePath by remember { mutableStateOf<String?>(null) }
+    val totpQrCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val path = pendingQrFilePath
+        pendingQrFilePath = null
+        val file = path?.let { java.io.File(it) }
+        if (!success || file == null || !file.exists()) {
+            runCatching { file?.delete() }
+            return@rememberLauncherForActivityResult
+        }
+        val bitmap = try {
+            OnDeviceOcrScanner.loadFullResBitmap(file, maxDim = 1800)
+        } finally {
+            runCatching { file.delete() }
+        }
+        if (bitmap == null) {
+            onNotify("无法读取二维码图片，请重试")
+            return@rememberLauncherForActivityResult
+        }
+        val scannerOptions = com.google.mlkit.vision.barcode.BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+            .build()
+        val scanner = com.google.mlkit.vision.barcode.BarcodeScanning.getClient(scannerOptions)
+        val inputImage = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)
+        scanner.process(inputImage)
+            .addOnSuccessListener { barcodes ->
+                val parsed = barcodes.firstNotNullOfOrNull { bc ->
+                    com.koining.cardpocket.security.TotpQrParser.parse(bc.rawValue)
+                }
+                if (parsed != null) {
+                    if (itemType == ItemType.GOOGLE_ACCOUNT) {
+                        googleTotpSecret = parsed.secret
+                    } else {
+                        totpSecret = parsed.secret
+                    }
+                    onNotify("已导入 2FA 动态码密钥")
+                } else {
+                    onNotify("未识别到有效的 TOTP 二维码")
+                }
+            }
+            .addOnFailureListener {
+                onNotify("二维码识别失败，请确保画面清晰")
+            }
+            .addOnCompleteListener {
+                scanner.close()
+            }
+    }
+
+    fun launchTotpQrCamera() {
+        val dir = java.io.File(context.cacheDir, "ocr_temp").apply { mkdirs() }
+        val tempFile = java.io.File(dir, "qr_${System.currentTimeMillis()}.jpg")
+        pendingQrFilePath = tempFile.absolutePath
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            tempFile
+        )
+        totpQrCameraLauncher.launch(uri)
     }
 
     val photoCameraLauncher = rememberLauncherForActivityResult(
@@ -792,6 +854,15 @@ fun EditItemScreen(
                             }
                         },
                         singleLine = true,
+                        trailingIcon = {
+                            IconButton(onClick = { launchTotpQrCamera() }) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCodeScanner,
+                                    contentDescription = "扫码导入 TOTP 密钥",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                     LuminousFormField(
@@ -870,6 +941,15 @@ fun EditItemScreen(
                             }
                         },
                         singleLine = true,
+                        trailingIcon = {
+                            IconButton(onClick = { launchTotpQrCamera() }) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCodeScanner,
+                                    contentDescription = "扫码导入 TOTP 密钥",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                     LuminousFormField(
