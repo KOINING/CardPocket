@@ -460,8 +460,10 @@ fun LockScreen(
     }
 
     if (showMoreOptionsSheet) {
+        val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showMoreOptionsSheet = false },
+            sheetState = sheetState,
             containerColor = Color.Transparent,
             dragHandle = null
         ) {

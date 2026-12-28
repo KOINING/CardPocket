@@ -344,8 +344,10 @@ private fun CardPocketAppRoot(
     }
 
     if (showAddSheet) {
+        val addSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
+            sheetState = addSheetState,
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             dragHandle = null
         ) {
