@@ -276,7 +276,7 @@ fun EditItemScreen(
                         if (labels.isEmpty()) {
                             onNotify(if (scanBack) "未识别到安全码，请对准卡背面数字重试" else "未识别到清晰卡片信息，请对准卡面重试")
                         } else {
-                            onNotify("已识别：${labels.joinToString("、")}")
+                            onNotify("已识别")
                         }
                     }
 
