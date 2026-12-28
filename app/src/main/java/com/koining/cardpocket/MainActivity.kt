@@ -2,7 +2,7 @@ package com.koining.cardpocket
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -10,9 +10,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,19 +18,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.graphics.graphicsLayer
-import kotlin.coroutines.cancellation.CancellationException
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CreditCard
@@ -54,8 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -143,16 +132,6 @@ private fun CardPocketAppRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showAddSheet by remember { mutableStateOf(false) }
-    var backProgress by remember { mutableFloatStateOf(0f) }
-
-    val animBackProgress by animateFloatAsState(
-        targetValue = backProgress,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = 700f
-        ),
-        label = "predictive_back_progress"
-    )
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -160,16 +139,8 @@ private fun CardPocketAppRoot(
         }
     }
 
-    PredictiveBackHandler(enabled = uiState.isUnlocked && uiState.currentScreen != AppScreen.Home) { progress ->
-        try {
-            progress.collect { backEvent ->
-                backProgress = backEvent.progress
-            }
-            backProgress = 0f
-            viewModel.navigateBack()
-        } catch (_: CancellationException) {
-            backProgress = 0f
-        }
+    BackHandler(enabled = uiState.isUnlocked && uiState.currentScreen != AppScreen.Home) {
+        viewModel.navigateBack()
     }
 
     val activeMainTab: MainTab? = if (!uiState.isUnlocked || uiState.showOnboarding) {
@@ -230,72 +201,24 @@ private fun CardPocketAppRoot(
                     com.koining.cardpocket.ui.components.LocalSharedTransitionScope provides this@SharedTransitionLayout,
                     com.koining.cardpocket.ui.components.LocalReturningBankCardId provides returningBankCardId
                 ) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val screenWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-                        val p = animBackProgress.coerceIn(0f, 1f)
-                        val showPrevPreview = p > 0.002f && uiState.currentScreen != AppScreen.Home
-                        val prevScreen = uiState.backStack.lastOrNull() ?: AppScreen.Home
-
-                        // ColorOS-style lower layer: actual previous screen slides in from left parallax offset
-                        if (showPrevPreview) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        translationX = -0.28f * (1f - p) * screenWidthPx
-                                    }
-                            ) {
-                                CompositionLocalProvider(
-                                    com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides null
-                                ) {
-                                    RenderAppScreen(
-                                        screen = prevScreen,
-                                        activity = activity,
-                                        viewModel = viewModel,
-                                        uiState = uiState,
-                                        isPreview = true
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.22f * (1f - p)))
-                                        .pointerInput(Unit) {}
-                                )
-                            }
-                        }
-
-                        // ColorOS-style upper layer: current screen slides right out with rounded left corners & edge shadow
-                        AnimatedContent(
-                            targetState = uiState.currentScreen,
-                            transitionSpec = {
-                                (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
-                                    .togetherWith(fadeOut(animationSpec = tween(200)))
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    translationX = p * screenWidthPx
-                                    shape = RoundedCornerShape(
-                                        topStart = (28f * p).dp,
-                                        bottomStart = (28f * p).dp
-                                    )
-                                    clip = p > 0.002f
-                                    shadowElevation = if (p > 0.002f) 24.dp.toPx() else 0f
-                                },
-                            label = "fluid_screen_transition"
-                        ) { screen ->
-                            CompositionLocalProvider(
-                                com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides this@AnimatedContent
-                            ) {
-                                RenderAppScreen(
-                                    screen = screen,
-                                    activity = activity,
-                                    viewModel = viewModel,
-                                    uiState = uiState,
-                                    isPreview = false
-                                )
-                            }
+                    AnimatedContent(
+                        targetState = uiState.currentScreen,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
+                                .togetherWith(fadeOut(animationSpec = tween(200)))
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "fluid_screen_transition"
+                    ) { screen ->
+                        CompositionLocalProvider(
+                            com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides this@AnimatedContent
+                        ) {
+                            RenderAppScreen(
+                                screen = screen,
+                                activity = activity,
+                                viewModel = viewModel,
+                                uiState = uiState
+                            )
                         }
                     }
                 }
@@ -453,8 +376,7 @@ private fun RenderAppScreen(
     screen: AppScreen,
     activity: FragmentActivity,
     viewModel: VaultViewModel,
-    uiState: VaultUiState,
-    isPreview: Boolean = false
+    uiState: VaultUiState
 ) {
     when (screen) {
         AppScreen.Home -> {
@@ -498,10 +420,8 @@ private fun RenderAppScreen(
         is AppScreen.Detail -> {
             val item = uiState.activeItems.find { it.id == screen.itemId }
             if (item == null) {
-                if (!isPreview) {
-                    LaunchedEffect(screen.itemId) {
-                        viewModel.navigateBack()
-                    }
+                LaunchedEffect(screen.itemId) {
+                    viewModel.navigateBack()
                 }
             } else {
                 ItemDetailScreen(
