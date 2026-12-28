@@ -65,7 +65,7 @@ fun SecurityAuditScreen(
             else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
         }
     }
-    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 74.dp
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 62.dp
 
     LuminousAmbientBackground {
         ProgressiveBlurTopContainer(

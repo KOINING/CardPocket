@@ -96,7 +96,7 @@ fun VersionInfoScreen(
                 Spacer(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .height(74.dp)
+                        .height(62.dp)
                 )
 
                 // Hero app version summary card

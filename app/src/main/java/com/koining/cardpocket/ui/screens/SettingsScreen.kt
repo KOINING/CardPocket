@@ -176,7 +176,7 @@ fun SettingsScreen(
                 Spacer(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .height(76.dp)
+                        .height(62.dp)
                 )
 
                 Text(

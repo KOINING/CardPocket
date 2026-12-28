@@ -152,7 +152,7 @@ fun VaultHomeScreen(
         ),
         label = "search_collapse_progress"
     )
-    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 80.dp
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 68.dp
     var isBankDeckExpanded by remember { mutableStateOf(false) }
 
     LuminousAmbientBackground {

@@ -490,7 +490,7 @@ fun EditItemScreen(
                 Spacer(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .height(74.dp)
+                        .height(62.dp)
                 )
 
             when (itemType) {
