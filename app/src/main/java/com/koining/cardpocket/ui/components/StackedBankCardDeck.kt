@@ -94,7 +94,7 @@ fun StackedBankCardDeck(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(animatedHeight)
+                .height(animatedHeight.coerceAtLeast(0.dp))
         ) {
             val lastIdx = bankCards.lastIndex
             val sharedScope = LocalSharedTransitionScope.current
@@ -160,7 +160,7 @@ fun StackedBankCardDeck(
                     onCopyCardNumber = { onCopyCardNumber(bankData.cardNumber) },
                     modifier = Modifier
                         .offset(y = offsetY)
-                        .padding(horizontal = horizontalInset)
+                        .padding(horizontal = horizontalInset.coerceAtLeast(0.dp))
                         .zIndex(index.toFloat())
                         .then(overlayFrontModifier)
                         .sharedBankCardTransition(
