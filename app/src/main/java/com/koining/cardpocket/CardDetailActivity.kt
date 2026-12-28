@@ -31,7 +31,8 @@ import com.koining.cardpocket.ui.theme.CardPocketTheme
 
 /**
  * Dedicated Detail Activity used when the device ROM supports ITGSA SharedView Kit
- * so bank card open/return animations run with the vendor's native seamless window transition.
+ * so all card types (bank cards, Google accounts, accounts, custom/ID cards, TOTP cards)
+ * open/return with the vendor's native seamless window transition.
  * Reads live state from [ActiveVaultSessionBridge]; never receives plaintext secrets via Intent.
  */
 class CardDetailActivity : FragmentActivity() {

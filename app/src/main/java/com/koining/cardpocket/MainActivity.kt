@@ -8,8 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -123,7 +121,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CardPocketAppRoot(
     activity: FragmentActivity,
@@ -186,42 +184,21 @@ private fun CardPocketAppRoot(
                 }
             )
         } else {
-            val lastScreenRef = remember { mutableStateOf(uiState.currentScreen) }
-            val returningBankCardId = remember(uiState.currentScreen) {
-                val prev = lastScreenRef.value
-                lastScreenRef.value = uiState.currentScreen
-                if (prev is AppScreen.Detail && uiState.currentScreen == AppScreen.Home) {
-                    prev.itemId
-                } else {
-                    null
-                }
-            }
-            SharedTransitionLayout {
-                CompositionLocalProvider(
-                    com.koining.cardpocket.ui.components.LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                    com.koining.cardpocket.ui.components.LocalReturningBankCardId provides returningBankCardId
-                ) {
-                    AnimatedContent(
-                        targetState = uiState.currentScreen,
-                        transitionSpec = {
-                            (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
-                                .togetherWith(fadeOut(animationSpec = tween(200)))
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        label = "fluid_screen_transition"
-                    ) { screen ->
-                        CompositionLocalProvider(
-                            com.koining.cardpocket.ui.components.LocalNavAnimatedVisibilityScope provides this@AnimatedContent
-                        ) {
-                            RenderAppScreen(
-                                screen = screen,
-                                activity = activity,
-                                viewModel = viewModel,
-                                uiState = uiState
-                            )
-                        }
-                    }
-                }
+            AnimatedContent(
+                targetState = uiState.currentScreen,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.975f, animationSpec = tween(300)))
+                        .togetherWith(fadeOut(animationSpec = tween(200)))
+                },
+                modifier = Modifier.fillMaxSize(),
+                label = "fluid_screen_transition"
+            ) { screen ->
+                RenderAppScreen(
+                    screen = screen,
+                    activity = activity,
+                    viewModel = viewModel,
+                    uiState = uiState
+                )
             }
         }
 
@@ -381,19 +358,30 @@ private fun RenderAppScreen(
     when (screen) {
         AppScreen.Home -> {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            val cardRadiusPx = with(density) { 24.dp.toPx() }
+            val bankCardRadiusPx = with(density) { 24.dp.toPx() }
+            val listCardRadiusPx = with(density) { 22.dp.toPx() }
             VaultHomeScreen(
                 uiState = uiState,
                 onSearchChange = viewModel::updateSearchQuery,
                 onSelectFilter = viewModel::selectFilter,
                 onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
                 onOpenBankCardWithOrigin = { id, bounds, bmp ->
-                    com.koining.cardpocket.ui.components.SharedViewKitBridge.launchBankCardDetail(
+                    com.koining.cardpocket.ui.components.SharedViewKitBridge.launchItemDetail(
                         activity = activity,
                         itemId = id,
                         originBounds = bounds,
-                        radiusPx = cardRadiusPx,
-                        cardBitmap = bmp,
+                        radiusPx = bankCardRadiusPx,
+                        snapshotBitmap = bmp,
+                        onFallback = { viewModel.navigateTo(AppScreen.Detail(id)) }
+                    )
+                },
+                onOpenCardWithOrigin = { id, bounds, bmp ->
+                    com.koining.cardpocket.ui.components.SharedViewKitBridge.launchItemDetail(
+                        activity = activity,
+                        itemId = id,
+                        originBounds = bounds,
+                        radiusPx = listCardRadiusPx,
+                        snapshotBitmap = bmp,
                         onFallback = { viewModel.navigateTo(AppScreen.Detail(id)) }
                     )
                 },
@@ -409,9 +397,21 @@ private fun RenderAppScreen(
         }
 
         AppScreen.TotpHub -> {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val totpRadiusPx = with(density) { 22.dp.toPx() }
             TotpHubScreen(
                 items = uiState.activeItems,
                 onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
+                onOpenItemWithOrigin = { id, bounds, bmp ->
+                    com.koining.cardpocket.ui.components.SharedViewKitBridge.launchItemDetail(
+                        activity = activity,
+                        itemId = id,
+                        originBounds = bounds,
+                        radiusPx = totpRadiusPx,
+                        snapshotBitmap = bmp,
+                        onFallback = { viewModel.navigateTo(AppScreen.Detail(id)) }
+                    )
+                },
                 onAddAccount = { viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT)) },
                 onCopyCode = viewModel::copySensitive
             )

@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 fun TotpHubScreen(
     items: List<VaultItem>,
     onOpenItem: (String) -> Unit,
+    onOpenItemWithOrigin: ((String, android.graphics.Rect, android.graphics.Bitmap?) -> Unit)? = null,
     onAddAccount: () -> Unit,
     onCopyCode: (label: String, code: String) -> Unit
 ) {
@@ -139,12 +140,24 @@ fun TotpHubScreen(
                             TotpGenerator.generateCode(secret, nowMillis)
                         }
 
-                        LiquidGlassCard(
+                        com.koining.cardpocket.ui.components.SharedViewOriginBox(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            elevation = 10.dp,
-                            onClick = { onOpenItem(item.id) }
-                        ) {
+                            enabled = onOpenItemWithOrigin != null
+                        ) { captureAndLaunch ->
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp),
+                                elevation = 10.dp,
+                                onClick = {
+                                    if (onOpenItemWithOrigin != null) {
+                                        captureAndLaunch { bounds, bmp ->
+                                            onOpenItemWithOrigin(item.id, bounds, bmp)
+                                        }
+                                    } else {
+                                        onOpenItem(item.id)
+                                    }
+                                }
+                            ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -236,6 +249,7 @@ fun TotpHubScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }

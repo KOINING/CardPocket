@@ -67,7 +67,6 @@ import com.koining.cardpocket.ui.components.FloatingGlassIconButton
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
-import com.koining.cardpocket.ui.components.sharedBankCardTransition
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -197,8 +196,7 @@ fun ItemDetailScreen(
                             isFavorite = item.isFavorite,
                             revealNumber = revealCardNumber,
                             onClick = { revealCardNumber = !revealCardNumber },
-                            onCopyCardNumber = { onCopySensitive("银行卡号", bank.cardNumber) },
-                            modifier = Modifier.sharedBankCardTransition(item.id)
+                            onCopyCardNumber = { onCopySensitive("银行卡号", bank.cardNumber) }
                         )
 
                         DetailSectionCard {

@@ -4,12 +4,26 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import com.itgsa.animation.sharedview.ViewAnimationConfig
 import com.itgsa.animation.sharedview.ViewAnimationListener
 import com.itgsa.animation.sharedview.ViewAnimationManager
 import com.itgsa.animation.sharedview.ViewAnimationType
 import com.koining.cardpocket.CardDetailActivity
 import com.koining.cardpocket.ui.VaultViewModel
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 /**
@@ -37,7 +51,7 @@ object ActiveVaultSessionBridge {
 /**
  * Integration layer for ITGSA SharedView Kit (一镜到底 / 无缝动画).
  * Uses runtime capability detection only — never hardcodes OEM brand or OS version.
- * Falls back cleanly to Compose SharedTransitionLayout when unsupported.
+ * Covers all vault item cards (bank cards, Google accounts, accounts, custom/ID cards, TOTP cards).
  */
 object SharedViewKitBridge {
     const val EXTRA_ITEM_ID = "extra_item_id"
@@ -62,12 +76,12 @@ object SharedViewKitBridge {
         }
     }
 
-    fun launchBankCardDetail(
+    fun launchItemDetail(
         activity: Activity,
         itemId: String,
         originBounds: Rect?,
         radiusPx: Float,
-        cardBitmap: Bitmap?,
+        snapshotBitmap: Bitmap?,
         onFallback: () -> Unit
     ) {
         if (!isSupported() || originBounds == null || originBounds.isEmpty) {
@@ -89,9 +103,9 @@ object SharedViewKitBridge {
         }
 
         val options = runCatching {
-            if (cardBitmap != null && !cardBitmap.isRecycled) {
+            if (snapshotBitmap != null && !snapshotBitmap.isRecycled) {
                 ViewAnimationManager.makeViewAnimationOptions(
-                    cardBitmap,
+                    snapshotBitmap,
                     originBounds,
                     radiusPx,
                     configBundle,
@@ -126,6 +140,22 @@ object SharedViewKitBridge {
         }
     }
 
+    fun launchBankCardDetail(
+        activity: Activity,
+        itemId: String,
+        originBounds: Rect?,
+        radiusPx: Float,
+        cardBitmap: Bitmap?,
+        onFallback: () -> Unit
+    ) = launchItemDetail(
+        activity = activity,
+        itemId = itemId,
+        originBounds = originBounds,
+        radiusPx = radiusPx,
+        snapshotBitmap = cardBitmap,
+        onFallback = onFallback
+    )
+
     fun applyReturnTransition(
         activity: Activity,
         originBounds: Rect?,
@@ -140,6 +170,62 @@ object SharedViewKitBridge {
                 config.setBounds(originBounds)
             }
             ViewAnimationManager.overrideViewAnimationTransition(activity, config.toBundle())
+        }
+    }
+}
+
+/**
+ * Reusable wrapper that tracks on-screen bounds and captures a hardware-accelerated snapshot
+ * for ITGSA SharedView Kit seamless launch/return transitions on any card composable.
+ * Safe in software-rendered unit tests (Robolectric).
+ */
+@Composable
+fun SharedViewOriginBox(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable (captureAndLaunch: ((Rect, Bitmap?) -> Unit) -> Unit) -> Unit
+) {
+    val hostView = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
+    val graphicsLayer = rememberGraphicsLayer()
+    val lastScreenBounds = remember { Rect() }
+
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                val boundsInWindow = coords.boundsInWindow()
+                val viewLoc = IntArray(2)
+                hostView.getLocationOnScreen(viewLoc)
+                lastScreenBounds.set(
+                    (boundsInWindow.left + viewLoc[0]).toInt(),
+                    (boundsInWindow.top + viewLoc[1]).toInt(),
+                    (boundsInWindow.right + viewLoc[0]).toInt(),
+                    (boundsInWindow.bottom + viewLoc[1]).toInt()
+                )
+            }
+            .drawWithContent {
+                if (enabled && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                    graphicsLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(graphicsLayer)
+                } else {
+                    drawContent()
+                }
+            }
+    ) {
+        content { onCaptured ->
+            val boundsCopy = Rect(lastScreenBounds)
+            coroutineScope.launch {
+                val bmp = if (enabled) {
+                    runCatching {
+                        graphicsLayer.toImageBitmap().asAndroidBitmap()
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                onCaptured(boundsCopy, bmp)
+            }
         }
     }
 }

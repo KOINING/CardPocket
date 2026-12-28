@@ -89,8 +89,8 @@ import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LiquidGlassSearchBar
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.SharedViewOriginBox
 import com.koining.cardpocket.ui.components.luminousContourGlow
-import com.koining.cardpocket.ui.components.sharedBankCardTransition
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +100,7 @@ fun VaultHomeScreen(
     onSelectFilter: (VaultFilter) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenBankCardWithOrigin: ((String, android.graphics.Rect, android.graphics.Bitmap?) -> Unit)? = null,
+    onOpenCardWithOrigin: ((String, android.graphics.Rect, android.graphics.Bitmap?) -> Unit)? = null,
     onAddItem: (ItemType) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onCopySensitive: (label: String, value: String) -> Unit,
@@ -490,9 +491,7 @@ fun VaultHomeScreen(
                                     onCopyCardNumber = {
                                         onCopySensitive("银行卡号", bankData.cardNumber)
                                     },
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .sharedBankCardTransition(item.id)
+                                    modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
                         }
@@ -523,10 +522,21 @@ fun VaultHomeScreen(
                             }
                         }
                         items(googleAccounts, key = { it.id }) { item ->
-                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            SharedViewOriginBox(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                enabled = onOpenCardWithOrigin != null
+                            ) { captureAndLaunch ->
                                 GoogleAccountListCard(
                                     item = item,
-                                    onClick = { onOpenItem(item.id) },
+                                    onClick = {
+                                        if (onOpenCardWithOrigin != null) {
+                                            captureAndLaunch { bounds, bmp ->
+                                                onOpenCardWithOrigin(item.id, bounds, bmp)
+                                            }
+                                        } else {
+                                            onOpenItem(item.id)
+                                        }
+                                    },
                                     onToggleFavorite = { onToggleFavorite(item.id) },
                                     onQuickCopy = {
                                         val g = item.googleAccount
@@ -556,12 +566,23 @@ fun VaultHomeScreen(
                             }
                         }
                         items(otherItems, key = { it.id }) { item ->
-                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            SharedViewOriginBox(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                enabled = onOpenCardWithOrigin != null
+                            ) { captureAndLaunch ->
                                 when (item.type) {
                                     ItemType.ACCOUNT -> {
                                         AccountOrCustomListCard(
                                             item = item,
-                                            onClick = { onOpenItem(item.id) },
+                                            onClick = {
+                                                if (onOpenCardWithOrigin != null) {
+                                                    captureAndLaunch { bounds, bmp ->
+                                                        onOpenCardWithOrigin(item.id, bounds, bmp)
+                                                    }
+                                                } else {
+                                                    onOpenItem(item.id)
+                                                }
+                                            },
                                             onToggleFavorite = { onToggleFavorite(item.id) },
                                             onQuickCopy = {
                                                 val acc = item.account
@@ -579,7 +600,15 @@ fun VaultHomeScreen(
                                     ItemType.CUSTOM_CARD -> {
                                         AccountOrCustomListCard(
                                             item = item,
-                                            onClick = { onOpenItem(item.id) },
+                                            onClick = {
+                                                if (onOpenCardWithOrigin != null) {
+                                                    captureAndLaunch { bounds, bmp ->
+                                                        onOpenCardWithOrigin(item.id, bounds, bmp)
+                                                    }
+                                                } else {
+                                                    onOpenItem(item.id)
+                                                }
+                                            },
                                             onToggleFavorite = { onToggleFavorite(item.id) },
                                             onQuickCopy = {
                                                 val custom = item.customCard
