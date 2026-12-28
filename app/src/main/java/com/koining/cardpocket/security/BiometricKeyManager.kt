@@ -22,7 +22,6 @@ import javax.crypto.spec.SecretKeySpec
 
 enum class BiometricAuthMode {
     FINGERPRINT,
-    FACE,
     ANY
 }
 
@@ -34,9 +33,8 @@ private data class WrappedBiometricKey(
 
 /**
  * Hardware-backed Android Keystore + BiometricPrompt manager.
- * Supports Fingerprint (BIOMETRIC_STRONG) and Face Unlock (BIOMETRIC_WEAK / Class 2)
- * as separate user toggles while keeping the derived AES-256 vault SecretKey wrapped by
- * an Android Keystore key and never storing the plaintext master password.
+ * Keeps the derived AES-256 vault SecretKey wrapped by an Android Keystore key
+ * and never stores the plaintext master password.
  */
 class BiometricKeyManager(private val context: Context) {
 
@@ -56,15 +54,6 @@ class BiometricKeyManager(private val context: Context) {
         val strongReady = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
             BiometricManager.BIOMETRIC_SUCCESS
         return strongReady || (hasHardware && canUseBiometrics())
-    }
-
-    fun canUseFaceUnlock(): Boolean {
-        val manager = BiometricManager.from(context)
-        val hasFaceFeature = context.packageManager.hasSystemFeature(PackageManager.FEATURE_FACE)
-        val weakReady = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-        // Some Android OEMs (e.g. ColorOS 2D face) expose face via BIOMETRIC_WEAK without FEATURE_FACE
-        return weakReady && (hasFaceFeature || !context.packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT) || canUseBiometrics())
     }
 
     fun hasEnrolledKey(): Boolean = wrappedKeyFile.exists() && wrappedKeyFile.length() > 0
@@ -93,8 +82,7 @@ class BiometricKeyManager(private val context: Context) {
         if (BiometricManager.from(context).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
             val msg = when (mode) {
                 BiometricAuthMode.FINGERPRINT -> "当前设备未录入或不支持指纹识别"
-                BiometricAuthMode.FACE -> "当前设备未录入面部或在系统设置中未开启面部用于应用验证"
-                BiometricAuthMode.ANY -> "当前设备未录入或不支持指纹/面部识别"
+                BiometricAuthMode.ANY -> "当前设备未录入或不支持生物识别"
             }
             onError(msg)
             return
@@ -135,8 +123,7 @@ class BiometricKeyManager(private val context: Context) {
 
         val (title, subtitle) = when (mode) {
             BiometricAuthMode.FINGERPRINT -> "开启指纹解锁" to "请验证指纹以开启快速安全解锁"
-            BiometricAuthMode.FACE -> "开启面部解锁" to "请验证面部以开启快速安全解锁"
-            BiometricAuthMode.ANY -> "开启指纹 / 面部解锁" to "验证指纹或面部，开启快速安全解锁"
+            BiometricAuthMode.ANY -> "开启指纹解锁" to "请验证指纹以开启快速安全解锁"
         }
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
@@ -205,8 +192,7 @@ class BiometricKeyManager(private val context: Context) {
 
         val (title, subtitle) = when (mode) {
             BiometricAuthMode.FINGERPRINT -> "指纹解锁 CardPocket" to "请验证指纹以解锁卡包"
-            BiometricAuthMode.FACE -> "面部解锁 CardPocket" to "请正对屏幕进行面部识别以解锁卡包"
-            BiometricAuthMode.ANY -> "解锁 CardPocket" to "请验证指纹或面部以解锁卡包"
+            BiometricAuthMode.ANY -> "解锁 CardPocket" to "请验证指纹以解锁卡包"
         }
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
@@ -221,7 +207,6 @@ class BiometricKeyManager(private val context: Context) {
 
     private fun authenticatorsFor(mode: BiometricAuthMode): Int = when (mode) {
         BiometricAuthMode.FINGERPRINT -> BiometricManager.Authenticators.BIOMETRIC_STRONG
-        BiometricAuthMode.FACE -> BiometricManager.Authenticators.BIOMETRIC_WEAK
         BiometricAuthMode.ANY -> ALLOWED_AUTHENTICATORS
     }
 

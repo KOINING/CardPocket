@@ -81,11 +81,8 @@ fun SettingsScreen(
     onEnableBiometric: () -> Unit = {},
     onDisableBiometric: () -> Unit = {},
     fingerprintAvailable: Boolean = biometricAvailable,
-    faceAvailable: Boolean = biometricAvailable,
     onEnableFingerprint: () -> Unit = onEnableBiometric,
     onDisableFingerprint: () -> Unit = onDisableBiometric,
-    onEnableFaceUnlock: () -> Unit = onEnableBiometric,
-    onDisableFaceUnlock: () -> Unit = onDisableBiometric,
     onOpenSecurityAudit: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenOnboarding: () -> Unit = {},
@@ -212,31 +209,6 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.clickable(enabled = fingerprintAvailable) {
                                 if (settings.isFingerprintEnabled) onDisableFingerprint() else onEnableFingerprint()
-                            }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("面部解锁") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.Face,
-                                    tint = Color(0xFF007AFF)
-                                )
-                            },
-                            trailingContent = {
-                                com.koining.cardpocket.ui.components.LuminousSwitch(
-                                    checked = settings.isFaceUnlockEnabled,
-                                    enabled = faceAvailable,
-                                    onCheckedChange = { checked ->
-                                        if (checked) onEnableFaceUnlock() else onDisableFaceUnlock()
-                                    }
-                                )
-                            },
-                            modifier = Modifier.clickable(enabled = faceAvailable) {
-                                if (settings.isFaceUnlockEnabled) onDisableFaceUnlock() else onEnableFaceUnlock()
                             }
                         )
 
@@ -702,7 +674,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "3. 生物识别与主密码\n指纹与面部解锁仅调用 Android 系统安全接口，密钥受 Android Keystore 保护，应用从不保存明文主密码。",
+                    text = "3. 生物识别与主密码\n指纹解锁仅调用 Android 系统安全接口，密钥受 Android Keystore 保护，应用从不保存明文主密码。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

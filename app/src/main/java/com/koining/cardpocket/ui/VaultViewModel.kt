@@ -63,9 +63,7 @@ data class VaultUiState(
     val biometricAvailable: Boolean = false,
     val biometricReadyToUnlock: Boolean = false,
     val fingerprintAvailable: Boolean = false,
-    val faceAvailable: Boolean = false,
     val fingerprintReadyToUnlock: Boolean = false,
-    val faceReadyToUnlock: Boolean = false,
     val showOnboarding: Boolean = false,
     val dismissedReminderKeys: Set<String> = emptySet()
 ) {
@@ -147,18 +145,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val hasKey = biometricKeyManager.hasEnrolledKey()
         val bioAvailable = biometricKeyManager.canUseBiometrics()
         val fpAvailable = biometricKeyManager.canUseFingerprint()
-        val faceAvail = biometricKeyManager.canUseFaceUnlock()
         val fpReady = fpAvailable && settings.isFingerprintEnabled && hasKey
-        val faceReady = faceAvail && settings.isFaceUnlockEnabled && hasKey
         return VaultUiState(
             hasVault = hasVault,
             settings = settings,
             biometricAvailable = bioAvailable,
-            biometricReadyToUnlock = fpReady || faceReady,
+            biometricReadyToUnlock = fpReady,
             fingerprintAvailable = fpAvailable,
-            faceAvailable = faceAvail,
             fingerprintReadyToUnlock = fpReady,
-            faceReadyToUnlock = faceReady,
             showOnboarding = !hasVault && !settings.hasCompletedOnboarding
         )
     }
@@ -180,17 +174,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val hasKey = biometricKeyManager.hasEnrolledKey()
         val bioAvailable = biometricKeyManager.canUseBiometrics()
         val fpAvailable = biometricKeyManager.canUseFingerprint()
-        val faceAvail = biometricKeyManager.canUseFaceUnlock()
         _uiState.update { state ->
             val fpReady = fpAvailable && state.settings.isFingerprintEnabled && hasKey
-            val faceReady = faceAvail && state.settings.isFaceUnlockEnabled && hasKey
             state.copy(
                 biometricAvailable = bioAvailable,
-                biometricReadyToUnlock = fpReady || faceReady,
+                biometricReadyToUnlock = fpReady,
                 fingerprintAvailable = fpAvailable,
-                faceAvailable = faceAvail,
-                fingerprintReadyToUnlock = fpReady,
-                faceReadyToUnlock = faceReady
+                fingerprintReadyToUnlock = fpReady
             )
         }
     }
@@ -296,8 +286,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     result.onSuccess { session ->
                         val msg = when (mode) {
                             com.koining.cardpocket.security.BiometricAuthMode.FINGERPRINT -> "指纹解锁成功"
-                            com.koining.cardpocket.security.BiometricAuthMode.FACE -> "面部解锁成功"
-                            com.koining.cardpocket.security.BiometricAuthMode.ANY -> "生物识别解锁成功"
+                            com.koining.cardpocket.security.BiometricAuthMode.ANY -> "指纹解锁成功"
                         }
                         completeUnlock(session, toast = msg)
                     }.onFailure {
@@ -314,7 +303,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                                 isLoading = false,
                                 biometricReadyToUnlock = false,
                                 fingerprintReadyToUnlock = false,
-                                faceReadyToUnlock = false,
                                 authError = "生物识别密钥已失效，请使用主密码解锁"
                             )
                         }
@@ -339,7 +327,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 updateSettings {
                     it.copy(
                         biometricEnabled = true,
-                        fingerprintEnabled = true
+                        fingerprintEnabled = true,
+                        faceUnlockEnabled = false
                     )
                 }
                 refreshBiometricStatus()
@@ -351,55 +340,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disableFingerprint() {
         recordUserActivity()
-        val keepFace = _uiState.value.settings.isFaceUnlockEnabled
-        if (!keepFace) {
-            biometricKeyManager.clearBiometricKey()
-        }
+        biometricKeyManager.clearBiometricKey()
         updateSettings {
             it.copy(
                 fingerprintEnabled = false,
-                biometricEnabled = keepFace
+                faceUnlockEnabled = false,
+                biometricEnabled = false
             )
         }
         refreshBiometricStatus()
         _messages.tryEmit("已关闭指纹解锁")
-    }
-
-    fun enableFaceUnlock(activity: FragmentActivity) {
-        recordUserActivity()
-        val session = unlockedSession ?: return
-        biometricKeyManager.enrollBiometricKey(
-            activity = activity,
-            vaultKey = session.key,
-            mode = com.koining.cardpocket.security.BiometricAuthMode.FACE,
-            onSuccess = {
-                updateSettings {
-                    it.copy(
-                        biometricEnabled = true,
-                        faceUnlockEnabled = true
-                    )
-                }
-                refreshBiometricStatus()
-                _messages.tryEmit("已开启面部解锁")
-            },
-            onError = { msg -> _messages.tryEmit(msg) }
-        )
-    }
-
-    fun disableFaceUnlock() {
-        recordUserActivity()
-        val keepFingerprint = _uiState.value.settings.isFingerprintEnabled
-        if (!keepFingerprint) {
-            biometricKeyManager.clearBiometricKey()
-        }
-        updateSettings {
-            it.copy(
-                faceUnlockEnabled = false,
-                biometricEnabled = keepFingerprint
-            )
-        }
-        refreshBiometricStatus()
-        _messages.tryEmit("已关闭面部解锁")
     }
 
     fun enableBiometric(activity: FragmentActivity) = enableFingerprint(activity)
