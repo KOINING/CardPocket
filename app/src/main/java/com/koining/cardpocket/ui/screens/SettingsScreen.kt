@@ -85,6 +85,7 @@ fun SettingsScreen(
     onDisableFingerprint: () -> Unit = onDisableBiometric,
     onOpenSecurityAudit: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenVersionInfo: () -> Unit = {},
     onOpenOnboarding: () -> Unit = {},
     onBackupExported: () -> Unit = {},
     onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
@@ -101,7 +102,6 @@ fun SettingsScreen(
 
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
-    var showVersionDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showAutoLockDialog by remember { mutableStateOf(false) }
 
@@ -533,7 +533,7 @@ fun SettingsScreen(
                                     )
                                 }
                             },
-                            modifier = Modifier.clickable { showVersionDialog = true }
+                            modifier = Modifier.clickable { onOpenVersionInfo() }
                         )
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
@@ -618,40 +618,6 @@ fun SettingsScreen(
                         com.koining.cardpocket.ui.components.LuminousDivider()
                     }
                 }
-            }
-        }
-    }
-
-    if (showVersionDialog) {
-        com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "关于 CardPocket",
-            onDismissRequest = { showVersionDialog = false },
-            confirmText = "知道了",
-            dismissText = "关闭",
-            onConfirm = { showVersionDialog = false }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "版本：v${com.koining.cardpocket.BuildConfig.VERSION_NAME} (Build ${com.koining.cardpocket.BuildConfig.VERSION_CODE})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "加密架构：AES-256-GCM + PBKDF2-HMAC-SHA256",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "一镜到底 (SharedView Kit)：${com.koining.cardpocket.ui.components.SharedViewKitBridge.statusLabel()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "纯离线本地安全卡包，用于加密收纳银行卡、谷歌账号、日常账号密码与证件附件。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

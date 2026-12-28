@@ -481,6 +481,7 @@ private fun RenderAppScreen(
                 onDisableFingerprint = viewModel::disableFingerprint,
                 onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit, clearStack = true) },
                 onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
+                onOpenVersionInfo = { viewModel.navigateTo(AppScreen.VersionInfo) },
                 onOpenOnboarding = viewModel::openOnboarding,
                 onChangeMasterPassword = viewModel::changeMasterPassword,
                 onBuildBackup = viewModel::buildEncryptedBackup,
@@ -508,6 +509,12 @@ private fun RenderAppScreen(
                 onRestore = viewModel::restoreFromTrash,
                 onDeletePermanently = viewModel::permanentlyDelete,
                 onEmptyTrash = viewModel::emptyTrash
+            )
+        }
+
+        AppScreen.VersionInfo -> {
+            com.koining.cardpocket.ui.screens.VersionInfoScreen(
+                onBack = { viewModel.navigateBack() }
             )
         }
     }
