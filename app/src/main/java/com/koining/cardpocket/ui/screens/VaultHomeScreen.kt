@@ -255,6 +255,7 @@ fun VaultHomeScreen(
                             reminders.take(2).forEach { rem ->
                                 key(rem.reminderKey) {
                                     val dismissState = rememberSwipeToDismissBoxState(
+                                        positionalThreshold = { totalDistance -> totalDistance * 0.52f },
                                         confirmValueChange = { value ->
                                             if (value == SwipeToDismissBoxValue.StartToEnd ||
                                                 value == SwipeToDismissBoxValue.EndToStart
@@ -412,8 +413,9 @@ fun VaultHomeScreen(
                                 },
                                 action = if (active.isEmpty()) {
                                     {
-                                        com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                        com.koining.cardpocket.ui.components.LuminousPillButton(
                                             text = "加载示例卡片体验",
+                                            height = 44.dp,
                                             onClick = onLoadSamples
                                         )
                                     }

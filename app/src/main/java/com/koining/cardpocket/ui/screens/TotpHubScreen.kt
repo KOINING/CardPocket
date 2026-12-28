@@ -103,9 +103,10 @@ fun TotpHubScreen(
                         title = "尚未绑定两步验证动态码",
                         description = "在任意谷歌账号或账号密码卡片中填写 TOTP 密钥（Base32 或 otpauth:// 链接），即可在此统一查看与复制 6 位动态码。",
                         action = {
-                            com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                            com.koining.cardpocket.ui.components.LuminousPillButton(
                                 text = "添加带 2FA 的账号",
                                 leadingIcon = Icons.Filled.Add,
+                                height = 44.dp,
                                 onClick = onAddAccount
                             )
                         }

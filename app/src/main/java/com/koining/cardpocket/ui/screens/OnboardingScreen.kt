@@ -105,6 +105,7 @@ fun OnboardingScreen(
             ) {
                 FloatingGlassTextButton(
                     text = if (isReplay) "关闭" else "跳过",
+                    height = 44.dp,
                     onClick = onFinish
                 )
             }

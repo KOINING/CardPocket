@@ -436,7 +436,7 @@ fun FloatingGlassIconButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.945f else 1f,
+        targetValue = if (pressed) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = 0.68f,
             stiffness = 380f
@@ -462,13 +462,11 @@ fun FloatingGlassIconButton(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "floating_icon_contact"
     )
-    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
-    val pressedBg = if (isDark) {
-        Color(0xFF3E3E42)
-    } else if (containerColor != null) {
-        Color(0xFFE3E4EA)
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFFFFFFF)
+    val pressedBg = if (containerColor != null) {
+        if (isDark) Color(0xFF3E3E42) else Color(0xFFE3E4EA)
     } else {
-        Color(0xFFEBEBF0)
+        baseBg
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
@@ -478,7 +476,7 @@ fun FloatingGlassIconButton(
     val topSheenBrush = if (isFloating) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (if (isDark) 0.10f else 0.65f) * a),
+                Color.White.copy(alpha = (if (isDark) 0.10f else 0.55f) * a),
                 Color.Transparent
             )
         )
@@ -489,7 +487,7 @@ fun FloatingGlassIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .elasticDragStretch()
+            .elasticDragStretch(maxOffsetDp = 5.dp, maxStretch = 0.06f)
             .scale(scale)
             .shadow(
                 elevation = floatElevation * a,
@@ -765,10 +763,10 @@ fun FloatingGlassActionPill(
     content: @Composable RowScope.() -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val baseBg = if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
+    val baseBg = if (isDark) Color(0xFF2E2E32) else Color(0xFFFFFFFF)
     val topSheenBrush = Brush.verticalGradient(
         listOf(
-            Color.White.copy(alpha = if (isDark) 0.10f else 0.65f),
+            Color.White.copy(alpha = if (isDark) 0.10f else 0.55f),
             Color.Transparent
         )
     )
@@ -880,7 +878,7 @@ fun FloatingGlassTextButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.955f else 1f,
+        targetValue = if (pressed) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = 0.68f,
             stiffness = 380f
@@ -917,6 +915,16 @@ fun FloatingGlassTextButton(
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "white_pill_bg"
     )
+    val topSheenBrush = if (isFloating) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.10f else 0.55f),
+                Color.Transparent
+            )
+        )
+    } else {
+        SolidColor(Color.Transparent)
+    }
     val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
     Box(
@@ -944,6 +952,7 @@ fun FloatingGlassTextButton(
             )
             .clip(CircleShape)
             .background(bgColor)
+            .background(topSheenBrush)
             .then(
                 if (isFloating) {
                     Modifier.islandContourGlow(
