@@ -129,4 +129,33 @@ class OcrCardParserTest {
         assertEquals("742", result.cvv)
         assertNull(result.suggestedTheme)
     }
+
+    @Test
+    fun parseBankCard_extractsLabelLessCvvFromTailPlusThreeDigits() {
+        val raw = """
+            招商银行
+            6214 8301 8888 6625
+            09/29
+            6625 386
+        """.trimIndent()
+
+        val result = OcrCardParser.parseBankCard(rawText = raw)
+        assertEquals("6214830188886625", result.cardNumber)
+        assertEquals("09/29", result.expiryDate)
+        assertEquals("386", result.cvv)
+    }
+
+    @Test
+    fun parseBankCard_extractsLabelLessStandaloneThreeDigitLine() {
+        val raw = """
+            6214 8301 8888 6625
+            VALID THRU 11/28
+            519
+        """.trimIndent()
+
+        val result = OcrCardParser.parseBankCard(rawText = raw)
+        assertEquals("6214830188886625", result.cardNumber)
+        assertEquals("11/28", result.expiryDate)
+        assertEquals("519", result.cvv)
+    }
 }

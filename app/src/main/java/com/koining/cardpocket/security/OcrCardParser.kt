@@ -304,6 +304,9 @@ object OcrCardParser {
         return if (yearRaw.length == 4) yearRaw.takeLast(2) else yearRaw.padStart(2, '0')
     }
 
+    private val pureThreeDigitLineRegex = Regex("""^\d{3}$""")
+    private val phoneFragmentRegex = Regex("""(?<!\d)(?:400|800|95\d{3}|96\d{3}|0\d{2,3})[\s\-]*\d{3,4}[\s\-]*\d{3,4}(?!\d)""")
+
     private fun extractCvv(
         rawText: String,
         cardNumber: String,
@@ -314,16 +317,48 @@ object OcrCardParser {
         if (labeled != null) {
             return labeled.groupValues[1]
         }
-        if (!isBackSide) return ""
 
         val expiryDigits = expiryDate.filter { it.isDigit() }
         val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
+
+        // Pattern 1: Signature-strip "last4  CVV" (e.g., "4408 386") works even without CVV text.
+        if (cardNumber.length >= 4) {
+            val last4 = cardNumber.takeLast(4)
+            val tailPlusCvvRegex = Regex("""(?<!\d)$last4\s+(\d{3})(?!\d)""")
+            for (line in lines.asReversed()) {
+                val m = tailPlusCvvRegex.find(line)
+                if (m != null) {
+                    val code = m.groupValues[1]
+                    if (code != "000" && (expiryDigits.isBlank() || !expiryDigits.contains(code))) {
+                        return code
+                    }
+                }
+            }
+        }
+
+        // Pattern 2: Standalone pure 3-digit line (common on cards with no CVV label printed).
         for (line in lines.asReversed()) {
-            val cleaned = line.replace(" ", "")
+            val compact = line.replace(" ", "")
+            if (pureThreeDigitLineRegex.matches(compact)) {
+                if (compact != "000" &&
+                    (cardNumber.isBlank() || !cardNumber.contains(compact)) &&
+                    (expiryDigits.isBlank() || !expiryDigits.contains(compact))
+                ) {
+                    return compact
+                }
+            }
+        }
+
+        if (!isBackSide) return ""
+
+        // Pattern 3: Back-side contextual fallback, stripping service hotlines & phone numbers first.
+        for (line in lines.asReversed()) {
+            val stripped = phoneFragmentRegex.replace(line, " ")
+            val cleaned = stripped.replace(" ", "")
             if (cleaned.startsWith("400") || cleaned.startsWith("800") || cleaned.startsWith("955") || cleaned.startsWith("95")) {
                 continue
             }
-            val matches = standaloneThreeDigitRegex.findAll(line)
+            val matches = standaloneThreeDigitRegex.findAll(stripped)
                 .map { it.groupValues[1] }
                 .filter { code ->
                     code != "000" &&
