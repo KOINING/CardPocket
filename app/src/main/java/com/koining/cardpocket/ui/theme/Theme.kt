@@ -94,7 +94,10 @@ fun CardPocketTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides darkTheme,
+        androidx.compose.material3.LocalContentColor provides colorScheme.onBackground
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,

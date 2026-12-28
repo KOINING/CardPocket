@@ -485,7 +485,7 @@ fun SettingsScreen(
                         }
                         ListItem(
                             colors = transparentListColors,
-                            headlineContent = { Text("深色模式") },
+                            headlineContent = { Text("外观模式") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.DarkMode,
@@ -675,7 +675,7 @@ fun SettingsScreen(
             mutableStateOf(settings.themeMode)
         }
         com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "深色模式",
+            title = "外观模式",
             onDismissRequest = { showThemeModeDialog = false },
             confirmText = "确定",
             dismissText = "取消",
