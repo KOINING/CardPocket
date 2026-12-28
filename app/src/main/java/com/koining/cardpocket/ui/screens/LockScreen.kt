@@ -115,6 +115,15 @@ fun LockScreen(
         mutableStateOf(!hasVault || !anyBiometricReady)
     }
     var showMoreOptionsSheet by remember { mutableStateOf(false) }
+    var autoTriggeredBiometric by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(hasVault, anyBiometricReady, isLoading, isLockedOut) {
+        if (!autoTriggeredBiometric && hasVault && anyBiometricReady && !isLoading && !isLockedOut && !usePasswordMode) {
+            autoTriggeredBiometric = true
+            kotlinx.coroutines.delay(220L)
+            onFingerprintUnlock()
+        }
+    }
 
     val displayError = when {
         isLockedOut -> com.koining.cardpocket.security.LockoutGuard.formatCooldownText(remainingCooldownSec)
