@@ -109,16 +109,26 @@ fun AiSettingsScreen(
     }
 
     var enabled by remember(initialConfig) { mutableStateOf(initialConfig.enabled) }
-    var providerName by remember(initialConfig) { mutableStateOf(initialConfig.providerName.ifBlank { "OpenAI 兼容" }) }
+    val initProviderName = initialConfig.providerName.ifBlank { "OpenAI 兼容" }
+    val initPreset = AI_PROVIDER_PRESETS.find { it.name == initProviderName }
+    var providerName by remember(initialConfig) { mutableStateOf(initProviderName) }
     val maxTemperature = remember(providerName) {
         AI_PROVIDER_PRESETS.find { it.name == providerName }?.maxTemperature ?: 2.0f
     }
-    var baseUrl by remember(initialConfig) { mutableStateOf(initialConfig.baseUrl) }
+    var baseUrl by remember(initialConfig) {
+        mutableStateOf(
+            initialConfig.baseUrl.ifBlank { initPreset?.baseUrl.orEmpty() }
+        )
+    }
     var apiKey by remember(initialConfig) { mutableStateOf(initialConfig.apiKey) }
-    var modelName by remember(initialConfig) { mutableStateOf(initialConfig.modelName) }
+    var modelName by remember(initialConfig) {
+        mutableStateOf(
+            initialConfig.modelName.ifBlank { initPreset?.defaultModel.orEmpty() }
+        )
+    }
     var systemPrompt by remember(initialConfig) { mutableStateOf(initialConfig.systemPrompt) }
     var temperature by remember(initialConfig) {
-        val initMax = AI_PROVIDER_PRESETS.find { it.name == initialConfig.providerName.ifBlank { "OpenAI 兼容" } }?.maxTemperature ?: 2.0f
+        val initMax = initPreset?.maxTemperature ?: 2.0f
         mutableFloatStateOf(initialConfig.temperature.coerceIn(0f, initMax))
     }
 
@@ -413,37 +423,42 @@ fun AiSettingsScreen(
                                             shape = RoundedCornerShape(20.dp),
                                             containerColor = if (isDark) Color(0xFF2C2C2E) else Color.White,
                                             tonalElevation = 0.dp,
-                                            shadowElevation = 14.dp,
+                                            shadowElevation = 0.dp,
                                             border = BorderStroke(
                                                 width = 1.dp,
                                                 color = if (isDark) {
-                                                    Color.White.copy(alpha = 0.12f)
+                                                    Color.White.copy(alpha = 0.14f)
                                                 } else {
-                                                    Color.Black.copy(alpha = 0.06f)
+                                                    Color.Black.copy(alpha = 0.08f)
                                                 }
                                             ),
                                             modifier = Modifier
-                                                .widthIn(min = 210.dp, max = 290.dp)
-                                                .heightIn(max = 320.dp)
+                                                .widthIn(min = 268.dp, max = 268.dp)
+                                                .heightIn(min = 104.dp, max = 320.dp)
                                         ) {
                                             when {
                                                 isFetchingModels -> {
-                                                    Row(
+                                                    Box(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
+                                                            .heightIn(min = 104.dp)
                                                             .padding(horizontal = 16.dp, vertical = 18.dp),
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
+                                                        contentAlignment = Alignment.CenterStart
                                                     ) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier.size(18.dp),
-                                                            strokeWidth = 2.dp
-                                                        )
-                                                        Text(
-                                                            text = "正在查询可用模型...",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier.size(18.dp),
+                                                                strokeWidth = 2.dp
+                                                            )
+                                                            Text(
+                                                                text = "正在查询可用模型...",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
                                                     }
                                                 }
 
@@ -451,8 +466,9 @@ fun AiSettingsScreen(
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
+                                                            .heightIn(min = 104.dp)
                                                             .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
                                                     ) {
                                                         Text(
                                                             text = fetchModelsError ?: "查询失败",
