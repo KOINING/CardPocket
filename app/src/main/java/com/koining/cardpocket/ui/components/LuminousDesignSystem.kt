@@ -273,8 +273,17 @@ val LocalSharedTransitionScope = androidx.compose.runtime.compositionLocalOf<and
 
 val LocalNavAnimatedVisibilityScope = androidx.compose.runtime.compositionLocalOf<androidx.compose.animation.AnimatedVisibilityScope?> { null }
 
+/**
+ * Carries the card ID currently returning from ItemDetailScreen to Home so stacked
+ * bank cards positioned in front of it can keep their correct z-order during transition.
+ */
+val LocalReturningBankCardId = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-fun Modifier.sharedBankCardTransition(cardId: String): Modifier = composed {
+fun Modifier.sharedBankCardTransition(
+    cardId: String,
+    zIndexInOverlay: Float = 0f
+): Modifier = composed {
     val sharedScope = LocalSharedTransitionScope.current ?: return@composed this
     val animatedScope = LocalNavAnimatedVisibilityScope.current ?: return@composed this
     with(sharedScope) {
@@ -288,6 +297,7 @@ fun Modifier.sharedBankCardTransition(cardId: String): Modifier = composed {
                 )
             },
             resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.ScaleToBounds(),
+            zIndexInOverlay = zIndexInOverlay,
             clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(24.dp))
         )
     }

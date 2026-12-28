@@ -38,6 +38,7 @@ private val EXPANDED_STEP = 230.dp
  *   and tapping any exposed card header opens that card's detail screen directly.
  * - Tapping the white-bg/black-text "展开全部 / 收起" pill animates all cards with ColorOS 17 spring physics.
  */
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 fun StackedBankCardDeck(
     bankCards: List<VaultItem>,
@@ -98,6 +99,14 @@ fun StackedBankCardDeck(
                 .height(animatedHeight)
         ) {
             val lastIdx = bankCards.lastIndex
+            val sharedScope = LocalSharedTransitionScope.current
+            val returningCardId = LocalReturningBankCardId.current
+            val returningIndex = if (!isExpanded && returningCardId != null) {
+                bankCards.indexOfFirst { it.id == returningCardId }
+            } else {
+                -1
+            }
+
             bankCards.forEachIndexed { index, item ->
                 val bankData = item.bankCard ?: return@forEachIndexed
                 val targetOffsetY = if (isExpanded) {
@@ -125,6 +134,21 @@ fun StackedBankCardDeck(
                     label = "card_scale_$index"
                 )
 
+                val overlayFrontModifier = if (
+                    !isExpanded &&
+                    returningIndex in 0 until index &&
+                    sharedScope != null
+                ) {
+                    with(sharedScope) {
+                        Modifier.renderInSharedTransitionScopeOverlay(
+                            renderInOverlay = { isTransitionActive },
+                            zIndexInOverlay = index.toFloat()
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+
                 BankCardVisual(
                     title = item.title,
                     bankCard = bankData,
@@ -139,11 +163,15 @@ fun StackedBankCardDeck(
                     modifier = Modifier
                         .offset(y = offsetY)
                         .zIndex(index.toFloat())
+                        .then(overlayFrontModifier)
                         .graphicsLayer {
                             scaleX = cardScale
                             scaleY = cardScale
                         }
-                        .sharedBankCardTransition(item.id)
+                        .sharedBankCardTransition(
+                            cardId = item.id,
+                            zIndexInOverlay = if (!isExpanded) index.toFloat() else 0f
+                        )
                 )
             }
         }

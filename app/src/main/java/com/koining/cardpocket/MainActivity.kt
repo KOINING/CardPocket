@@ -215,9 +215,20 @@ private fun CardPocketAppRoot(
                 }
             )
         } else {
+            val lastScreenRef = remember { mutableStateOf(uiState.currentScreen) }
+            val returningBankCardId = remember(uiState.currentScreen) {
+                val prev = lastScreenRef.value
+                lastScreenRef.value = uiState.currentScreen
+                if (prev is AppScreen.Detail && uiState.currentScreen == AppScreen.Home) {
+                    prev.itemId
+                } else {
+                    null
+                }
+            }
             SharedTransitionLayout {
                 CompositionLocalProvider(
-                    com.koining.cardpocket.ui.components.LocalSharedTransitionScope provides this@SharedTransitionLayout
+                    com.koining.cardpocket.ui.components.LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                    com.koining.cardpocket.ui.components.LocalReturningBankCardId provides returningBankCardId
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val screenWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
