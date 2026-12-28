@@ -176,7 +176,7 @@ class BiometricKeyManager(private val context: Context) {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setNegativeButtonText("使用主密码")
+            .setNegativeButtonText("使用密码")
             .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
 
