@@ -207,17 +207,25 @@ fun Modifier.islandContourGlow(
         } else {
             val bloomBrush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = (0.65f * intensity).coerceIn(0f, 1f)),
-                    0.50f to Color.White.copy(alpha = (0.20f * intensity).coerceIn(0f, 1f)),
-                    1.00f to Color.White.copy(alpha = (0.55f * intensity).coerceIn(0f, 1f))
+                    0.00f to Color.White.copy(alpha = (0.72f * intensity).coerceIn(0f, 1f)),
+                    0.50f to Color.White.copy(alpha = (0.18f * intensity).coerceIn(0f, 1f)),
+                    1.00f to Color.White.copy(alpha = (0.60f * intensity).coerceIn(0f, 1f))
                 )
             )
             val rimBrush = Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.00f to Color.White.copy(alpha = (1.00f * intensity).coerceIn(0f, 1f)),
-                    0.35f to Color.White.copy(alpha = (0.82f * intensity).coerceIn(0f, 1f)),
-                    0.55f to Color.White.copy(alpha = (0.72f * intensity).coerceIn(0f, 1f)),
+                    0.35f to Color.White.copy(alpha = (0.86f * intensity).coerceIn(0f, 1f)),
+                    0.55f to Color.White.copy(alpha = (0.76f * intensity).coerceIn(0f, 1f)),
                     1.00f to Color.White.copy(alpha = (0.98f * intensity).coerceIn(0f, 1f))
+                )
+            )
+            // Subtle directional optical edge so the luminous white rim remains crisp on #FFFFFF buttons
+            val edgeBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.Black.copy(alpha = (0.045f * intensity).coerceIn(0f, 1f)),
+                    0.45f to Color.Black.copy(alpha = (0.085f * intensity).coerceIn(0f, 1f)),
+                    1.00f to Color.Black.copy(alpha = (0.11f * intensity).coerceIn(0f, 1f))
                 )
             )
             drawOutline(
@@ -232,8 +240,8 @@ fun Modifier.islandContourGlow(
             )
             drawOutline(
                 outline = outline,
-                color = Color.Black.copy(alpha = 0.05f * intensity),
-                style = Stroke(width = 0.6.dp.toPx())
+                brush = edgeBrush,
+                style = Stroke(width = 0.75.dp.toPx())
             )
         }
     }
@@ -1963,7 +1971,13 @@ fun LuminousPillButton(
             .clip(CircleShape)
             .background(bgColor)
             .then(
-                if (showSubtleBorder) {
+                if (LocalLuminousEffectEnabled.current) {
+                    Modifier.islandContourGlow(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        intensity = if (pressed) 0.65f else if (showSubtleBorder) 1.0f else 0.90f
+                    )
+                } else if (showSubtleBorder) {
                     Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
                 } else {
                     Modifier
