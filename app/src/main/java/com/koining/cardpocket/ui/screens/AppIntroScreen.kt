@@ -65,7 +65,8 @@ import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun AppIntroScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenOnboarding: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val scrollState = rememberScrollState()
@@ -208,6 +209,14 @@ fun AppIntroScreen(
                 ) {
                     ThemeAppearanceIllustration(isDark = isDark)
                 }
+
+                com.koining.cardpocket.ui.components.LuminousPillButton(
+                    text = "重看新手引导",
+                    leadingIcon = Icons.Filled.AutoAwesome,
+                    height = 46.dp,
+                    onClick = onOpenOnboarding,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
             }

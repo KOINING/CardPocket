@@ -50,6 +50,7 @@ sealed interface AppScreen {
     data object VersionInfo : AppScreen
     data object AppIntro : AppScreen
     data object UnlockHistory : AppScreen
+    data object SecurityProtection : AppScreen
     data object AiSettings : AppScreen
     data object ToolsHub : AppScreen
     data object Subscriptions : AppScreen

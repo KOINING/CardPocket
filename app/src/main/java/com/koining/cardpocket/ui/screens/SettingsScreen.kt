@@ -93,6 +93,7 @@ fun SettingsScreen(
     onOpenVersionInfo: () -> Unit = {},
     onOpenAppIntro: () -> Unit = {},
     onOpenUnlockHistory: () -> Unit = {},
+    onOpenSecurityProtection: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
     aiConfigured: Boolean = false,
     onOpenOnboarding: () -> Unit = {},
@@ -106,15 +107,14 @@ fun SettingsScreen(
     val context = LocalContext.current
 
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
-    var showAutoLockDialog by remember { mutableStateOf(false) }
     var showThemeModeDialog by remember { mutableStateOf(false) }
-    var showClipboardClearDialog by remember { mutableStateOf(false) }
 
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -225,48 +225,10 @@ fun SettingsScreen(
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
 
-                        val autoLockLabel = when (settings.autoLockMinutes) {
-                            1 -> "1分钟"
-                            3 -> "3分钟"
-                            5 -> "5分钟"
-                            15 -> "15分钟"
-                            0 -> "关闭"
-                            else -> "${settings.autoLockMinutes}分钟"
-                        }
                         ListItem(
                             colors = transparentListColors,
-                            headlineContent = { Text("无操作自动锁定") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.Timer,
-                                    tint = Color(0xFFFF9500)
-                                )
-                            },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = autoLockLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable { showAutoLockDialog = true }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("切至后台立即锁定") },
+                            headlineContent = { Text("锁定与安全保护") },
+                            supportingContent = { Text("自动锁定、防截屏、剪贴板清理与解锁记录") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.PhonelinkLock,
@@ -274,79 +236,13 @@ fun SettingsScreen(
                                 )
                             },
                             trailingContent = {
-                                com.koining.cardpocket.ui.components.LuminousSwitch(
-                                    checked = settings.lockOnBackground,
-                                    onCheckedChange = { checked ->
-                                        onUpdateSettings { it.copy(lockOnBackground = checked) }
-                                    }
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
-                            modifier = Modifier.clickable {
-                                onUpdateSettings { it.copy(lockOnBackground = !settings.lockOnBackground) }
-                            }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("禁止截屏与录屏保护") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.VisibilityOff,
-                                    tint = Color(0xFF00BFA5)
-                                )
-                            },
-                            trailingContent = {
-                                com.koining.cardpocket.ui.components.LuminousSwitch(
-                                    checked = settings.preventScreenshots,
-                                    onCheckedChange = { checked ->
-                                        onUpdateSettings { it.copy(preventScreenshots = checked) }
-                                    }
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                onUpdateSettings { it.copy(preventScreenshots = !settings.preventScreenshots) }
-                            }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        val clipboardClearLabel = when (settings.clipboardAutoClearSeconds) {
-                            15 -> "15秒"
-                            30 -> "30秒"
-                            60 -> "60秒"
-                            120 -> "2分钟"
-                            0 -> "关闭"
-                            else -> "${settings.clipboardAutoClearSeconds}秒"
-                        }
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("剪贴板自动清理") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.ContentPasteOff,
-                                    tint = Color(0xFF0EA5E9)
-                                )
-                            },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = clipboardClearLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable { showClipboardClearDialog = true }
+                            modifier = Modifier.clickable { onOpenSecurityProtection() }
                         )
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
@@ -369,43 +265,32 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.clickable { showChangePasswordDialog = true }
                         )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("解锁记录") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.History,
-                                    tint = Color(0xFF64748B)
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            modifier = Modifier.clickable { onOpenUnlockHistory() }
-                        )
                     }
                 }
 
                 Text(
-                    text = "体检与数据管理",
+                    text = "数据与备份",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
 
+                val backupStatusLabel = remember(settings.lastBackupAt) {
+                    if (settings.lastBackupAt <= 0L) {
+                        "从未备份"
+                    } else {
+                        val days = ((System.currentTimeMillis() - settings.lastBackupAt) / (24L * 60L * 60L * 1000L))
+                            .coerceAtLeast(0L)
+                        if (days == 0L) "今天已备份" else "${days}天前"
+                    }
+                }
+
                 LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ListItem(
                             colors = transparentListColors,
-                            headlineContent = { Text("密码安全体检中心") },
+                            headlineContent = { Text("安全体检") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.Security,
@@ -463,47 +348,7 @@ fun SettingsScreen(
 
                         ListItem(
                             colors = transparentListColors,
-                            headlineContent = { Text("新手引导") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.AutoAwesome,
-                                    tint = Color(0xFF8B5CF6)
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            modifier = Modifier.clickable { onOpenOnboarding() }
-                        )
-                    }
-                }
-
-                Text(
-                    text = "离线加密备份",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val backupStatusLabel = remember(settings.lastBackupAt) {
-                            if (settings.lastBackupAt <= 0L) {
-                                "从未备份"
-                            } else {
-                                val days = ((System.currentTimeMillis() - settings.lastBackupAt) / (24L * 60L * 60L * 1000L))
-                                    .coerceAtLeast(0L)
-                                if (days == 0L) "今天已备份" else "${days}天前"
-                            }
-                        }
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("导出加密备份文件 (.cpbak)") },
+                            headlineContent = { Text("备份与恢复") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.Upload,
@@ -527,36 +372,13 @@ fun SettingsScreen(
                                     )
                                 }
                             },
-                            modifier = Modifier.clickable { showExportDialog = true }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("从加密备份文件导入") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.Download,
-                                    tint = Color(0xFF0891B2)
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                importFileLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                            }
+                            modifier = Modifier.clickable { showBackupDialog = true }
                         )
                     }
                 }
 
                 Text(
-                    text = "主题外观",
+                    text = "外观与扩展",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -603,7 +425,7 @@ fun SettingsScreen(
 
                         ListItem(
                             colors = transparentListColors,
-                            headlineContent = { Text("凝光视效（轮廓流光）") },
+                            headlineContent = { Text("凝光视效") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.BlurOn,
@@ -622,47 +444,38 @@ fun SettingsScreen(
                                 onUpdateSettings { it.copy(luminousEffectEnabled = !settings.luminousEffectEnabled) }
                             }
                         )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("AI 设置") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.AutoAwesome,
+                                    tint = Color(0xFF8B5CF6)
+                                )
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (aiConfigured) "已配置" else "未配置",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (aiConfigured) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { onOpenAiSettings() }
+                        )
                     }
-                }
-
-                Text(
-                    text = "智能与扩展",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
-                    ListItem(
-                        colors = transparentListColors,
-                        headlineContent = { Text("AI 设置") },
-                        supportingContent = { Text("配置 API Key、接口地址与模型参数（本地加密保存）") },
-                        leadingContent = {
-                            SettingsIconBadge(
-                                icon = Icons.Filled.AutoAwesome,
-                                tint = Color(0xFF8B5CF6)
-                            )
-                        },
-                        trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = if (aiConfigured) "已配置" else "未配置",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (aiConfigured) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        modifier = Modifier.clickable { onOpenAiSettings() }
-                    )
                 }
 
                 Text(
@@ -761,51 +574,79 @@ fun SettingsScreen(
         }
     }
 
-    if (showAutoLockDialog) {
+    if (showBackupDialog) {
         val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
         val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
-        val options = listOf(1 to "1分钟", 3 to "3分钟", 5 to "5分钟", 15 to "15分钟", 0 to "关闭")
-        var pendingMinutes by remember(settings.autoLockMinutes) {
-            mutableStateOf(settings.autoLockMinutes)
+        val lastBackupDesc = if (settings.lastBackupAt <= 0L) {
+            "尚未导出过备份"
+        } else {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            "上次备份：${fmt.format(Date(settings.lastBackupAt))}"
         }
         com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "无操作自动锁定",
-            onDismissRequest = { showAutoLockDialog = false },
-            confirmText = "确定",
-            dismissText = "取消",
-            onConfirm = {
-                onUpdateSettings { it.copy(autoLockMinutes = pendingMinutes) }
-                showAutoLockDialog = false
-            }
+            title = "备份与恢复",
+            onDismissRequest = { showBackupDialog = false },
+            confirmText = "关闭",
+            onConfirm = { showBackupDialog = false }
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(cardBg)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                options.forEachIndexed { idx, (mins, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { pendingMinutes = mins }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (pendingMinutes == mins) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        com.koining.cardpocket.ui.components.LuminousRadioCircle(
-                            selected = pendingMinutes == mins
-                        )
-                    }
-                    if (idx < options.lastIndex) {
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-                    }
+                Text(
+                    text = lastBackupDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                ) {
+                    ListItem(
+                        colors = transparentListColors,
+                        headlineContent = { Text("导出加密备份文件 (.cpbak)") },
+                        leadingContent = {
+                            SettingsIconBadge(
+                                icon = Icons.Filled.Upload,
+                                tint = Color(0xFF2563EB)
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            showBackupDialog = false
+                            showExportDialog = true
+                        }
+                    )
+                    com.koining.cardpocket.ui.components.LuminousDivider()
+                    ListItem(
+                        colors = transparentListColors,
+                        headlineContent = { Text("从加密备份文件导入") },
+                        leadingContent = {
+                            SettingsIconBadge(
+                                icon = Icons.Filled.Download,
+                                tint = Color(0xFF0891B2)
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            showBackupDialog = false
+                            importFileLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                        }
+                    )
                 }
             }
         }
@@ -855,56 +696,6 @@ fun SettingsScreen(
                         )
                         com.koining.cardpocket.ui.components.LuminousRadioCircle(
                             selected = pendingMode == mode
-                        )
-                    }
-                    if (idx < options.lastIndex) {
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-                    }
-                }
-            }
-        }
-    }
-
-    if (showClipboardClearDialog) {
-        val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
-        val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
-        val options = listOf(15 to "15秒", 30 to "30秒", 60 to "60秒", 120 to "2分钟", 0 to "关闭")
-        var pendingSeconds by remember(settings.clipboardAutoClearSeconds) {
-            mutableStateOf(settings.clipboardAutoClearSeconds)
-        }
-        com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "剪贴板自动清理",
-            onDismissRequest = { showClipboardClearDialog = false },
-            confirmText = "确定",
-            dismissText = "取消",
-            onConfirm = {
-                onUpdateSettings { it.copy(clipboardAutoClearSeconds = pendingSeconds) }
-                showClipboardClearDialog = false
-            }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(cardBg)
-            ) {
-                options.forEachIndexed { idx, (secs, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { pendingSeconds = secs }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (pendingSeconds == secs) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        com.koining.cardpocket.ui.components.LuminousRadioCircle(
-                            selected = pendingSeconds == secs
                         )
                     }
                     if (idx < options.lastIndex) {
