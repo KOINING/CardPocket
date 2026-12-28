@@ -483,6 +483,7 @@ private fun RenderAppScreen(
                 onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
                 onOpenVersionInfo = { viewModel.navigateTo(AppScreen.VersionInfo) },
                 onOpenAppIntro = { viewModel.navigateTo(AppScreen.AppIntro) },
+                onOpenUnlockHistory = { viewModel.navigateTo(AppScreen.UnlockHistory) },
                 onOpenOnboarding = viewModel::openOnboarding,
                 onChangeMasterPassword = viewModel::changeMasterPassword,
                 onBuildBackup = viewModel::buildEncryptedBackup,
@@ -522,6 +523,17 @@ private fun RenderAppScreen(
         AppScreen.AppIntro -> {
             com.koining.cardpocket.ui.screens.AppIntroScreen(
                 onBack = { viewModel.navigateBack() }
+            )
+        }
+
+        AppScreen.UnlockHistory -> {
+            com.koining.cardpocket.ui.screens.UnlockHistoryScreen(
+                unlockHistory = uiState.settings.unlockHistory,
+                onBack = { viewModel.navigateBack() },
+                onClearHistory = {
+                    viewModel.updateSettings { it.copy(unlockHistory = emptyList()) }
+                    viewModel.notifyMessage("已清空解锁记录")
+                }
             )
         }
     }

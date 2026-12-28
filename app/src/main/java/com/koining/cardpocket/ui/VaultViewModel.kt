@@ -49,6 +49,7 @@ sealed interface AppScreen {
     data object Trash : AppScreen
     data object VersionInfo : AppScreen
     data object AppIntro : AppScreen
+    data object UnlockHistory : AppScreen
 }
 
 data class VaultUiState(

@@ -92,6 +92,7 @@ fun SettingsScreen(
     onOpenTrash: () -> Unit,
     onOpenVersionInfo: () -> Unit = {},
     onOpenAppIntro: () -> Unit = {},
+    onOpenUnlockHistory: () -> Unit = {},
     onOpenOnboarding: () -> Unit = {},
     onBackupExported: () -> Unit = {},
     onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
@@ -112,7 +113,6 @@ fun SettingsScreen(
     var showAutoLockDialog by remember { mutableStateOf(false) }
     var showThemeModeDialog by remember { mutableStateOf(false) }
     var showClipboardClearDialog by remember { mutableStateOf(false) }
-    var showUnlockHistoryDialog by remember { mutableStateOf(false) }
 
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -370,39 +370,23 @@ fun SettingsScreen(
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
 
-                        val failedCount = settings.unlockHistory.count { !it.success }
-                        val unlockLogLabel = when {
-                            settings.unlockHistory.isEmpty() -> "暂无记录"
-                            failedCount > 0 -> "含 $failedCount 次失败"
-                            else -> "无异常"
-                        }
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("解锁记录") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.History,
-                                    tint = if (failedCount > 0) Color(0xFFEF4444) else Color(0xFF64748B)
+                                    tint = Color(0xFF64748B)
                                 )
                             },
                             trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = unlockLogLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (failedCount > 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             },
-                            modifier = Modifier.clickable { showUnlockHistoryDialog = true }
+                            modifier = Modifier.clickable { onOpenUnlockHistory() }
                         )
                     }
                 }
@@ -883,89 +867,6 @@ fun SettingsScreen(
                     }
                     if (idx < options.lastIndex) {
                         com.koining.cardpocket.ui.components.LuminousDivider()
-                    }
-                }
-            }
-        }
-    }
-
-    if (showUnlockHistoryDialog) {
-        val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
-        val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
-        val formatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
-        com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "解锁记录",
-            onDismissRequest = { showUnlockHistoryDialog = false },
-            confirmText = if (settings.unlockHistory.isNotEmpty()) "清空记录" else "关闭",
-            isDestructiveConfirm = settings.unlockHistory.isNotEmpty(),
-            dismissText = if (settings.unlockHistory.isNotEmpty()) "关闭" else "",
-            onConfirm = {
-                if (settings.unlockHistory.isNotEmpty()) {
-                    onUpdateSettings { it.copy(unlockHistory = emptyList()) }
-                    onNotify("已清空解锁记录")
-                }
-                showUnlockHistoryDialog = false
-            }
-        ) {
-            if (settings.unlockHistory.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cardBg)
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "暂无解锁记录",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cardBg)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    settings.unlockHistory.forEachIndexed { idx, entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "${entry.method} · ${if (entry.success) "解锁成功" else "验证失败"}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (entry.success) MaterialTheme.colorScheme.onSurface else Color(0xFFEF4444)
-                                )
-                                Text(
-                                    text = formatter.format(Date(entry.timestampMillis)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                text = if (entry.success) "成功" else "失败",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (entry.success) Color(0xFF10B981) else Color(0xFFEF4444),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background((if (entry.success) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        if (idx < settings.unlockHistory.lastIndex) {
-                            com.koining.cardpocket.ui.components.LuminousDivider()
-                        }
                     }
                 }
             }
