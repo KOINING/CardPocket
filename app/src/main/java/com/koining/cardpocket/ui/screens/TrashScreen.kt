@@ -30,15 +30,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.VaultItem
 import com.koining.cardpocket.ui.VaultViewModel
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
-import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import java.util.concurrent.TimeUnit
 
@@ -73,6 +76,7 @@ fun TrashScreen(
                         if (trashedItems.isNotEmpty()) {
                             com.koining.cardpocket.ui.components.FloatingGlassTextButton(
                                 text = "清空",
+                                height = 44.dp,
                                 onClick = { showEmptyConfirm = true }
                             )
                         }
@@ -133,13 +137,15 @@ fun TrashScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
+                                val isDark = isSystemInDarkTheme()
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                                    LiquidGlassPrimaryButton(
                                         text = "恢复",
                                         leadingIcon = Icons.Filled.Restore,
+                                        height = 44.dp,
                                         onClick = { onRestore(item.id) },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -147,6 +153,8 @@ fun TrashScreen(
                                         text = "彻底删除",
                                         leadingIcon = Icons.Filled.DeleteForever,
                                         textColor = MaterialTheme.colorScheme.error,
+                                        containerColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F5),
+                                        height = 44.dp,
                                         onClick = { onDeletePermanently(item.id) },
                                         modifier = Modifier.weight(1f)
                                     )
