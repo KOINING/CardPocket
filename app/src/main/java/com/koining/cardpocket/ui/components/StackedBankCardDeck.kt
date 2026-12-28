@@ -2,7 +2,6 @@ package com.koining.cardpocket.ui.components
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -124,14 +122,14 @@ fun StackedBankCardDeck(
                 )
 
                 val depthFromFront = (lastIdx - index).coerceAtMost(4)
-                val targetScale = if (isExpanded) 1f else (1f - depthFromFront * 0.018f)
-                val cardScale by animateFloatAsState(
-                    targetValue = targetScale,
+                val targetInset = if (isExpanded) 0.dp else (3.5.dp * depthFromFront)
+                val horizontalInset by animateDpAsState(
+                    targetValue = targetInset,
                     animationSpec = spring(
                         dampingRatio = 0.80f,
                         stiffness = Spring.StiffnessMediumLow
                     ),
-                    label = "card_scale_$index"
+                    label = "card_inset_$index"
                 )
 
                 val overlayFrontModifier = if (
@@ -162,12 +160,9 @@ fun StackedBankCardDeck(
                     onCopyCardNumber = { onCopyCardNumber(bankData.cardNumber) },
                     modifier = Modifier
                         .offset(y = offsetY)
+                        .padding(horizontal = horizontalInset)
                         .zIndex(index.toFloat())
                         .then(overlayFrontModifier)
-                        .graphicsLayer {
-                            scaleX = cardScale
-                            scaleY = cardScale
-                        }
                         .sharedBankCardTransition(
                             cardId = item.id,
                             zIndexInOverlay = if (!isExpanded) index.toFloat() else 0f
