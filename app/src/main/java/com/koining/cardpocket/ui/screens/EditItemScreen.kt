@@ -30,7 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -705,7 +705,7 @@ fun EditItemScreen(
                             Row {
                                 IconButton(onClick = { showGeneratorDialog = true }) {
                                     Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
+                                        imageVector = Icons.Filled.Casino,
                                         contentDescription = "生成强密码",
                                         tint = MaterialTheme.colorScheme.primary
                                     )
@@ -844,7 +844,7 @@ fun EditItemScreen(
                             Row {
                                 IconButton(onClick = { showGeneratorDialog = true }) {
                                     Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
+                                        imageVector = Icons.Filled.Casino,
                                         contentDescription = "生成强密码",
                                         tint = MaterialTheme.colorScheme.primary
                                     )
