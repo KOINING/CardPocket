@@ -430,7 +430,10 @@ private fun SubscriptionEditorDialog(
                             .weight(1f)
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (selected) activeBg else Color.Transparent)
-                            .clickable { cycle = option }
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) { cycle = option }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {

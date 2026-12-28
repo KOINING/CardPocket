@@ -626,7 +626,10 @@ private fun LedgerEditorDialog(
                             .weight(1f)
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (selected) activeBg else Color.Transparent)
-                            .clickable {
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) {
                                 type = option
                                 val nextCats = if (option == LedgerType.EXPENSE) EXPENSE_CATEGORIES else INCOME_CATEGORIES
                                 if (category !in nextCats) category = nextCats.first()
