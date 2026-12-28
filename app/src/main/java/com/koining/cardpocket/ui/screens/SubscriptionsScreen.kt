@@ -404,33 +404,54 @@ private fun SubscriptionEditorDialog(
                 value = name,
                 onValueChange = { name = it },
                 label = "服务名称 *",
-                onCard = true
+                onCard = isDark
             )
             LuminousTextField(
                 value = amountText,
                 onValueChange = { amountText = it },
                 label = "金额（元）*",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                onCard = true
+                onCard = isDark
             )
+            val trackBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE6E6EC)
+            val activeBg = if (isDark) Color(0xFF48484A) else Color.White
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(trackBg)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 BillingCycle.entries.forEach { option ->
-                    LiquidGlassChip(
-                        label = option.displayName,
-                        selected = cycle == option,
-                        onClick = { cycle = option },
-                        modifier = Modifier.weight(1f)
-                    )
+                    val selected = cycle == option
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) activeBg else Color.Transparent)
+                            .clickable { cycle = option }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option.displayName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
             }
             LuminousTextField(
                 value = nextBillingDate,
                 onValueChange = { nextBillingDate = it },
                 label = "下次扣费日 (YYYY-MM-DD)",
-                onCard = true
+                onCard = isDark
             )
             if (bankCardTitles.isNotEmpty()) {
                 Row(
@@ -473,7 +494,7 @@ private fun SubscriptionEditorDialog(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "备注（可选）",
-                onCard = true
+                onCard = isDark
             )
         }
     }

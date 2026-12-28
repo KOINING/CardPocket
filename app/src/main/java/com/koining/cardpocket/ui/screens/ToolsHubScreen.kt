@@ -107,7 +107,7 @@ fun ToolsHubScreen(
                         title = "订阅管家",
                         subtitle = "自动续费与周期账单",
                         badgeText = if (subscriptions.isEmpty()) {
-                            "点击添加"
+                            null
                         } else {
                             "${subscriptions.size} 项 · ¥$monthlySubTotal/月"
                         },
@@ -121,7 +121,7 @@ fun ToolsHubScreen(
                         title = "储值次卡",
                         subtitle = "余额与次数消费追踪",
                         badgeText = when {
-                            prepaidCards.isEmpty() -> "点击添加"
+                            prepaidCards.isEmpty() -> null
                             prepaidCounts > 0 -> "¥$prepaidBalance · ${prepaidCounts}次"
                             else -> "${prepaidCards.size} 张 · ¥$prepaidBalance"
                         },
@@ -142,7 +142,7 @@ private fun ToolGridTile(
     iconTint: Color,
     title: String,
     subtitle: String,
-    badgeText: String,
+    badgeText: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -180,19 +180,21 @@ private fun ToolGridTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = iconTint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(iconTint.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = iconTint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(iconTint.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }

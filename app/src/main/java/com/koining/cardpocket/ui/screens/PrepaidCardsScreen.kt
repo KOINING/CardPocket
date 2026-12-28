@@ -1,6 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -526,23 +527,45 @@ private fun PrepaidCardEditorDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val isDark = LocalIsDarkTheme.current
             LuminousTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = "卡片名称 *",
-                onCard = true
+                onCard = isDark
             )
+            val trackBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE6E6EC)
+            val activeBg = if (isDark) Color(0xFF48484A) else Color.White
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(trackBg)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 PrepaidCardMode.entries.forEach { option ->
-                    LiquidGlassChip(
-                        label = option.displayName,
-                        selected = mode == option,
-                        onClick = { mode = option },
-                        modifier = Modifier.weight(1f)
-                    )
+                    val selected = mode == option
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) activeBg else Color.Transparent)
+                            .clickable { mode = option }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option.displayName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
             }
             LuminousTextField(
@@ -550,25 +573,25 @@ private fun PrepaidCardEditorDialog(
                 onValueChange = { balanceText = it },
                 label = if (mode == PrepaidCardMode.BALANCE) "当前余额（元）*" else "剩余次数 *",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                onCard = true
+                onCard = isDark
             )
             LuminousTextField(
                 value = merchant,
                 onValueChange = { merchant = it },
                 label = "门店/品牌（可选）",
-                onCard = true
+                onCard = isDark
             )
             LuminousTextField(
                 value = expiryDate,
                 onValueChange = { expiryDate = it },
                 label = "有效期（可选，如 2027-12-31）",
-                onCard = true
+                onCard = isDark
             )
             LuminousTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "备注（可选）",
-                onCard = true
+                onCard = isDark
             )
         }
     }
@@ -581,6 +604,7 @@ private fun AdjustBalanceDialog(
     onDismiss: () -> Unit,
     onConfirm: (amount: Double, note: String) -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val amount = amountText.toDoubleOrNull()
@@ -607,13 +631,13 @@ private fun AdjustBalanceDialog(
                 onValueChange = { amountText = it },
                 label = if (isTopUp) "充值金额（元）*" else "消费金额（元）*",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                onCard = true
+                onCard = isDark
             )
             LuminousTextField(
                 value = note,
                 onValueChange = { note = it },
                 label = "备注（可选）",
-                onCard = true
+                onCard = isDark
             )
         }
     }
