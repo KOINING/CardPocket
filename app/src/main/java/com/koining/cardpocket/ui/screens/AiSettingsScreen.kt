@@ -124,6 +124,11 @@ fun AiSettingsScreen(
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var fetchModelsError by remember { mutableStateOf<String?>(null) }
 
+    // Connection test state
+    var isTestingConnection by remember { mutableStateOf(false) }
+    var connectionTestMessage by remember { mutableStateOf<String?>(null) }
+    var connectionTestOk by remember { mutableStateOf<Boolean?>(null) }
+
     fun loadModels() {
         if (isFetchingModels) return
         fetchModelsError = null
@@ -137,6 +142,32 @@ fun AiSettingsScreen(
                 fetchModelsError = err.message ?: "获取模型列表失败"
             }
             isFetchingModels = false
+        }
+    }
+
+    fun runConnectionTest() {
+        if (isTestingConnection) return
+        isTestingConnection = true
+        connectionTestMessage = null
+        connectionTestOk = null
+        scope.launch {
+            val result = AiModelFetcher.testConnection(
+                baseUrl = baseUrl,
+                apiKey = apiKey,
+                modelName = modelName
+            )
+            result.onSuccess { info ->
+                connectionTestOk = true
+                connectionTestMessage = when (info.modelFound) {
+                    true -> "连接成功 · ${info.latencyMs} ms · 共 ${info.modelCount} 个模型，当前模型可用"
+                    false -> "连接成功 · ${info.latencyMs} ms · 共 ${info.modelCount} 个模型，未找到「${modelName.trim()}」"
+                    null -> "连接成功 · ${info.latencyMs} ms · 共 ${info.modelCount} 个模型"
+                }
+            }.onFailure { err ->
+                connectionTestOk = false
+                connectionTestMessage = err.message ?: "连接失败"
+            }
+            isTestingConnection = false
         }
     }
 
@@ -550,6 +581,36 @@ fun AiSettingsScreen(
                                 onValueChange = { temperature = it },
                                 valueRange = 0f..1.5f
                             )
+                        }
+
+                        LuminousDivider()
+
+                        LuminousPillButton(
+                            text = if (isTestingConnection) "测试中..." else "测试连接",
+                            height = 44.dp,
+                            showSubtleBorder = true,
+                            onClick = { runConnectionTest() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (connectionTestMessage != null) {
+                            val ok = connectionTestOk == true
+                            val statusColor = if (ok) Color(0xFF10B981) else Color(0xFFEF4444)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(statusColor.copy(alpha = 0.10f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = connectionTestMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = statusColor
+                                )
+                            }
                         }
                     }
                 }

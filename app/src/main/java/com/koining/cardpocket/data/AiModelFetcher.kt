@@ -48,6 +48,34 @@ object AiModelFetcher {
         return ids.toList().sorted()
     }
 
+    data class ConnectionTestResult(
+        val latencyMs: Long,
+        val modelCount: Int,
+        val modelFound: Boolean?
+    )
+
+    suspend fun testConnection(
+        baseUrl: String,
+        apiKey: String,
+        modelName: String
+    ): Result<ConnectionTestResult> = withContext(Dispatchers.IO) {
+        val startNanos = System.nanoTime()
+        fetchModels(baseUrl = baseUrl, apiKey = apiKey).map { models ->
+            val latencyMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(1L)
+            val targetModel = modelName.trim()
+            val found = if (targetModel.isNotEmpty()) {
+                models.any { it.equals(targetModel, ignoreCase = true) }
+            } else {
+                null
+            }
+            ConnectionTestResult(
+                latencyMs = latencyMs,
+                modelCount = models.size,
+                modelFound = found
+            )
+        }
+    }
+
     suspend fun fetchModels(baseUrl: String, apiKey: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatching {
