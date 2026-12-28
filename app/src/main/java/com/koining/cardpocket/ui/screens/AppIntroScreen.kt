@@ -149,12 +149,12 @@ fun AppIntroScreen(
                     }
                 }
 
-                // Feature 1: Stacked Bank Card Wallet & Seamless Transition
+                // Feature 1: Stacked Bank Card Wallet
                 IntroFeatureCard(
                     icon = Icons.Filled.CreditCard,
                     iconTint = Color(0xFF0066FF),
-                    title = "智能卡包与一镜到底",
-                    description = "银行卡支持堆叠收纳与展开浏览，自动识别发卡行与卡面配色；点击卡片直达详情，配备 SharedView Kit 一镜到底无缝转场。"
+                    title = "智能卡包管理",
+                    description = "银行卡支持堆叠收纳与展开浏览，自动识别发卡行与卡面配色；点击卡片直达详情，轻松管理还款日与到期提醒。"
                 ) {
                     WalletStackIllustration(isDark = isDark)
                 }
