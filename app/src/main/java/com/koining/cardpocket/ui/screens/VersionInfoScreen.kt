@@ -61,7 +61,6 @@ import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LuminousDivider
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
-import com.koining.cardpocket.ui.components.SharedViewKitBridge
 
 @Composable
 fun VersionInfoScreen(
@@ -145,26 +144,6 @@ fun VersionInfoScreen(
                                 icon = Icons.Filled.Security,
                                 text = "零联网零上传",
                                 tint = Color(0xFF0066FF)
-                            )
-                        }
-
-                        LuminousDivider(modifier = Modifier.padding(top = 6.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "一镜到底 (SharedView Kit)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = SharedViewKitBridge.statusLabel(),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
