@@ -84,4 +84,49 @@ class OcrCardParserTest {
         assertEquals("08/29", result.expiryDate)
         assertEquals("LI MING", result.holderName)
     }
+
+    @Test
+    fun parseBankCard_repairsEmbossedDigitConfusionsAndPrefersLuhnBinMatch() {
+        val raw = """
+            招商银行
+            62I4 83O1 88B8 6625
+            1234 5678 9012 3457
+            VALID THRU 09/29
+        """.trimIndent()
+
+        val result = OcrCardParser.parseBankCard(rawText = raw)
+        assertEquals("6214830188886625", result.cardNumber)
+        assertEquals(true, result.isCardNumberLuhnValid)
+        assertEquals("招商银行", result.bankName)
+    }
+
+    @Test
+    fun parseBankCard_mergesAdjacentSplitCardNumberLines() {
+        val raw = """
+            6214 8301
+            8888 6625
+        """.trimIndent()
+
+        val result = OcrCardParser.parseBankCard(rawText = raw)
+        assertEquals("6214830188886625", result.cardNumber)
+        assertEquals(true, result.isCardNumberLuhnValid)
+    }
+
+    @Test
+    fun parseBankCard_autoDetectsBackSideAndKeepsThemeNull() {
+        val raw = """
+            AUTHORIZED SIGNATURE
+            客户服务热线 95555
+            742
+        """.trimIndent()
+
+        val result = OcrCardParser.parseBankCard(
+            rawText = raw,
+            dominantTheme = CardColorTheme.CRIMSON,
+            isBackSide = null
+        )
+        assertEquals(true, result.isLikelyBackSide)
+        assertEquals("742", result.cvv)
+        assertNull(result.suggestedTheme)
+    }
 }

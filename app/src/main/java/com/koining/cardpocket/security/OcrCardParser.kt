@@ -2,11 +2,16 @@ package com.koining.cardpocket.security
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.koining.cardpocket.data.CardColorTheme
 import java.io.File
 import kotlin.math.max
@@ -21,18 +26,18 @@ data class BankCardOcrResult(
     val cardNetwork: String = "",
     val cardCategory: String = "",
     val binInfo: BankBinInfo? = null,
-    val suggestedTheme: CardColorTheme? = null
+    val suggestedTheme: CardColorTheme? = null,
+    val isCardNumberLuhnValid: Boolean = false,
+    val isLikelyBackSide: Boolean = false
 ) {
-    /** Human-readable list of recognized fields for toast feedback. */
-    fun recognizedFieldLabels(): List<String> = buildList {
-        if (cardNumber.isNotBlank()) add("卡号")
-        if (expiryDate.isNotBlank()) add("有效期")
-        if (cvv.isNotBlank()) add("安全码")
-        if (holderName.isNotBlank()) add("持卡人")
-        if (bankName.isNotBlank()) add("银行")
-        if (cardCategory.isNotBlank()) add("卡类型")
-        if (suggestedTheme != null) add("卡面配色")
-    }
+    fun hasAnyRecognizedField(): Boolean =
+        cardNumber.isNotBlank() ||
+            expiryDate.isNotBlank() ||
+            cvv.isNotBlank() ||
+            holderName.isNotBlank() ||
+            bankName.isNotBlank() ||
+            cardCategory.isNotBlank() ||
+            suggestedTheme != null
 }
 
 data class IdCardOcrResult(
@@ -44,7 +49,7 @@ data class IdCardOcrResult(
  * Pure Kotlin parser for OCR text extracted from Bank Cards and Chinese Resident ID Cards.
  */
 object OcrCardParser {
-    private val cardNumberCandidateRegex = Regex("""(?:\d[\s-]?){15,19}""")
+    private val cardNumberCandidateRegex = Regex("""(?:\d[\s\-./|]?){14,22}""")
     private val expiryLabelOnlyRegex = Regex(
         """(?i)(?:VALID\s*THRU|GOOD\s*THRU|VALIDTHRU|EXP(?:IRES|IRY)?|MONTH\s*/\s*YEAR|有效期(?:至)?|THRU)"""
     )
@@ -56,6 +61,9 @@ object OcrCardParser {
         """(?i)(?:CVV2?|CVC2?|CSC|SECURITY\s*CODE|安全码|验证码|校验码)[:：\s#\-]*(\d{3,4})\b"""
     )
     private val standaloneThreeDigitRegex = Regex("""(?<!\d)(\d{3})(?!\d)""")
+    private val backSideKeywordRegex = Regex(
+        """(?i)(?:AUTHORIZED\s*SIGNATURE|NOT\s*VALID\s*UNLESS|CUSTOMER\s*SERVICE|SERVICE\s*HOTLINE|HOTLINE|CVV2?|CVC2?|CSC|SECURITY\s*CODE|客服热线|服务热线|客户服务|签名栏|持卡人签名|安全码|此卡归属|本卡)"""
+    )
     private val chinaIdRegex = Regex("""\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b""")
     private val nameLineRegex = Regex("""姓名[:：\s]*([\u4E00-\u9FA5]{2,5})""")
     private val latinHolderLineRegex = Regex("""^[A-Z]{2,}(?:\s+[A-Z]{1,}){1,3}$""")
@@ -99,27 +107,126 @@ object OcrCardParser {
         listOf("花旗", "CITIBANK", "CITI") to "花旗银行"
     )
 
+    /**
+     * Normalizes common embossed-digit OCR confusions inside numeric lines.
+     */
+    private fun normalizeDigitsOnlyContext(text: String): String = buildString(text.length) {
+        for (ch in text) {
+            append(
+                when (ch) {
+                    'O', 'o', 'Q', 'D' -> '0'
+                    'I', 'l', '|', '!' -> '1'
+                    'Z', 'z' -> '2'
+                    'S', 's' -> '5'
+                    'G' -> '6'
+                    'B' -> '8'
+                    else -> ch
+                }
+            )
+        }
+    }
+
+    /**
+     * Scores candidate PAN strings so Luhn-valid + BIN-matched numbers always win over noise.
+     */
+    private fun scoreCardNumberCandidate(digits: String): Int {
+        if (digits.length !in 15..19) return 0
+        val luhnValid = isValidLuhn(digits)
+        val binMatched = BankBinDatabase.lookup(digits) != null
+        val standardLength = digits.length == 16 || digits.length == 19 || digits.length == 15
+        return when {
+            luhnValid && binMatched && standardLength -> 100
+            luhnValid && binMatched -> 92
+            luhnValid && standardLength -> 80
+            luhnValid -> 65
+            binMatched && (digits.length == 16 || digits.length == 19) -> 35
+            else -> 0
+        }
+    }
+
+    private fun extractBestCardNumber(rawText: String): String {
+        val candidates = linkedSetOf<String>()
+
+        fun collectFrom(source: String) {
+            cardNumberCandidateRegex.findAll(source).forEach { match ->
+                val digits = match.value.filter { it.isDigit() }
+                if (digits.length in 15..19) {
+                    candidates.add(digits)
+                }
+            }
+        }
+
+        val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
+
+        // 1. Per-line raw and digit-normalized extraction
+        for (line in lines) {
+            collectFrom(line)
+            // Only apply aggressive letter→digit normalization on lines that are mostly numeric
+            val digitCount = line.count { it.isDigit() }
+            val letterCount = line.count { it.isLetter() }
+            if (digitCount >= 6 && digitCount >= letterCount) {
+                collectFrom(normalizeDigitsOnlyContext(line))
+            }
+        }
+
+        // 2. Adjacent-line merge (handles ML Kit splitting a 16-digit card number across 2 blocks)
+        for (i in 0 until lines.lastIndex) {
+            val l1 = lines[i]
+            val l2 = lines[i + 1]
+            val d1 = normalizeDigitsOnlyContext(l1).filter { it.isDigit() }
+            val d2 = normalizeDigitsOnlyContext(l2).filter { it.isDigit() }
+            if (d1.length in 4..12 && d2.length in 4..12) {
+                val merged = d1 + d2
+                if (merged.length in 15..19) {
+                    candidates.add(merged)
+                }
+            }
+        }
+
+        // 3. Full text normalized fallback
+        collectFrom(rawText.replace('O', '0').replace('o', '0').replace('Q', '0'))
+
+        if (candidates.isEmpty()) return ""
+
+        val scored = candidates
+            .map { it to scoreCardNumberCandidate(it) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenByDescending { it.first.length == 16 })
+
+        return scored.firstOrNull()?.first.orEmpty()
+    }
+
+    /**
+     * Parses bank card OCR output. When [isBackSide] is null, automatically detects whether the
+     * image is likely the card back (CVV / hotline / signature strip) vs front.
+     */
     fun parseBankCard(
         rawText: String,
         dominantTheme: CardColorTheme? = null,
-        isBackSide: Boolean = false
+        isBackSide: Boolean? = null
     ): BankCardOcrResult {
         val normalized = rawText
             .replace('O', '0')
             .replace('o', '0')
             .replace('Q', '0')
-        val candidates = cardNumberCandidateRegex.findAll(normalized)
-            .map { it.value.filter { ch -> ch.isDigit() } }
-            .filter { it.length in 15..19 }
-            .toList()
 
-        val bestCardNumber = candidates.firstOrNull { isValidLuhn(it) }
-            ?: candidates.maxByOrNull { it.length }
-            ?: ""
+        val bestCardNumber = extractBestCardNumber(rawText)
+        val luhnValid = bestCardNumber.isNotBlank() && isValidLuhn(bestCardNumber)
+
+        val detectedBack = isBackSide ?: (
+            backSideKeywordRegex.containsMatchIn(rawText) &&
+                !luhnValid &&
+                bestCardNumber.isBlank()
+            )
 
         val expiry = extractExpiryDate(rawText, normalized)
-        val cvv = extractCvv(rawText = rawText, cardNumber = bestCardNumber, expiryDate = expiry, isBackSide = isBackSide)
-        val holderName = if (isBackSide) "" else extractHolderName(rawText)
+        val cvv = extractCvv(
+            rawText = rawText,
+            cardNumber = bestCardNumber,
+            expiryDate = expiry,
+            isBackSide = detectedBack
+        )
+        val holderName = if (detectedBack) "" else extractHolderName(rawText)
 
         val binInfo = if (bestCardNumber.length >= 6) {
             BankBinDatabase.lookup(bestCardNumber)
@@ -136,10 +243,14 @@ object OcrCardParser {
         val resolvedNetwork = binInfo?.cardNetwork?.takeIf { it.isNotBlank() } ?: textNetwork
         val resolvedCategory = binInfo?.cardCategory?.takeIf { it.isNotBlank() } ?: textCategory
 
-        val resolvedTheme = when {
-            dominantTheme != null -> dominantTheme
-            textThemeHint != null -> textThemeHint
-            else -> binInfo?.suggestedTheme
+        val resolvedTheme = if (detectedBack) {
+            null
+        } else {
+            when {
+                dominantTheme != null -> dominantTheme
+                textThemeHint != null -> textThemeHint
+                else -> binInfo?.suggestedTheme
+            }
         }
 
         return BankCardOcrResult(
@@ -151,7 +262,9 @@ object OcrCardParser {
             cardNetwork = resolvedNetwork,
             cardCategory = resolvedCategory,
             binInfo = binInfo,
-            suggestedTheme = resolvedTheme
+            suggestedTheme = resolvedTheme,
+            isCardNumberLuhnValid = luhnValid,
+            isLikelyBackSide = detectedBack
         )
     }
 
@@ -160,7 +273,6 @@ object OcrCardParser {
         if (labeled != null) {
             return normalizeExpiry(labeled.groupValues[1], labeled.groupValues[2])
         }
-        // Check line immediately after a standalone VALID THRU / EXP / 有效期 label.
         val rawLines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
         for (i in rawLines.indices) {
             if (expiryLabelOnlyRegex.containsMatchIn(rawLines[i])) {
@@ -168,6 +280,7 @@ object OcrCardParser {
                     .joinToString(" ")
                     .replace('O', '0')
                     .replace('o', '0')
+                    .replace('Q', '0')
                 val m = expiryRegex.find(window)
                 if (m != null) {
                     return normalizeExpiry(m.groupValues[1], m.groupValues[2])
@@ -176,7 +289,6 @@ object OcrCardParser {
         }
         val matches = expiryRegex.findAll(normalized).toList()
         if (matches.isEmpty()) return ""
-        // Prefer plausible card expiry years (e.g., >= 20 / <= 49) and skip VALID FROM years when multiple appear.
         val plausible = matches.lastOrNull { match ->
             val yy = normalizeYearTwoDigits(match.groupValues[2]).toIntOrNull() ?: return@lastOrNull false
             yy in 20..49
@@ -206,7 +318,6 @@ object OcrCardParser {
 
         val expiryDigits = expiryDate.filter { it.isDigit() }
         val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
-        // Ignore service hotlines (400/800/955xx), long card numbers, and expiry digits.
         for (line in lines.asReversed()) {
             val cleaned = line.replace(" ", "")
             if (cleaned.startsWith("400") || cleaned.startsWith("800") || cleaned.startsWith("955") || cleaned.startsWith("95")) {
@@ -291,10 +402,6 @@ object OcrCardParser {
         }
     }
 
-    /**
-     * Maps a sampled RGB pixel color (ARGB int) to the closest [CardColorTheme] using HSV space.
-     * Returns null for very bright neutral whites/grays so background glare doesn't bias the result.
-     */
     fun classifyThemeFromArgb(argb: Int): CardColorTheme? {
         val r = ((argb ushr 16) and 0xFF) / 255f
         val g = ((argb ushr 8) and 0xFF) / 255f
@@ -307,9 +414,7 @@ object OcrCardParser {
         val value = maxC
         val saturation = if (maxC == 0f) 0f else delta / maxC
 
-        // Dark cards (black/obsidian/charcoal)
         if (value < 0.28f) return CardColorTheme.OBSIDIAN
-        // Ignore washed-out white/light-gray backgrounds and metallic reflections
         if (value > 0.85f && saturation < 0.16f) return null
         if (saturation < 0.18f) {
             return if (value < 0.45f) CardColorTheme.OBSIDIAN else null
@@ -337,15 +442,9 @@ object OcrCardParser {
             ?: chinaIdRegex.find(rawText)?.value?.uppercase()
             ?: ""
 
-        val validId = if (idCandidate.length == 18 && isValidChinaIdChecksum(idCandidate)) {
-            idCandidate
-        } else {
-            idCandidate
-        }
-
         val name = nameLineRegex.find(rawText)?.groupValues?.getOrNull(1)?.trim().orEmpty()
         return IdCardOcrResult(
-            idNumber = validId,
+            idNumber = idCandidate,
             holderName = name
         )
     }
@@ -381,6 +480,8 @@ object OcrCardParser {
 
 /**
  * On-device offline ML Kit OCR helper for scanning bank cards and ID cards.
+ * Uses dual Latin + Chinese models for bank cards so embossed digits/dates are read accurately
+ * alongside Chinese bank names, with an automatic contrast-enhanced fallback when needed.
  */
 object OnDeviceOcrScanner {
     fun recognizeText(
@@ -404,8 +505,80 @@ object OnDeviceOcrScanner {
     }
 
     /**
-     * Samples the central region of a captured card bitmap to infer the closest [CardColorTheme].
+     * Runs both Latin (optimized for embossed PAN digits, expiry, CVV, Latin names) and
+     * Chinese ML Kit recognizers on a bank card photo. If no Luhn-valid card number is found,
+     * performs one extra Latin pass on a high-contrast grayscale copy.
      */
+    fun recognizeBankCardDual(
+        bitmap: Bitmap,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val image = InputImage.fromBitmap(bitmap, 0)
+        val latinClient = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val chineseClient = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+
+        latinClient.process(image)
+            .addOnSuccessListener { latinVision ->
+                val latinText = latinVision.text
+                chineseClient.process(image)
+                    .addOnSuccessListener { cnVision ->
+                        chineseClient.close()
+                        val merged = "$latinText\n${cnVision.text}"
+                        val initial = OcrCardParser.parseBankCard(merged)
+                        if (initial.isCardNumberLuhnValid || initial.isLikelyBackSide) {
+                            latinClient.close()
+                            onSuccess(merged)
+                        } else {
+                            // Contrast-enhanced fallback pass for shiny/embossed cards
+                            val enhanced = createHighContrastGrayscale(bitmap)
+                            val enhancedImg = InputImage.fromBitmap(enhanced, 0)
+                            latinClient.process(enhancedImg)
+                                .addOnSuccessListener { enhVision ->
+                                    latinClient.close()
+                                    if (enhanced !== bitmap) enhanced.recycle()
+                                    onSuccess("$latinText\n${enhVision.text}\n${cnVision.text}")
+                                }
+                                .addOnFailureListener {
+                                    latinClient.close()
+                                    if (enhanced !== bitmap) enhanced.recycle()
+                                    onSuccess(merged)
+                                }
+                        }
+                    }
+                    .addOnFailureListener {
+                        chineseClient.close()
+                        latinClient.close()
+                        onSuccess(latinText)
+                    }
+            }
+            .addOnFailureListener { err ->
+                latinClient.close()
+                chineseClient.close()
+                onError(err.message ?: "离线文字识别失败")
+            }
+    }
+
+    private fun createHighContrastGrayscale(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val gray = ColorMatrix().apply { setSaturation(0f) }
+        val contrast = 1.65f
+        val translate = (-0.5f * contrast + 0.5f) * 255f
+        val boost = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        gray.postConcat(boost)
+        val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(gray) }
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        return out
+    }
+
     fun extractDominantTheme(bitmap: Bitmap): CardColorTheme? {
         if (bitmap.width <= 0 || bitmap.height <= 0) return null
         val startX = (bitmap.width * 0.15f).toInt().coerceIn(0, bitmap.width - 1)
@@ -435,14 +608,9 @@ object OnDeviceOcrScanner {
 
         if (totalSamples == 0) return null
         val winner = votes.maxByOrNull { it.value } ?: return null
-        // Require at least 22% of sampled card pixels to agree on the dominant color theme.
         return if (winner.value.toFloat() / totalSamples >= 0.22f) winner.key else null
     }
 
-    /**
-     * Loads a full-resolution camera capture safely capped at [maxDim] px on the longest side,
-     * applying EXIF orientation so ML Kit OCR reads upright card text accurately.
-     */
     fun loadFullResBitmap(file: File, maxDim: Int = 1800): Bitmap? {
         if (!file.exists() || file.length() == 0L) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
