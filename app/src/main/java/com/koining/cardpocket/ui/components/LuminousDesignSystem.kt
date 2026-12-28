@@ -1837,13 +1837,15 @@ fun LuminousDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LuminousPillButton(
-                        text = dismissText,
-                        textColor = MaterialTheme.colorScheme.onSurface,
-                        onClick = onDismissRequest,
-                        height = 46.dp,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (dismissText.isNotBlank()) {
+                        LuminousPillButton(
+                            text = dismissText,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            onClick = onDismissRequest,
+                            height = 46.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     if (isDestructiveConfirm) {
                         LuminousPillButton(
                             text = confirmText,

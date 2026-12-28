@@ -59,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -191,13 +190,6 @@ fun EditItemScreen(
     var ocrScanBackSide by remember { mutableStateOf(false) }
     var pendingOcrFilePath by remember { mutableStateOf<String?>(null) }
     var validationError by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(validationError) {
-        if (!validationError.isNullOrBlank()) {
-            kotlinx.coroutines.delay(2200L)
-            validationError = null
-        }
-    }
 
     fun applyBinLookup(rawNumber: String) {
         val info = BankBinDatabase.lookup(rawNumber)
@@ -1241,34 +1233,21 @@ fun EditItemScreen(
             Spacer(modifier = Modifier.height(28.dp))
         }
         }
+    }
 
-        androidx.compose.animation.AnimatedVisibility(
-            visible = !validationError.isNullOrBlank(),
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.92f),
-            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.92f),
-            modifier = Modifier.align(Alignment.Center)
+    if (!validationError.isNullOrBlank()) {
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "提示",
+            onDismissRequest = { validationError = null },
+            confirmText = "知道了",
+            onConfirm = { validationError = null },
+            dismissText = ""
         ) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 32.dp)
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = RoundedCornerShape(18.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.14f),
-                        spotColor = Color.Black.copy(alpha = 0.16f)
-                    )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF1F1F23).copy(alpha = 0.92f))
-                    .padding(horizontal = 22.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = validationError.orEmpty(),
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = validationError.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 
