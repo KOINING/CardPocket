@@ -461,9 +461,10 @@ fun EditItemScreen(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Medium
                         )
-                        FloatingGlassTextButton(
+                        com.koining.cardpocket.ui.components.LuminousPillButton(
                             text = if (isOcrProcessing) "识别中..." else "拍照识别卡号",
                             leadingIcon = Icons.Filled.DocumentScanner,
+                            height = 40.dp,
                             onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
                         )
                     }
@@ -855,9 +856,10 @@ fun EditItemScreen(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Medium
                         )
-                        FloatingGlassTextButton(
+                        com.koining.cardpocket.ui.components.LuminousPillButton(
                             text = if (isOcrProcessing) "识别中..." else "拍照识别证件",
                             leadingIcon = Icons.Filled.DocumentScanner,
+                            height = 40.dp,
                             onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
                         )
                     }
@@ -909,9 +911,10 @@ fun EditItemScreen(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        FloatingGlassTextButton(
+                        com.koining.cardpocket.ui.components.LuminousPillButton(
                             text = "添加字段",
                             leadingIcon = Icons.Filled.Add,
+                            height = 40.dp,
                             onClick = {
                                 customFields.add(CustomField(label = "", value = "", isSensitive = false))
                             }
@@ -925,69 +928,70 @@ fun EditItemScreen(
                             shape = RoundedCornerShape(22.dp),
                             elevation = 2.dp
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text(
-                                        text = "字段 ${idx + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                MaterialTheme.colorScheme.error.copy(
-                                                    alpha = if (isDarkField) 0.20f else 0.10f
-                                                )
-                                            )
-                                            .clickable { customFields.removeAt(idx) },
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = "删除字段",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(16.dp)
+                                        Text(
+                                            text = "字段 ${idx + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    MaterialTheme.colorScheme.error.copy(
+                                                        alpha = if (isDarkField) 0.20f else 0.10f
+                                                    )
+                                                )
+                                                .clickable { customFields.removeAt(idx) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Close,
+                                                contentDescription = "删除字段",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
+                                    LuminousFormField(
+                                        value = field.label,
+                                        onValueChange = { customFields[idx] = field.copy(label = it) },
+                                        label = { Text("字段名") },
+                                        singleLine = true,
+                                        onCard = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    LuminousFormField(
+                                        value = field.value,
+                                        onValueChange = { customFields[idx] = field.copy(value = it) },
+                                        label = { Text("字段内容") },
+                                        onCard = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
-                                LuminousFormField(
-                                    value = field.label,
-                                    onValueChange = { customFields[idx] = field.copy(label = it) },
-                                    label = { Text("字段名") },
-                                    singleLine = true,
-                                    onCard = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                LuminousFormField(
-                                    value = field.value,
-                                    onValueChange = { customFields[idx] = field.copy(value = it) },
-                                    label = { Text("字段内容") },
-                                    onCard = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                com.koining.cardpocket.ui.components.LuminousDivider(horizontalInset = 2.dp)
+                                com.koining.cardpocket.ui.components.LuminousDivider(horizontalInset = 14.dp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             customFields[idx] = field.copy(isSensitive = !field.isSensitive)
                                         }
-                                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
