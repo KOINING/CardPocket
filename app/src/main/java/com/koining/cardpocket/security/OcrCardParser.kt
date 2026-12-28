@@ -1,10 +1,14 @@
 package com.koining.cardpocket.security
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.koining.cardpocket.data.CardColorTheme
+import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
@@ -41,10 +45,13 @@ data class IdCardOcrResult(
  */
 object OcrCardParser {
     private val cardNumberCandidateRegex = Regex("""(?:\d[\s-]?){15,19}""")
-    private val labeledExpiryRegex = Regex(
-        """(?i)(?:VALID\s*THRU|GOOD\s*THRU|EXP(?:IRES|IRY)?|有效期(?:至)?|THRU)[:\s./-]*?(0[1-9]|1[0-2])\s*[/\-.]\s*(\d{4}|\d{2})"""
+    private val expiryLabelOnlyRegex = Regex(
+        """(?i)(?:VALID\s*THRU|GOOD\s*THRU|VALIDTHRU|EXP(?:IRES|IRY)?|MONTH\s*/\s*YEAR|有效期(?:至)?|THRU)"""
     )
-    private val expiryRegex = Regex("""\b(0[1-9]|1[0-2])\s*[/\-]\s*(\d{4}|\d{2})\b""")
+    private val labeledExpiryRegex = Regex(
+        """(?i)(?:VALID\s*THRU|GOOD\s*THRU|VALIDTHRU|EXP(?:IRES|IRY)?|有效期(?:至)?|THRU)[\s:./|\-]*?(0[1-9]|1[0-2])\s*[/\-.| ]\s*(\d{4}|\d{2})\b"""
+    )
+    private val expiryRegex = Regex("""(?<!\d)(0[1-9]|1[0-2])\s*[/\-.|]\s*(\d{4}|\d{2})(?!\d)""")
     private val labeledCvvRegex = Regex(
         """(?i)(?:CVV2?|CVC2?|CSC|SECURITY\s*CODE|安全码|验证码|校验码)[:：\s#\-]*(\d{3,4})\b"""
     )
@@ -97,7 +104,10 @@ object OcrCardParser {
         dominantTheme: CardColorTheme? = null,
         isBackSide: Boolean = false
     ): BankCardOcrResult {
-        val normalized = rawText.replace('O', '0').replace('o', '0')
+        val normalized = rawText
+            .replace('O', '0')
+            .replace('o', '0')
+            .replace('Q', '0')
         val candidates = cardNumberCandidateRegex.findAll(normalized)
             .map { it.value.filter { ch -> ch.isDigit() } }
             .filter { it.length in 15..19 }
@@ -107,7 +117,7 @@ object OcrCardParser {
             ?: candidates.maxByOrNull { it.length }
             ?: ""
 
-        val expiry = extractExpiryDate(normalized)
+        val expiry = extractExpiryDate(rawText, normalized)
         val cvv = extractCvv(rawText = rawText, cardNumber = bestCardNumber, expiryDate = expiry, isBackSide = isBackSide)
         val holderName = if (isBackSide) "" else extractHolderName(rawText)
 
@@ -145,16 +155,30 @@ object OcrCardParser {
         )
     }
 
-    private fun extractExpiryDate(normalized: String): String {
+    private fun extractExpiryDate(rawText: String, normalized: String): String {
         val labeled = labeledExpiryRegex.find(normalized)
         if (labeled != null) {
             return normalizeExpiry(labeled.groupValues[1], labeled.groupValues[2])
         }
+        // Check line immediately after a standalone VALID THRU / EXP / 有效期 label.
+        val rawLines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
+        for (i in rawLines.indices) {
+            if (expiryLabelOnlyRegex.containsMatchIn(rawLines[i])) {
+                val window = listOfNotNull(rawLines.getOrNull(i), rawLines.getOrNull(i + 1))
+                    .joinToString(" ")
+                    .replace('O', '0')
+                    .replace('o', '0')
+                val m = expiryRegex.find(window)
+                if (m != null) {
+                    return normalizeExpiry(m.groupValues[1], m.groupValues[2])
+                }
+            }
+        }
         val matches = expiryRegex.findAll(normalized).toList()
         if (matches.isEmpty()) return ""
-        // Prefer plausible card expiry years (e.g., >= 20 / <= 45) when multiple MM/YY strings appear.
-        val plausible = matches.firstOrNull { match ->
-            val yy = normalizeYearTwoDigits(match.groupValues[2]).toIntOrNull() ?: return@firstOrNull false
+        // Prefer plausible card expiry years (e.g., >= 20 / <= 49) and skip VALID FROM years when multiple appear.
+        val plausible = matches.lastOrNull { match ->
+            val yy = normalizeYearTwoDigits(match.groupValues[2]).toIntOrNull() ?: return@lastOrNull false
             yy in 20..49
         } ?: matches.last()
         return normalizeExpiry(plausible.groupValues[1], plausible.groupValues[2])
@@ -413,5 +437,44 @@ object OnDeviceOcrScanner {
         val winner = votes.maxByOrNull { it.value } ?: return null
         // Require at least 22% of sampled card pixels to agree on the dominant color theme.
         return if (winner.value.toFloat() / totalSamples >= 0.22f) winner.key else null
+    }
+
+    /**
+     * Loads a full-resolution camera capture safely capped at [maxDim] px on the longest side,
+     * applying EXIF orientation so ML Kit OCR reads upright card text accurately.
+     */
+    fun loadFullResBitmap(file: File, maxDim: Int = 1800): Bitmap? {
+        if (!file.exists() || file.length() == 0L) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxDim) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val raw = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
+
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (degrees == 0f) return raw
+
+        val matrix = Matrix().apply { postRotate(degrees) }
+        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+        if (rotated !== raw) raw.recycle()
+        return rotated
     }
 }

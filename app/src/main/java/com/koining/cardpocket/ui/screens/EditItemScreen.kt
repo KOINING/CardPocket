@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -188,7 +189,15 @@ fun EditItemScreen(
 
     var isOcrProcessing by remember { mutableStateOf(false) }
     var ocrScanBackSide by remember { mutableStateOf(false) }
+    var pendingOcrFilePath by remember { mutableStateOf<String?>(null) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(validationError) {
+        if (!validationError.isNullOrBlank()) {
+            kotlinx.coroutines.delay(2200L)
+            validationError = null
+        }
+    }
 
     fun applyBinLookup(rawNumber: String) {
         val info = BankBinDatabase.lookup(rawNumber)
@@ -211,9 +220,22 @@ fun EditItemScreen(
     }
 
     val ocrCameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap == null) return@rememberLauncherForActivityResult
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val filePath = pendingOcrFilePath
+        pendingOcrFilePath = null
+        val tempFile = filePath?.let { java.io.File(it) }
+        if (!success || tempFile == null || !tempFile.exists()) {
+            runCatching { tempFile?.delete() }
+            return@rememberLauncherForActivityResult
+        }
+        val bitmap = OnDeviceOcrScanner.loadFullResBitmap(tempFile, maxDim = 1800)
+        // Immediately remove plaintext camera capture from cache after decoding into memory.
+        runCatching { tempFile.delete() }
+        if (bitmap == null) {
+            onNotify("无法读取拍摄照片，请重试")
+            return@rememberLauncherForActivityResult
+        }
         isOcrProcessing = true
         val scanBack = ocrScanBackSide
         val dominantTheme = if (itemType == ItemType.BANK_CARD && !scanBack) {
@@ -297,6 +319,20 @@ fun EditItemScreen(
         )
     }
 
+    fun launchOcrCamera(backSide: Boolean) {
+        if (isOcrProcessing) return
+        ocrScanBackSide = backSide
+        val dir = java.io.File(context.cacheDir, "ocr_temp").apply { mkdirs() }
+        val tempFile = java.io.File(dir, "scan_${System.currentTimeMillis()}.jpg")
+        pendingOcrFilePath = tempFile.absolutePath
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            tempFile
+        )
+        ocrCameraLauncher.launch(uri)
+    }
+
     val photoCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
@@ -329,16 +365,14 @@ fun EditItemScreen(
     }
 
     fun saveNow() {
-        val resolvedTitle = title.trim().ifBlank {
-            when (itemType) {
-                ItemType.BANK_CARD -> bankName.trim()
-                ItemType.GOOGLE_ACCOUNT -> googleEmail.trim().ifBlank { "Google 账号" }
-                ItemType.ACCOUNT -> serviceName.trim()
-                ItemType.CUSTOM_CARD -> customCategory.trim()
-            }
-        }
+        val resolvedTitle = title.trim()
         if (resolvedTitle.isBlank()) {
-            validationError = "请填写卡片标题或名称"
+            validationError = when (itemType) {
+                ItemType.BANK_CARD -> "请填写「卡片名称」"
+                ItemType.GOOGLE_ACCOUNT -> "请填写「账号备注名」"
+                ItemType.ACCOUNT -> "请填写「标题」"
+                ItemType.CUSTOM_CARD -> "请填写「卡片标题」"
+            }
             return
         }
 
@@ -457,13 +491,6 @@ fun EditItemScreen(
                         .statusBarsPadding()
                         .height(74.dp)
                 )
-            if (!validationError.isNullOrBlank()) {
-                Text(
-                    text = validationError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
 
             when (itemType) {
                 ItemType.BANK_CARD -> {
@@ -499,23 +526,13 @@ fun EditItemScreen(
                             com.koining.cardpocket.ui.components.LuminousPillButton(
                                 text = if (isOcrProcessing && ocrScanBackSide) "识别中..." else "拍背面",
                                 height = 38.dp,
-                                onClick = {
-                                    if (!isOcrProcessing) {
-                                        ocrScanBackSide = true
-                                        ocrCameraLauncher.launch(null)
-                                    }
-                                }
+                                onClick = { launchOcrCamera(backSide = true) }
                             )
                             com.koining.cardpocket.ui.components.LuminousPillButton(
                                 text = if (isOcrProcessing && !ocrScanBackSide) "识别中..." else "拍照识别卡片",
                                 leadingIcon = Icons.Filled.DocumentScanner,
                                 height = 38.dp,
-                                onClick = {
-                                    if (!isOcrProcessing) {
-                                        ocrScanBackSide = false
-                                        ocrCameraLauncher.launch(null)
-                                    }
-                                }
+                                onClick = { launchOcrCamera(backSide = false) }
                             )
                         }
                     }
@@ -911,7 +928,7 @@ fun EditItemScreen(
                             text = if (isOcrProcessing) "识别中..." else "拍照识别证件",
                             leadingIcon = Icons.Filled.DocumentScanner,
                             height = 40.dp,
-                            onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
+                            onClick = { launchOcrCamera(backSide = false) }
                         )
                     }
                     LuminousFormField(
@@ -1223,6 +1240,35 @@ fun EditItemScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
         }
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !validationError.isNullOrBlank(),
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.92f),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.92f),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 32.dp)
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.14f),
+                        spotColor = Color.Black.copy(alpha = 0.16f)
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF1F1F23).copy(alpha = 0.92f))
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = validationError.orEmpty(),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 

@@ -69,4 +69,19 @@ class OcrCardParserTest {
         assertEquals(CardColorTheme.OBSIDIAN, OcrCardParser.classifyThemeFromArgb(0xFF1A1D24.toInt()))
         assertNull(OcrCardParser.classifyThemeFromArgb(0xFFF6F6F6.toInt()))
     }
+
+    @Test
+    fun parseBankCard_handlesMultilineValidThruAndNoisySeparators() {
+        val raw = """
+            中国银行
+            VALID THRU
+            O8|29
+            LI MING
+        """.trimIndent()
+
+        val result = OcrCardParser.parseBankCard(rawText = raw)
+        assertEquals("中国银行", result.bankName)
+        assertEquals("08/29", result.expiryDate)
+        assertEquals("LI MING", result.holderName)
+    }
 }
