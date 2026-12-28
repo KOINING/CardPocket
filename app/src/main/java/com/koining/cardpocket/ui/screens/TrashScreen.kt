@@ -54,6 +54,8 @@ fun TrashScreen(
     onEmptyTrash: () -> Unit
 ) {
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    var pendingRestoreItem by remember { mutableStateOf<VaultItem?>(null) }
+    var pendingDeleteItem by remember { mutableStateOf<VaultItem?>(null) }
     val listState = rememberLazyListState()
     val scrollFraction by remember {
         derivedStateOf {
@@ -146,7 +148,7 @@ fun TrashScreen(
                                         text = "恢复",
                                         leadingIcon = Icons.Filled.Restore,
                                         height = 44.dp,
-                                        onClick = { onRestore(item.id) },
+                                        onClick = { pendingRestoreItem = item },
                                         modifier = Modifier.weight(1f)
                                     )
                                     com.koining.cardpocket.ui.components.FloatingGlassTextButton(
@@ -155,7 +157,7 @@ fun TrashScreen(
                                         textColor = MaterialTheme.colorScheme.error,
                                         containerColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F5),
                                         height = 44.dp,
-                                        onClick = { onDeletePermanently(item.id) },
+                                        onClick = { pendingDeleteItem = item },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -167,22 +169,50 @@ fun TrashScreen(
         }
     }
 
+    pendingRestoreItem?.let { item ->
+        com.koining.cardpocket.ui.components.LuminousConfirmBottomSheet(
+            title = "要恢复这张卡片吗？",
+            message = "「${item.title}」将重新回到卡包列表中",
+            confirmText = "恢复",
+            dismissText = "取消",
+            isDestructive = false,
+            onDismissRequest = { pendingRestoreItem = null },
+            onConfirm = {
+                val id = item.id
+                pendingRestoreItem = null
+                onRestore(id)
+            }
+        )
+    }
+
+    pendingDeleteItem?.let { item ->
+        com.koining.cardpocket.ui.components.LuminousConfirmBottomSheet(
+            title = "要彻底删除这张卡片吗？",
+            message = "彻底删除后，「${item.title}」将被永久移除且无法恢复",
+            confirmText = "彻底删除",
+            dismissText = "取消",
+            isDestructive = true,
+            onDismissRequest = { pendingDeleteItem = null },
+            onConfirm = {
+                val id = item.id
+                pendingDeleteItem = null
+                onDeletePermanently(id)
+            }
+        )
+    }
+
     if (showEmptyConfirm) {
-        com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "确认清空回收站？",
-            onDismissRequest = { showEmptyConfirm = false },
+        com.koining.cardpocket.ui.components.LuminousConfirmBottomSheet(
+            title = "要清空回收站吗？",
+            message = "清空后，回收站内的 ${trashedItems.size} 张卡片将被永久删除且无法恢复",
             confirmText = "彻底清空",
-            isDestructiveConfirm = true,
+            dismissText = "取消",
+            isDestructive = true,
+            onDismissRequest = { showEmptyConfirm = false },
             onConfirm = {
                 showEmptyConfirm = false
                 onEmptyTrash()
             }
-        ) {
-            Text(
-                text = "清空后，回收站内的 ${trashedItems.size} 张卡片将被永久删除且无法恢复。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        )
     }
 }

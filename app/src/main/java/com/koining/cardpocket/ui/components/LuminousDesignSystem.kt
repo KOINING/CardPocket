@@ -38,12 +38,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +91,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -1700,7 +1704,7 @@ fun LuminousDialog(
 ) {
     val isDark = isSystemInDarkTheme()
     val dialogShape = RoundedCornerShape(28.dp)
-    val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF0F0F3)
+    val bgColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF4F4F4)
 
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
         Box(
@@ -1709,15 +1713,15 @@ fun LuminousDialog(
                 .shadow(
                     elevation = 24.dp,
                     shape = dialogShape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.16f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.16f)
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.14f)
                 )
                 .clip(dialogShape)
                 .background(bgColor)
                 .luminousContourGlow(
                     shape = dialogShape,
                     isDark = isDark,
-                    intensity = 0.85f,
+                    intensity = 0.80f,
                     strokeWidth = 1.2.dp
                 )
                 .padding(20.dp)
@@ -1766,6 +1770,163 @@ fun LuminousDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Pure neutral bottom-sheet confirmation card (no blue/color cast):
+ * Centered bold title + concise description + two equal-width pure white pill buttons
+ * with elastic shrink, drag stretch, and zero gray press tint.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LuminousConfirmBottomSheet(
+    title: String,
+    message: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismissRequest: () -> Unit,
+    dismissText: String = "取消",
+    isDestructive: Boolean = false
+) {
+    val isDark = isSystemInDarkTheme()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetShape = RoundedCornerShape(30.dp)
+    val sheetBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF3F3F3)
+    val titleColor = if (isDark) Color(0xFFF5F5F5) else Color(0xFF111111)
+    val messageColor = if (isDark) Color(0xFFAEAEB2) else Color(0xFF666666)
+    val confirmColor = if (isDestructive) Color(0xFFE53935) else titleColor
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        scrimColor = Color.Black.copy(alpha = if (isDark) 0.56f else 0.34f),
+        dragHandle = null
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .shadow(
+                    elevation = 20.dp,
+                    shape = sheetShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.12f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                )
+                .clip(sheetShape)
+                .background(sheetBg)
+                .luminousContourGlow(
+                    shape = sheetShape,
+                    isDark = isDark,
+                    intensity = 0.72f,
+                    strokeWidth = 1.1.dp
+                )
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                    textAlign = TextAlign.Center
+                )
+                if (message.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = message,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = messageColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ConfirmSheetPillButton(
+                        text = dismissText,
+                        textColor = titleColor,
+                        isDark = isDark,
+                        onClick = onDismissRequest,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ConfirmSheetPillButton(
+                        text = confirmText,
+                        textColor = confirmColor,
+                        isDark = isDark,
+                        isPrimaryBold = true,
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmSheetPillButton(
+    text: String,
+    textColor: Color,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPrimaryBold: Boolean = false
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.91f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "confirm_sheet_btn_scale"
+    )
+    val elevation by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed) 1.5.dp else 5.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "confirm_sheet_btn_elev"
+    )
+    val bgColor = if (isDark) Color(0xFF2E2E2E) else Color.White
+
+    Box(
+        modifier = modifier
+            .elasticDragStretch(maxOffsetDp = 5.dp, maxStretch = 0.06f)
+            .scale(scale)
+            .height(48.dp)
+            .shadow(
+                elevation = elevation,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.42f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.09f)
+            )
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 15.sp,
+            fontWeight = if (isPrimaryBold) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 

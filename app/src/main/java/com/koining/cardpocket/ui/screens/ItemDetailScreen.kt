@@ -672,22 +672,18 @@ fun ItemDetailScreen(
     }
 
     if (showDeleteConfirm) {
-        com.koining.cardpocket.ui.components.LuminousDialog(
-            title = "移入回收站？",
-            onDismissRequest = { showDeleteConfirm = false },
+        com.koining.cardpocket.ui.components.LuminousConfirmBottomSheet(
+            title = "要删除这张卡片吗？",
+            message = "「${item.title}」将移入回收站并保留 30 天，期间可随时在设置 -> 回收站中恢复",
             confirmText = "移入回收站",
-            isDestructiveConfirm = true,
+            dismissText = "取消",
+            isDestructive = true,
+            onDismissRequest = { showDeleteConfirm = false },
             onConfirm = {
                 showDeleteConfirm = false
                 onDelete()
             }
-        ) {
-            Text(
-                text = "「${item.title}」将移入回收站并保留 30 天，期间可随时在设置 -> 回收站中恢复。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        )
     }
 }
 
