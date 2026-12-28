@@ -82,15 +82,16 @@ import java.util.Locale
 private data class AiProviderPreset(
     val name: String,
     val baseUrl: String,
-    val defaultModel: String
+    val defaultModel: String,
+    val maxTemperature: Float = 2.0f
 )
 
 private val AI_PROVIDER_PRESETS = listOf(
-    AiProviderPreset("OpenAI 兼容", "https://api.openai.com/v1", "gpt-4o-mini"),
-    AiProviderPreset("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
-    AiProviderPreset("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
-    AiProviderPreset("Claude", "https://api.anthropic.com/v1", "claude-3-5-sonnet-latest"),
-    AiProviderPreset("自定义", "", "")
+    AiProviderPreset("OpenAI 兼容", "https://api.openai.com/v1", "gpt-4o-mini", maxTemperature = 2.0f),
+    AiProviderPreset("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", maxTemperature = 2.0f),
+    AiProviderPreset("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash", maxTemperature = 2.0f),
+    AiProviderPreset("Claude", "https://api.anthropic.com/v1", "claude-3-5-sonnet-latest", maxTemperature = 1.0f),
+    AiProviderPreset("自定义", "", "", maxTemperature = 2.0f)
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -109,11 +110,17 @@ fun AiSettingsScreen(
 
     var enabled by remember(initialConfig) { mutableStateOf(initialConfig.enabled) }
     var providerName by remember(initialConfig) { mutableStateOf(initialConfig.providerName.ifBlank { "OpenAI 兼容" }) }
+    val maxTemperature = remember(providerName) {
+        AI_PROVIDER_PRESETS.find { it.name == providerName }?.maxTemperature ?: 2.0f
+    }
     var baseUrl by remember(initialConfig) { mutableStateOf(initialConfig.baseUrl) }
     var apiKey by remember(initialConfig) { mutableStateOf(initialConfig.apiKey) }
     var modelName by remember(initialConfig) { mutableStateOf(initialConfig.modelName) }
     var systemPrompt by remember(initialConfig) { mutableStateOf(initialConfig.systemPrompt) }
-    var temperature by remember(initialConfig) { mutableFloatStateOf(initialConfig.temperature.coerceIn(0f, 1.5f)) }
+    var temperature by remember(initialConfig) {
+        val initMax = AI_PROVIDER_PRESETS.find { it.name == initialConfig.providerName.ifBlank { "OpenAI 兼容" } }?.maxTemperature ?: 2.0f
+        mutableFloatStateOf(initialConfig.temperature.coerceIn(0f, initMax))
+    }
 
     var showApiKey by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -157,6 +164,9 @@ fun AiSettingsScreen(
                 modelName = modelName
             )
             result.onSuccess { info ->
+                // Share fetched models with the anchored picker to avoid a duplicate request
+                fetchedModels = info.models
+                fetchModelsError = null
                 connectionTestOk = true
                 connectionTestMessage = when (info.modelFound) {
                     true -> "连接成功 · ${info.latencyMs} ms · 共 ${info.modelCount} 个模型，当前模型可用"
@@ -284,6 +294,9 @@ fun AiSettingsScreen(
                                     }
                                     fetchedModels = emptyList()
                                     fetchModelsError = null
+                                    connectionTestMessage = null
+                                    connectionTestOk = null
+                                    temperature = temperature.coerceIn(0f, preset.maxTemperature)
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
@@ -565,7 +578,7 @@ fun AiSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "温度 (Temperature)",
+                                    text = "温度 (0.0–${String.format(Locale.US, "%.1f", maxTemperature)})",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -579,7 +592,7 @@ fun AiSettingsScreen(
                             Slider(
                                 value = temperature,
                                 onValueChange = { temperature = it },
-                                valueRange = 0f..1.5f
+                                valueRange = 0f..maxTemperature
                             )
                         }
 

@@ -51,7 +51,8 @@ object AiModelFetcher {
     data class ConnectionTestResult(
         val latencyMs: Long,
         val modelCount: Int,
-        val modelFound: Boolean?
+        val modelFound: Boolean?,
+        val models: List<String> = emptyList()
     )
 
     suspend fun testConnection(
@@ -71,7 +72,8 @@ object AiModelFetcher {
             ConnectionTestResult(
                 latencyMs = latencyMs,
                 modelCount = models.size,
-                modelFound = found
+                modelFound = found,
+                models = models
             )
         }
     }
