@@ -346,89 +346,340 @@ private fun WoodenFishSection(isDark: Boolean) {
     }
 }
 
+private data class Vec3(val x: Float, val y: Float, val z: Float)
+
+private fun Vec3.rotateX(a: Float): Vec3 {
+    val c = kotlin.math.cos(a)
+    val s = kotlin.math.sin(a)
+    return Vec3(x, y * c - z * s, y * s + z * c)
+}
+
+private fun Vec3.rotateY(a: Float): Vec3 {
+    val c = kotlin.math.cos(a)
+    val s = kotlin.math.sin(a)
+    return Vec3(x * c + z * s, y, -x * s + z * c)
+}
+
+private fun Vec3.rotateZ(a: Float): Vec3 {
+    val c = kotlin.math.cos(a)
+    val s = kotlin.math.sin(a)
+    return Vec3(x * c - y * s, x * s + y * c, z)
+}
+
+private fun Vec3.rotateXYZ(rx: Float, ry: Float, rz: Float): Vec3 =
+    this.rotateX(rx).rotateY(ry).rotateZ(rz)
+
+private fun targetAnglesForFace(value: Int): Pair<Float, Float> {
+    val hp = (kotlin.math.PI / 2.0).toFloat()
+    val pi = kotlin.math.PI.toFloat()
+    return when (value) {
+        1 -> 0f to 0f
+        2 -> hp to 0f
+        3 -> 0f to -hp
+        4 -> 0f to hp
+        5 -> -hp to 0f
+        else -> pi to 0f
+    }
+}
+
+private fun nearestFullTurnTarget(current: Float, desired: Float, minTurns: Int): Float {
+    val twoPi = (kotlin.math.PI * 2.0).toFloat()
+    val base = kotlin.math.floor((current - desired) / twoPi).toFloat()
+    val extra = minTurns.toFloat()
+    return desired + (base + extra) * twoPi
+}
+
+private class DiceBody(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vx: Float,
+    var vy: Float,
+    var vz: Float,
+    var rx: Float,
+    var ry: Float,
+    var rz: Float,
+    var wx: Float,
+    var wy: Float,
+    var wz: Float,
+    var value: Int,
+    var targetRx: Float,
+    var targetRy: Float,
+    var targetRz: Float
+)
+
+private data class CubeFaceDef(
+    val value: Int,
+    val normal: Vec3,
+    val corners: List<Vec3>,
+    val uAxis: Vec3,
+    val vAxis: Vec3
+)
+
+private val CUBE_FACES: List<CubeFaceDef> = listOf(
+    CubeFaceDef(
+        value = 1,
+        normal = Vec3(0f, 0f, 1f),
+        corners = listOf(Vec3(-1f, -1f, 1f), Vec3(1f, -1f, 1f), Vec3(1f, 1f, 1f), Vec3(-1f, 1f, 1f)),
+        uAxis = Vec3(1f, 0f, 0f),
+        vAxis = Vec3(0f, 1f, 0f)
+    ),
+    CubeFaceDef(
+        value = 6,
+        normal = Vec3(0f, 0f, -1f),
+        corners = listOf(Vec3(1f, -1f, -1f), Vec3(-1f, -1f, -1f), Vec3(-1f, 1f, -1f), Vec3(1f, 1f, -1f)),
+        uAxis = Vec3(-1f, 0f, 0f),
+        vAxis = Vec3(0f, 1f, 0f)
+    ),
+    CubeFaceDef(
+        value = 2,
+        normal = Vec3(0f, 1f, 0f),
+        corners = listOf(Vec3(-1f, 1f, 1f), Vec3(1f, 1f, 1f), Vec3(1f, 1f, -1f), Vec3(-1f, 1f, -1f)),
+        uAxis = Vec3(1f, 0f, 0f),
+        vAxis = Vec3(0f, 0f, -1f)
+    ),
+    CubeFaceDef(
+        value = 5,
+        normal = Vec3(0f, -1f, 0f),
+        corners = listOf(Vec3(-1f, -1f, -1f), Vec3(1f, -1f, -1f), Vec3(1f, -1f, 1f), Vec3(-1f, -1f, 1f)),
+        uAxis = Vec3(1f, 0f, 0f),
+        vAxis = Vec3(0f, 0f, 1f)
+    ),
+    CubeFaceDef(
+        value = 3,
+        normal = Vec3(1f, 0f, 0f),
+        corners = listOf(Vec3(1f, -1f, 1f), Vec3(1f, -1f, -1f), Vec3(1f, 1f, -1f), Vec3(1f, 1f, 1f)),
+        uAxis = Vec3(0f, 0f, -1f),
+        vAxis = Vec3(0f, 1f, 0f)
+    ),
+    CubeFaceDef(
+        value = 4,
+        normal = Vec3(-1f, 0f, 0f),
+        corners = listOf(Vec3(-1f, -1f, -1f), Vec3(-1f, -1f, 1f), Vec3(-1f, 1f, 1f), Vec3(-1f, 1f, -1f)),
+        uAxis = Vec3(0f, 0f, 1f),
+        vAxis = Vec3(0f, 1f, 0f)
+    )
+)
+
+private fun pipsForFace(value: Int): List<Pair<Float, Float>> {
+    val d = 0.50f
+    return when (value) {
+        1 -> listOf(0f to 0f)
+        2 -> listOf(-d to -d, d to d)
+        3 -> listOf(-d to -d, 0f to 0f, d to d)
+        4 -> listOf(-d to -d, d to -d, -d to d, d to d)
+        5 -> listOf(-d to -d, d to -d, 0f to 0f, -d to d, d to d)
+        else -> listOf(-d to -d, d to -d, -d to 0f, d to 0f, -d to d, d to d)
+    }
+}
+
+private fun initialRestingPositions(count: Int): List<Pair<Float, Float>> {
+    return when (count) {
+        1 -> listOf(0f to 0f)
+        2 -> listOf(-0.34f to -0.04f, 0.34f to 0.05f)
+        3 -> listOf(-0.46f to 0.14f, 0.02f to -0.22f, 0.46f to 0.16f)
+        4 -> listOf(-0.38f to -0.24f, 0.36f to -0.22f, -0.34f to 0.25f, 0.38f to 0.24f)
+        5 -> listOf(-0.50f to -0.26f, 0.0f to -0.26f, 0.50f to -0.24f, -0.28f to 0.26f, 0.28f to 0.26f)
+        else -> listOf(-0.52f to -0.27f, 0f to -0.28f, 0.52f to -0.26f, -0.50f to 0.27f, 0f to 0.28f, 0.52f to 0.26f)
+    }
+}
+
+private fun createInitialBodies(count: Int, values: List<Int>): MutableList<DiceBody> {
+    val positions = initialRestingPositions(count)
+    return MutableList(count) { i ->
+        val (px, py) = positions[i]
+        val v = values.getOrElse(i) { 6 }
+        val (tx, ty) = targetAnglesForFace(v)
+        val yaw = (Random.nextFloat() - 0.5f) * 0.40f
+        DiceBody(
+            x = px, y = py, z = 0f,
+            vx = 0f, vy = 0f, vz = 0f,
+            rx = tx, ry = ty, rz = yaw,
+            wx = 0f, wy = 0f, wz = 0f,
+            value = v,
+            targetRx = tx, targetRy = ty, targetRz = yaw
+        )
+    }
+}
+
 @Composable
 private fun DiceRollerSection(isDark: Boolean) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current.density
 
     var diceCount by remember { mutableIntStateOf(2) }
     var values by remember { mutableStateOf(listOf(6, 6)) }
     var isRolling by remember { mutableStateOf(false) }
+    var frameTick by remember { mutableIntStateOf(0) }
+    val bodies = remember { createInitialBodies(2, listOf(6, 6)) }
 
-    // Per-die 3D tumble states (max 6 dice)
-    val rotXAnims = remember { List(6) { Animatable(0f) } }
-    val rotYAnims = remember { List(6) { Animatable(0f) } }
-    val rotZAnims = remember { List(6) { Animatable(0f) } }
-    val hopAnims = remember { List(6) { Animatable(0f) } }
+    fun resetBodies(count: Int) {
+        val nextVals = List(count) { Random.nextInt(1, 7) }
+        values = nextVals
+        bodies.clear()
+        bodies.addAll(createInitialBodies(count, nextVals))
+        frameTick++
+    }
 
     fun rollDice() {
         if (isRolling) return
         isRolling = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
-        val finalValues = List(diceCount) { Random.nextInt(1, 7) }
-        val rollJobs = (0 until diceCount).map { idx ->
-            scope.launch {
-                // Slight stagger for natural physical feel
-                delay(idx * 35L)
+        val finalVals = List(diceCount) { Random.nextInt(1, 7) }
+        val targetSpots = initialRestingPositions(diceCount).shuffled()
 
-                val targetX = rotXAnims[idx].value + 360f * Random.nextInt(2, 4) * (if (Random.nextBoolean()) 1f else -1f)
-                val targetY = rotYAnims[idx].value + 360f * Random.nextInt(2, 4) * (if (Random.nextBoolean()) 1f else -1f)
-                val targetZ = rotZAnims[idx].value + 360f * (if (Random.nextBoolean()) 1f else -1f)
-                val peakHop = -26f - Random.nextFloat() * 14f
+        // Launch all dice simultaneously into the center arena with swirling 3D momentum
+        val boundX = 0.72f
+        val boundY = 0.44f
+        val dieRadius = 0.165f
 
-                val xJob = launch {
-                    rotXAnims[idx].animateTo(
-                        targetValue = targetX,
-                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
-                    )
-                }
-                val yJob = launch {
-                    rotYAnims[idx].animateTo(
-                        targetValue = targetY,
-                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
-                    )
-                }
-                val zJob = launch {
-                    rotZAnims[idx].animateTo(
-                        targetValue = targetZ,
-                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
-                    )
-                }
-                val hopJob = launch {
-                    hopAnims[idx].animateTo(
-                        targetValue = peakHop,
-                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
-                    )
-                    hopAnims[idx].animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    )
-                }
-
-                xJob.join()
-                yJob.join()
-                zJob.join()
-                hopJob.join()
-            }
+        for (i in 0 until diceCount) {
+            val b = bodies[i]
+            val (tx, ty) = targetAnglesForFace(finalVals[i])
+            val dest = targetSpots[i]
+            b.value = finalVals[i]
+            // Start slightly tossed from edges/spread so they collide & mix in the middle
+            b.vx = (dest.first - b.x) * 2.2f + (Random.nextFloat() - 0.5f) * 3.8f
+            b.vy = (dest.second - b.y) * 2.2f + (Random.nextFloat() - 0.5f) * 2.9f
+            b.vz = 3.2f + Random.nextFloat() * 1.9f
+            b.wx = (Random.nextFloat() * 8f + 6f) * (if (Random.nextBoolean()) 1f else -1f)
+            b.wy = (Random.nextFloat() * 8f + 6f) * (if (Random.nextBoolean()) 1f else -1f)
+            b.wz = (Random.nextFloat() * 6f + 3f) * (if (Random.nextBoolean()) 1f else -1f)
+            b.targetRx = nearestFullTurnTarget(b.rx, tx, if (b.wx >= 0) 2 else -2)
+            b.targetRy = nearestFullTurnTarget(b.ry, ty, if (b.wy >= 0) 2 else -2)
+            b.targetRz = (Random.nextFloat() - 0.5f) * 0.55f
         }
 
-        // Swap pip faces mid-tumble so the reveal feels truly 3D
         scope.launch {
-            repeat(5) { step ->
-                delay(100L)
-                values = List(diceCount) { Random.nextInt(1, 7) }
-                if (step == 2) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val totalDuration = 1.28f
+            var elapsed = 0f
+            var lastNanos = 0L
+            var bouncedOnce = false
+
+            while (elapsed < totalDuration) {
+                androidx.compose.runtime.withFrameNanos { nanos ->
+                    if (lastNanos == 0L) {
+                        lastNanos = nanos
+                        return@withFrameNanos
+                    }
+                    val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.032f)
+                    lastNanos = nanos
+                    elapsed += dt
+
+                    val gravity = 15.5f
+                    val settleStart = 0.72f
+
+                    // Step physics for each die
+                    for (i in bodies.indices) {
+                        val b = bodies[i]
+                        b.vz -= gravity * dt
+                        b.x += b.vx * dt
+                        b.y += b.vy * dt
+                        b.z += b.vz * dt
+
+                        // Floor bounce
+                        if (b.z < 0f) {
+                            b.z = 0f
+                            if (abs(b.vz) > 0.65f) {
+                                b.vz = -b.vz * 0.46f
+                                b.vx *= 0.80f
+                                b.vy *= 0.80f
+                                b.wx *= 0.76f
+                                b.wy *= 0.76f
+                                b.wz *= 0.76f
+                                if (!bouncedOnce) {
+                                    bouncedOnce = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            } else {
+                                b.vz = 0f
+                                b.vx *= 0.86f
+                                b.vy *= 0.86f
+                            }
+                        }
+
+                        // Tray wall collisions
+                        if (b.x < -boundX) {
+                            b.x = -boundX
+                            b.vx = abs(b.vx) * 0.72f
+                        } else if (b.x > boundX) {
+                            b.x = boundX
+                            b.vx = -abs(b.vx) * 0.72f
+                        }
+                        if (b.y < -boundY) {
+                            b.y = -boundY
+                            b.vy = abs(b.vy) * 0.72f
+                        } else if (b.y > boundY) {
+                            b.y = boundY
+                            b.vy = -abs(b.vy) * 0.72f
+                        }
+
+                        // Rotation: free physics tumble, then smooth orientation settle onto target face
+                        if (elapsed < settleStart) {
+                            b.rx += b.wx * dt
+                            b.ry += b.wy * dt
+                            b.rz += b.wz * dt
+                        } else {
+                            val blend = ((elapsed - settleStart) / (totalDuration - settleStart)).coerceIn(0f, 1f)
+                            val k = 1f - kotlin.math.exp(-dt * (6f + blend * 10f))
+                            b.rx += (b.targetRx - b.rx) * k
+                            b.ry += (b.targetRy - b.ry) * k
+                            b.rz += (b.targetRz - b.rz) * k
+                            b.z *= (1f - k * 0.65f)
+                        }
+                    }
+
+                    // Die-to-die elastic collisions so they physically mix & separate
+                    val minDist = dieRadius * 2.02f
+                    for (i in 0 until bodies.size) {
+                        for (j in i + 1 until bodies.size) {
+                            val a = bodies[i]
+                            val c = bodies[j]
+                            val dx = c.x - a.x
+                            val dy = c.y - a.y
+                            val dz = c.z - a.z
+                            val distSq = dx * dx + dy * dy + dz * dz * 0.5f
+                            if (distSq in 0.00001f..(minDist * minDist)) {
+                                val dist = kotlin.math.sqrt(distSq)
+                                val nx = dx / dist
+                                val ny = dy / dist
+                                val overlap = (minDist - dist) * 0.52f
+                                a.x -= nx * overlap
+                                a.y -= ny * overlap
+                                c.x += nx * overlap
+                                c.y += ny * overlap
+                                val rvx = c.vx - a.vx
+                                val rvy = c.vy - a.vy
+                                val relNormal = rvx * nx + rvy * ny
+                                if (relNormal < 0f) {
+                                    val impulse = -1.45f * relNormal * 0.5f
+                                    a.vx -= impulse * nx
+                                    a.vy -= impulse * ny
+                                    c.vx += impulse * nx
+                                    c.vy += impulse * ny
+                                }
+                            }
+                        }
+                    }
+
+                    frameTick++
                 }
             }
-            delay(180L)
-            values = finalValues
-            rollJobs.forEach { it.join() }
+
+            // Final crisp snap onto exact winning faces
+            for (b in bodies) {
+                val (tx, ty) = targetAnglesForFace(b.value)
+                b.z = 0f
+                b.vx = 0f
+                b.vy = 0f
+                b.vz = 0f
+                b.rx = tx
+                b.ry = ty
+                b.rz = b.targetRz
+            }
+            values = finalVals
+            frameTick++
             isRolling = false
         }
     }
@@ -440,9 +691,9 @@ private fun DiceRollerSection(isDark: Boolean) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 22.dp),
+                .padding(horizontal = 16.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -465,7 +716,7 @@ private fun DiceRollerSection(isDark: Boolean) {
                             ) {
                                 if (!isRolling) {
                                     diceCount = n
-                                    values = List(n) { Random.nextInt(1, 7) }
+                                    resetBodies(n)
                                 }
                             }
                             .padding(vertical = 7.dp),
@@ -485,66 +736,30 @@ private fun DiceRollerSection(isDark: Boolean) {
                 }
             }
 
-            Column(
+            // Recessed 3D Dice Tray Arena
+            DiceArena3D(
+                bodies = bodies,
+                frameTick = frameTick,
+                isDark = isDark,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                val rows = values.withIndex().toList().chunked(3)
-                rows.forEach { rowItems ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        rowItems.forEach { indexed ->
-                            val i = indexed.index
-                            val dieVal = indexed.value
-                            val hopY = hopAnims[i].value
-                            val liftFraction = (-hopY / 40f).coerceIn(0f, 1f)
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-                                // Dynamic ground shadow shrinks & softens as die lifts
-                                Box(
-                                    modifier = Modifier
-                                        .offset(y = 32.dp)
-                                        .width((56 - liftFraction * 18).dp)
-                                        .height(10.dp)
-                                        .alpha(if (isDark) 0.42f * (1f - liftFraction * 0.55f) else 0.16f * (1f - liftFraction * 0.55f))
-                                        .clip(CircleShape)
-                                        .background(Color.Black)
-                                )
-                                DieFace(
-                                    value = dieVal,
-                                    isDark = isDark,
-                                    modifier = Modifier.graphicsLayer {
-                                        translationY = hopY * density
-                                        rotationX = rotXAnims[i].value
-                                        rotationY = rotYAnims[i].value
-                                        rotationZ = rotZAnims[i].value
-                                        val s = 1f + liftFraction * 0.14f
-                                        scaleX = s
-                                        scaleY = s
-                                        cameraDistance = 12f * density
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                    .height(250.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { rollDice() }
+            )
 
             Text(
-                text = if (isRolling) "骰子翻滚中..." else "总点数：${values.sum()}",
+                text = if (isRolling) "翻滚碰撞中..." else "总点数：${values.sum()}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
             LiquidGlassPrimaryButton(
-                text = if (isRolling) "滚动中..." else "掷一次",
+                text = if (isRolling) "掷骰中..." else "掷一次",
                 leadingIcon = Icons.Filled.Casino,
                 height = 46.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -554,78 +769,188 @@ private fun DiceRollerSection(isDark: Boolean) {
     }
 }
 
+private data class ProjectedFace(
+    val depth: Float,
+    val path: androidx.compose.ui.graphics.Path,
+    val fillColor: Color,
+    val borderColor: Color,
+    val pipColor: Color,
+    val isOne: Boolean,
+    val pipCenters: List<Offset>,
+    val pipRadius: Float
+)
+
 @Composable
-private fun DieFace(
-    value: Int,
+private fun DiceArena3D(
+    bodies: List<DiceBody>,
+    frameTick: Int,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val topColor = if (isDark) Color(0xFF3A3A3E) else Color(0xFFFFFFFF)
-    val bottomColor = if (isDark) Color(0xFF232326) else Color(0xFFF0F1F5)
-    val border = if (isDark) Color(0xFF525258) else Color(0xFFD5D7E0)
-    val rimHighlight = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.9f)
-    val pipColor = if (value == 1 || value == 4) {
-        Color(0xFFEF4444)
-    } else if (isDark) {
-        Color(0xFFF5F5F7)
-    } else {
-        Color(0xFF1F2937)
-    }
+    // Reading frameTick triggers smooth per-frame redraws
+    @Suppress("UNUSED_EXPRESSION")
+    frameTick
 
-    Canvas(modifier = modifier.size(68.dp)) {
+    val trayOuter = if (isDark) Color(0xFF1A1A1E) else Color(0xFFECEEF3)
+    val trayCenter = if (isDark) Color(0xFF26262C) else Color(0xFFF6F7FA)
+    val trayBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
+    Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val corner = CornerRadius(16.dp.toPx(), 16.dp.toPx())
-        // Subtle 3D cube thickness bevel on bottom edge
+        val cx = w / 2f
+        val cy = h / 2f
+        val arenaHalfW = w * 0.44f
+        val arenaHalfH = h * 0.44f
+        val cubeHalfWorld = 0.145f
+        val camDist = 2.65f
+        val fovScale = minOf(w, h) * 1.15f
+
+        // Tray background with soft overhead vignette
         drawRoundRect(
-            color = if (isDark) Color(0xFF161618) else Color(0xFFD7DAE3),
-            topLeft = Offset(0f, 3.dp.toPx()),
-            size = Size(w, h - 1.dp.toPx()),
-            cornerRadius = corner
-        )
-        // Main bevelled face gradient
-        drawRoundRect(
-            brush = Brush.verticalGradient(listOf(topColor, bottomColor)),
-            size = Size(w, h - 2.dp.toPx()),
-            cornerRadius = corner
-        )
-        // Inner top specular rim
-        drawRoundRect(
-            color = rimHighlight,
-            topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
-            size = Size(w - 3.dp.toPx(), h - 5.dp.toPx()),
-            cornerRadius = CornerRadius(14.5.dp.toPx(), 14.5.dp.toPx()),
-            style = Stroke(width = 1.dp.toPx())
+            brush = Brush.radialGradient(
+                colors = listOf(trayCenter, trayOuter),
+                center = Offset(cx, cy),
+                radius = maxOf(w, h) * 0.72f
+            ),
+            cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx())
         )
         drawRoundRect(
-            color = border,
-            size = Size(w, h - 2.dp.toPx()),
-            cornerRadius = corner,
+            color = trayBorder,
+            cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
             style = Stroke(width = 1.dp.toPx())
         )
 
-        val r = 5.5.dp.toPx()
-        val l = w * 0.27f
-        val c = w * 0.50f
-        val rt = w * 0.73f
-        val t = (h - 2.dp.toPx()) * 0.27f
-        val m = (h - 2.dp.toPx()) * 0.50f
-        val b = (h - 2.dp.toPx()) * 0.73f
+        // Subtle inner dashed-feel ring guide
+        drawRoundRect(
+            color = if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.035f),
+            topLeft = Offset(12.dp.toPx(), 12.dp.toPx()),
+            size = Size(w - 24.dp.toPx(), h - 24.dp.toPx()),
+            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx())
+        )
 
-        val dots = when (value) {
-            1 -> listOf(Offset(c, m))
-            2 -> listOf(Offset(l, t), Offset(rt, b))
-            3 -> listOf(Offset(l, t), Offset(c, m), Offset(rt, b))
-            4 -> listOf(Offset(l, t), Offset(rt, t), Offset(l, b), Offset(rt, b))
-            5 -> listOf(Offset(l, t), Offset(rt, t), Offset(c, m), Offset(l, b), Offset(rt, b))
-            else -> listOf(Offset(l, t), Offset(rt, t), Offset(l, m), Offset(rt, m), Offset(l, b), Offset(rt, b))
+        fun project(wx: Float, wy: Float, wz: Float): Pair<Offset, Float> {
+            val dz = (camDist - wz).coerceAtLeast(0.6f)
+            val s = fovScale / dz
+            return Offset(cx + wx * s, cy + wy * s) to dz
         }
-        dots.forEach { pos ->
-            drawCircle(
-                color = pipColor,
-                radius = if (value == 1) r * 1.32f else r,
-                center = pos
+
+        // 1. Draw soft dynamic ground shadows beneath every die
+        for (b in bodies) {
+            val worldX = b.x * (arenaHalfW / (fovScale / camDist))
+            val worldY = b.y * (arenaHalfH / (fovScale / camDist)) * 1.45f
+            val lift = (b.z * 0.35f).coerceIn(0f, 0.9f)
+            val (sp, _) = project(worldX + lift * 0.06f, worldY + lift * 0.08f, 0f)
+            val shadowSize = (54f - lift * 18f).dp.toPx()
+            drawOval(
+                color = Color.Black.copy(alpha = (if (isDark) 0.45f else 0.16f) * (1f - lift * 0.55f)),
+                topLeft = Offset(sp.x - shadowSize * 0.55f, sp.y - shadowSize * 0.42f),
+                size = Size(shadowSize * 1.1f, shadowSize * 0.84f)
             )
+        }
+
+        // 2. Collect all visible 3D faces across all dice and sort back-to-front
+        val lightDir = Vec3(-0.35f, -0.45f, 0.82f)
+        val faces = ArrayList<ProjectedFace>(bodies.size * 3)
+
+        for (b in bodies) {
+            val wx = b.x * (arenaHalfW / (fovScale / camDist))
+            val wy = b.y * (arenaHalfH / (fovScale / camDist)) * 1.45f
+            val wz = b.z * 0.22f
+
+            for (def in CUBE_FACES) {
+                val nRot = def.normal.rotateXYZ(b.rx, b.ry, b.rz)
+                // Backface culling (camera sits at +Z looking toward origin)
+                if (nRot.z <= 0.02f) continue
+
+                val shade = (nRot.x * lightDir.x + nRot.y * lightDir.y + nRot.z * lightDir.z).coerceIn(0f, 1f)
+                val baseLum = 0.68f + shade * 0.32f
+                val fill = if (isDark) {
+                    Color(
+                        red = (0.20f + 0.16f * shade).coerceIn(0f, 1f),
+                        green = (0.20f + 0.16f * shade).coerceIn(0f, 1f),
+                        blue = (0.23f + 0.17f * shade).coerceIn(0f, 1f)
+                    )
+                } else {
+                    Color(
+                        red = (baseLum * 0.99f).coerceIn(0f, 1f),
+                        green = (baseLum * 0.99f).coerceIn(0f, 1f),
+                        blue = (baseLum * 1.00f).coerceIn(0f, 1f)
+                    )
+                }
+                val edgeColor = if (isDark) Color(0xFF52525B) else Color(0xFFCFD4DF)
+                val pipColor = if (def.value == 1 || def.value == 4) {
+                    Color(0xFFEF4444)
+                } else if (isDark) {
+                    Color(0xFFF4F4F5)
+                } else {
+                    Color(0xFF1E293B)
+                }
+
+                val path = androidx.compose.ui.graphics.Path()
+                var avgDepth = 0f
+                for ((k, c) in def.corners.withIndex()) {
+                    val cr = c.rotateXYZ(b.rx, b.ry, b.rz)
+                    val (pt, d) = project(
+                        wx + cr.x * cubeHalfWorld,
+                        wy + cr.y * cubeHalfWorld,
+                        wz + cr.z * cubeHalfWorld
+                    )
+                    avgDepth += d
+                    if (k == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+                }
+                path.close()
+                avgDepth /= 4f
+
+                val pipOffsets = pipsForFace(def.value).map { (pu, pv) ->
+                    val localPip = Vec3(
+                        def.normal.x * 1.01f + def.uAxis.x * pu + def.vAxis.x * pv,
+                        def.normal.y * 1.01f + def.uAxis.y * pu + def.vAxis.y * pv,
+                        def.normal.z * 1.01f + def.uAxis.z * pu + def.vAxis.z * pv
+                    )
+                    val pr = localPip.rotateXYZ(b.rx, b.ry, b.rz)
+                    project(
+                        wx + pr.x * cubeHalfWorld,
+                        wy + pr.y * cubeHalfWorld,
+                        wz + pr.z * cubeHalfWorld
+                    ).first
+                }
+
+                val pipRad = ((fovScale / avgDepth) * cubeHalfWorld * 0.21f * (0.65f + 0.35f * nRot.z))
+                    .coerceAtLeast(1.5f)
+
+                faces.add(
+                    ProjectedFace(
+                        depth = avgDepth,
+                        path = path,
+                        fillColor = fill,
+                        borderColor = edgeColor,
+                        pipColor = pipColor,
+                        isOne = def.value == 1,
+                        pipCenters = pipOffsets,
+                        pipRadius = pipRad
+                    )
+                )
+            }
+        }
+
+        // Farther faces (larger depth) drawn first
+        faces.sortByDescending { it.depth }
+        for (f in faces) {
+            drawPath(path = f.path, color = f.fillColor)
+            drawPath(
+                path = f.path,
+                color = f.borderColor,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            for (pc in f.pipCenters) {
+                drawCircle(
+                    color = f.pipColor,
+                    radius = if (f.isOne) f.pipRadius * 1.32f else f.pipRadius,
+                    center = pc
+                )
+            }
         }
     }
 }

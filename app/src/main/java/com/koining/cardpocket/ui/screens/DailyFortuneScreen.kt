@@ -76,56 +76,62 @@ private data class FortuneItem(
 )
 
 private enum class FortuneMotif {
-    SUN_RAYS,     // 鎏金朱砂 · 旭日签
-    MOON_CLOUD,   // 青黛靛蓝 · 星月签
-    BAMBOO_DIAMOND, // 翠竹苍青 · 玲珑签
-    LOTUS_PETAL,  // 黛紫霞烟 · 莲华签
-    INK_SEAL      // 玄墨暖金 · 雅印签
+    ICE_COMPASS,      // 晴空冰蓝 · 星芒罗盘
+    SUNSET_PETAL,     // 晨光绯霞 · 曙光花瓣
+    JADE_BLOOM,       // 薄荷青瓷 · 菱影玉兰
+    IRIS_MOON,        // 丁香暮紫 · 弯月星辉
+    CHAMPAGNE_WEAVE   // 暖金香槟 · 丝带光环
 }
 
 private data class FortuneCardBackStyle(
     val name: String,
     val gradientColors: List<Color>,
+    val altGradientColors: List<Color>,
+    val glowColor: Color,
     val ornamentColor: Color,
-    val motif: FortuneMotif,
-    val sealChar: String
+    val motif: FortuneMotif
 )
 
 private val FORTUNE_DECK_STYLES = listOf(
     FortuneCardBackStyle(
-        name = "朱砂鎏金",
-        gradientColors = listOf(Color(0xFF991B1B), Color(0xFFB91C1C), Color(0xFF7F1D1D)),
-        ornamentColor = Color(0xFFFDE68A),
-        motif = FortuneMotif.SUN_RAYS,
-        sealChar = "吉"
+        name = "晴空冰蓝",
+        gradientColors = listOf(Color(0xFF60A5FA), Color(0xFF3B82F6), Color(0xFF6366F1)),
+        altGradientColors = listOf(Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF4F46E5)),
+        glowColor = Color(0xFFE0F2FE),
+        ornamentColor = Color.White,
+        motif = FortuneMotif.ICE_COMPASS
     ),
     FortuneCardBackStyle(
-        name = "青黛星月",
-        gradientColors = listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF334155)),
-        ornamentColor = Color(0xFFE0E7FF),
-        motif = FortuneMotif.MOON_CLOUD,
-        sealChar = "福"
+        name = "晨光绯霞",
+        gradientColors = listOf(Color(0xFFFDA4AF), Color(0xFFF472B6), Color(0xFFFB7185)),
+        altGradientColors = listOf(Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFE11D48)),
+        glowColor = Color(0xFFFFF1F2),
+        ornamentColor = Color.White,
+        motif = FortuneMotif.SUNSET_PETAL
     ),
     FortuneCardBackStyle(
-        name = "翠竹苍青",
-        gradientColors = listOf(Color(0xFF064E3B), Color(0xFF047857), Color(0xFF115E59)),
-        ornamentColor = Color(0xFFD1FAE5),
-        motif = FortuneMotif.BAMBOO_DIAMOND,
-        sealChar = "安"
+        name = "薄荷青瓷",
+        gradientColors = listOf(Color(0xFF6EE7B7), Color(0xFF10B981), Color(0xFF0D9488)),
+        altGradientColors = listOf(Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF059669)),
+        glowColor = Color(0xFFECFDF5),
+        ornamentColor = Color.White,
+        motif = FortuneMotif.JADE_BLOOM
     ),
     FortuneCardBackStyle(
-        name = "黛紫霞烟",
-        gradientColors = listOf(Color(0xFF3B0764), Color(0xFF5B21B6), Color(0xFF6D28D9)),
-        ornamentColor = Color(0xFFF3E8FF),
-        motif = FortuneMotif.LOTUS_PETAL,
-        sealChar = "顺"
+        name = "丁香暮紫",
+        gradientColors = listOf(Color(0xFFC4B5FD), Color(0xFF8B5CF6), Color(0xFF6366F1)),
+        altGradientColors = listOf(Color(0xFFE879F9), Color(0xFFA855F7), Color(0xFF6366F1)),
+        glowColor = Color(0xFFF5F3FF),
+        ornamentColor = Color.White,
+        motif = FortuneMotif.IRIS_MOON
     ),
     FortuneCardBackStyle(
-        name = "玄墨暖金",
-        gradientColors = listOf(Color(0xFF18181B), Color(0xFF27272A), Color(0xFF451A03)),
-        ornamentColor = Color(0xFFFCD34D),
-        motif = FortuneMotif.INK_SEAL,
-        sealChar = "喜"
+        name = "暖金香槟",
+        gradientColors = listOf(Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFD97706)),
+        altGradientColors = listOf(Color(0xFFFED7AA), Color(0xFFFB923C), Color(0xFFD97706)),
+        glowColor = Color(0xFFFFFBEB),
+        ornamentColor = Color.White,
+        motif = FortuneMotif.CHAMPAGNE_WEAVE
     )
 )
 
@@ -233,7 +239,12 @@ fun DailyFortuneScreen(
                                             )
                                         )
                                     } else {
-                                        Brush.linearGradient(deckStyle.gradientColors)
+                                        val colors = when (idx % 3) {
+                                            0 -> deckStyle.gradientColors
+                                            1 -> deckStyle.altGradientColors
+                                            else -> deckStyle.gradientColors.reversed()
+                                        }
+                                        Brush.linearGradient(colors)
                                     }
                                 )
                                 .luminousContourGlow(
@@ -383,139 +394,167 @@ fun DailyFortuneScreen(
 @Composable
 private fun FortuneCardBackArtwork(style: FortuneCardBackStyle) {
     val line = style.ornamentColor
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2f
-            val cy = h / 2f
-            val inset = 8.dp.toPx()
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
 
-            // Fine ornamental inner frame
-            drawRoundRect(
-                color = line.copy(alpha = 0.34f),
-                topLeft = Offset(inset, inset),
-                size = Size(w - inset * 2, h - inset * 2),
-                cornerRadius = CornerRadius(13.dp.toPx(), 13.dp.toPx()),
-                style = Stroke(width = 1.dp.toPx())
-            )
+        // Soft glossy glass highlight from upper-left
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(style.glowColor.copy(alpha = 0.42f), Color.Transparent),
+                center = Offset(w * 0.22f, h * 0.16f),
+                radius = w * 0.95f
+            ),
+            radius = w * 0.95f,
+            center = Offset(w * 0.22f, h * 0.16f)
+        )
 
-            // Corner ticks for tactile card-stock look
-            val cornerInset = 13.dp.toPx()
-            val dotR = 1.8.dp.toPx()
-            listOf(
-                Offset(cornerInset, cornerInset),
-                Offset(w - cornerInset, cornerInset),
-                Offset(cornerInset, h - cornerInset),
-                Offset(w - cornerInset, h - cornerInset)
-            ).forEach { pt ->
-                drawCircle(color = line.copy(alpha = 0.55f), radius = dotR, center = pt)
+        // Subtle secondary glow behind center emblem
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.26f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = w * 0.56f
+            ),
+            radius = w * 0.56f,
+            center = Offset(cx, cy)
+        )
+
+        // Delicate hairline inner border
+        val inset = 7.dp.toPx()
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    line.copy(alpha = 0.58f),
+                    line.copy(alpha = 0.18f),
+                    line.copy(alpha = 0.42f)
+                )
+            ),
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2, h - inset * 2),
+            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx())
+        )
+
+        when (style.motif) {
+            FortuneMotif.ICE_COMPASS -> {
+                // Crisp 4-point star compass + delicate orbit ring
+                val r = 22.dp.toPx()
+                drawCircle(
+                    color = line.copy(alpha = 0.30f),
+                    radius = r * 1.15f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                val star = Path().apply {
+                    moveTo(cx, cy - r)
+                    quadraticTo(cx + r * 0.16f, cy - r * 0.16f, cx + r, cy)
+                    quadraticTo(cx + r * 0.16f, cy + r * 0.16f, cx, cy + r)
+                    quadraticTo(cx - r * 0.16f, cy + r * 0.16f, cx - r, cy)
+                    quadraticTo(cx - r * 0.16f, cy - r * 0.16f, cx, cy - r)
+                    close()
+                }
+                drawPath(path = star, color = line.copy(alpha = 0.90f))
+                drawCircle(
+                    color = style.glowColor,
+                    radius = 3.5.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
             }
 
-            when (style.motif) {
-                FortuneMotif.SUN_RAYS -> {
-                    val rInner = 20.dp.toPx()
-                    val rOuter = 30.dp.toPx()
-                    drawCircle(
-                        color = line.copy(alpha = 0.38f),
-                        radius = rInner,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                    for (k in 0 until 8) {
-                        val angle = Math.toRadians((k * 45).toDouble())
-                        drawLine(
-                            color = line.copy(alpha = 0.45f),
-                            start = Offset(
-                                cx + (rInner + 3.dp.toPx()) * cos(angle).toFloat(),
-                                cy + (rInner + 3.dp.toPx()) * sin(angle).toFloat()
-                            ),
-                            end = Offset(
-                                cx + rOuter * cos(angle).toFloat(),
-                                cy + rOuter * sin(angle).toFloat()
-                            ),
-                            strokeWidth = 1.2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
-
-                FortuneMotif.MOON_CLOUD -> {
-                    val r = 22.dp.toPx()
+            FortuneMotif.SUNSET_PETAL -> {
+                // Layered soft translucent petals + pearl core
+                val dist = 11.dp.toPx()
+                val petalR = 12.dp.toPx()
+                for (k in 0 until 6) {
+                    val a = Math.toRadians((k * 60).toDouble())
                     drawCircle(
                         color = line.copy(alpha = 0.32f),
-                        radius = r,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                    drawCircle(
-                        color = line.copy(alpha = 0.22f),
-                        radius = r + 7.dp.toPx(),
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 0.8.dp.toPx())
+                        radius = petalR,
+                        center = Offset(
+                            cx + dist * cos(a).toFloat(),
+                            cy + dist * sin(a).toFloat()
+                        )
                     )
                 }
+                drawCircle(
+                    color = line.copy(alpha = 0.92f),
+                    radius = 6.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+            }
 
-                FortuneMotif.BAMBOO_DIAMOND -> {
-                    val d = 28.dp.toPx()
+            FortuneMotif.JADE_BLOOM -> {
+                // Modern layered nested diamond emblem
+                listOf(28.dp.toPx() to 0.32f, 20.dp.toPx() to 0.56f, 11.dp.toPx() to 0.90f).forEach { (d, alpha) ->
                     val diamond = Path().apply {
                         moveTo(cx, cy - d)
-                        lineTo(cx + d * 0.82f, cy)
+                        lineTo(cx + d * 0.78f, cy)
                         lineTo(cx, cy + d)
-                        lineTo(cx - d * 0.82f, cy)
+                        lineTo(cx - d * 0.78f, cy)
                         close()
                     }
-                    drawPath(
-                        path = diamond,
-                        color = line.copy(alpha = 0.42f),
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                }
-
-                FortuneMotif.LOTUS_PETAL -> {
-                    val r = 19.dp.toPx()
-                    for (k in 0 until 4) {
-                        val a = Math.toRadians((k * 90 + 45).toDouble())
-                        drawCircle(
-                            color = line.copy(alpha = 0.24f),
-                            radius = r * 0.72f,
-                            center = Offset(
-                                cx + r * 0.55f * cos(a).toFloat(),
-                                cy + r * 0.55f * sin(a).toFloat()
-                            ),
-                            style = Stroke(width = 1.dp.toPx())
+                    if (alpha > 0.8f) {
+                        drawPath(path = diamond, color = line.copy(alpha = alpha))
+                    } else {
+                        drawPath(
+                            path = diamond,
+                            color = line.copy(alpha = alpha),
+                            style = Stroke(width = 1.2.dp.toPx())
                         )
                     }
-                    drawCircle(
-                        color = line.copy(alpha = 0.42f),
-                        radius = r * 0.92f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                }
-
-                FortuneMotif.INK_SEAL -> {
-                    val boxS = 38.dp.toPx()
-                    drawRoundRect(
-                        color = line.copy(alpha = 0.52f),
-                        topLeft = Offset(cx - boxS / 2f, cy - boxS / 2f),
-                        size = Size(boxS, boxS),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
                 }
             }
-        }
 
-        Text(
-            text = style.sealChar,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = line.copy(alpha = 0.94f)
-        )
+            FortuneMotif.IRIS_MOON -> {
+                // Minimalist glowing crescent moon + 3 twinkling dots
+                val r = 18.dp.toPx()
+                val moon = Path().apply {
+                    addOval(
+                        androidx.compose.ui.geometry.Rect(
+                            left = cx - r, top = cy - r, right = cx + r, bottom = cy + r
+                        )
+                    )
+                }
+                val cutout = Path().apply {
+                    addOval(
+                        androidx.compose.ui.geometry.Rect(
+                            left = cx - r * 0.42f, top = cy - r * 1.15f,
+                            right = cx + r * 1.48f, bottom = cy + r * 0.78f
+                        )
+                    )
+                }
+                val crescent = Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, moon, cutout)
+                drawPath(path = crescent, color = line.copy(alpha = 0.92f))
+                drawCircle(color = line.copy(alpha = 0.85f), radius = 2.6.dp.toPx(), center = Offset(cx + 12.dp.toPx(), cy - 11.dp.toPx()))
+                drawCircle(color = line.copy(alpha = 0.60f), radius = 1.8.dp.toPx(), center = Offset(cx + 19.dp.toPx(), cy - 2.dp.toPx()))
+                drawCircle(color = line.copy(alpha = 0.72f), radius = 1.5.dp.toPx(), center = Offset(cx + 6.dp.toPx(), cy - 20.dp.toPx()))
+            }
+
+            FortuneMotif.CHAMPAGNE_WEAVE -> {
+                // Clean interlocking double halo rings + center diamond glint
+                val r = 15.dp.toPx()
+                drawCircle(
+                    color = line.copy(alpha = 0.46f),
+                    radius = r,
+                    center = Offset(cx, cy - 6.dp.toPx()),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                drawCircle(
+                    color = line.copy(alpha = 0.46f),
+                    radius = r,
+                    center = Offset(cx, cy + 6.dp.toPx()),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                drawCircle(
+                    color = line.copy(alpha = 0.92f),
+                    radius = 4.2.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+            }
+        }
     }
 }
 
