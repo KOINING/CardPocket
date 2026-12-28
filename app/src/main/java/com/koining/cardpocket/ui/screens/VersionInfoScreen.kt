@@ -1,5 +1,8 @@
 package com.koining.cardpocket.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,14 +63,19 @@ import com.koining.cardpocket.BuildConfig
 import com.koining.cardpocket.R
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LuminousDivider
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+
+private const val LATEST_RELEASE_URL =
+    "https://github.com/KOINING/CardPocket/releases/tag/latest-debug"
 
 @Composable
 fun VersionInfoScreen(
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
@@ -146,6 +156,32 @@ fun VersionInfoScreen(
                                 tint = Color(0xFF0066FF)
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        LiquidGlassPrimaryButton(
+                            text = "查看应用更新",
+                            leadingIcon = Icons.Filled.SystemUpdate,
+                            height = 44.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(LATEST_RELEASE_URL)
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching {
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        "未找到可用浏览器",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        )
                     }
                 }
 
