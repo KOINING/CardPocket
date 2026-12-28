@@ -187,6 +187,7 @@ fun EditItemScreen(
     }
 
     var isOcrProcessing by remember { mutableStateOf(false) }
+    var ocrScanBackSide by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     fun applyBinLookup(rawNumber: String) {
@@ -214,24 +215,54 @@ fun EditItemScreen(
     ) { bitmap ->
         if (bitmap == null) return@rememberLauncherForActivityResult
         isOcrProcessing = true
+        val scanBack = ocrScanBackSide
+        val dominantTheme = if (itemType == ItemType.BANK_CARD && !scanBack) {
+            OnDeviceOcrScanner.extractDominantTheme(bitmap)
+        } else {
+            null
+        }
         OnDeviceOcrScanner.recognizeText(
             bitmap = bitmap,
             onSuccess = { rawText ->
                 isOcrProcessing = false
                 when (itemType) {
                     ItemType.BANK_CARD -> {
-                        val parsed = OcrCardParser.parseBankCard(rawText)
+                        val parsed = OcrCardParser.parseBankCard(
+                            rawText = rawText,
+                            dominantTheme = dominantTheme,
+                            isBackSide = scanBack
+                        )
                         if (parsed.cardNumber.isNotBlank()) {
                             cardNumber = parsed.cardNumber
                             applyBinLookup(parsed.cardNumber)
                         }
+                        if (parsed.bankName.isNotBlank() && (bankName.isBlank() || bankName == lastAutoBankName)) {
+                            bankName = parsed.bankName
+                            lastAutoBankName = parsed.bankName
+                        }
+                        if (parsed.cardNetwork.isNotBlank() && (cardNetwork.isBlank() || parsed.binInfo == null)) {
+                            cardNetwork = parsed.cardNetwork
+                        }
+                        if (parsed.cardCategory.isNotBlank() && parsed.binInfo == null) {
+                            cardCategory = parsed.cardCategory
+                        }
                         if (parsed.expiryDate.isNotBlank()) {
                             expiryDate = parsed.expiryDate
                         }
-                        if (parsed.cardNumber.isBlank() && parsed.expiryDate.isBlank()) {
-                            onNotify("未识别到清晰卡号，请对准卡面重试")
+                        if (parsed.cvv.isNotBlank()) {
+                            cvv = parsed.cvv
+                        }
+                        if (parsed.holderName.isNotBlank()) {
+                            holderName = parsed.holderName
+                        }
+                        if (parsed.suggestedTheme != null) {
+                            colorTheme = parsed.suggestedTheme
+                        }
+                        val labels = parsed.recognizedFieldLabels()
+                        if (labels.isEmpty()) {
+                            onNotify(if (scanBack) "未识别到安全码，请对准卡背面数字重试" else "未识别到清晰卡片信息，请对准卡面重试")
                         } else {
-                            onNotify("离线 OCR 识别成功")
+                            onNotify("已识别：${labels.joinToString("、")}")
                         }
                     }
 
@@ -461,12 +492,32 @@ fun EditItemScreen(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Medium
                         )
-                        com.koining.cardpocket.ui.components.LuminousPillButton(
-                            text = if (isOcrProcessing) "识别中..." else "拍照识别卡号",
-                            leadingIcon = Icons.Filled.DocumentScanner,
-                            height = 40.dp,
-                            onClick = { if (!isOcrProcessing) ocrCameraLauncher.launch(null) }
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            com.koining.cardpocket.ui.components.LuminousPillButton(
+                                text = if (isOcrProcessing && ocrScanBackSide) "识别中..." else "拍背面",
+                                height = 38.dp,
+                                onClick = {
+                                    if (!isOcrProcessing) {
+                                        ocrScanBackSide = true
+                                        ocrCameraLauncher.launch(null)
+                                    }
+                                }
+                            )
+                            com.koining.cardpocket.ui.components.LuminousPillButton(
+                                text = if (isOcrProcessing && !ocrScanBackSide) "识别中..." else "拍照识别卡片",
+                                leadingIcon = Icons.Filled.DocumentScanner,
+                                height = 38.dp,
+                                onClick = {
+                                    if (!isOcrProcessing) {
+                                        ocrScanBackSide = false
+                                        ocrCameraLauncher.launch(null)
+                                    }
+                                }
+                            )
+                        }
                     }
 
                     Row(
