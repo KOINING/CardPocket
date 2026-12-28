@@ -301,7 +301,7 @@ fun ItemDetailScreen(
                             ) {
                                 if (repayDayInt != null) {
                                     com.koining.cardpocket.ui.components.LuminousPillButton(
-                                        text = "还款日写入日历",
+                                        text = "还款日提醒",
                                         leadingIcon = Icons.Filled.EventAvailable,
                                         height = 42.dp,
                                         modifier = Modifier.weight(1f),
@@ -336,7 +336,7 @@ fun ItemDetailScreen(
                                 }
                                 if (expiryYm != null) {
                                     com.koining.cardpocket.ui.components.LuminousPillButton(
-                                        text = "到期日写入日历",
+                                        text = "到期日提醒",
                                         leadingIcon = Icons.Filled.EventAvailable,
                                         height = 42.dp,
                                         modifier = Modifier.weight(1f),
