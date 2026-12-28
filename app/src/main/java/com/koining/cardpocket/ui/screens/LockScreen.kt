@@ -471,6 +471,9 @@ fun LockScreen(
                 title = "选择解锁方式",
                 subtitle = "所有验证均在本地离线完成"
             ) {
+                val isDarkSheet = LocalIsDarkTheme.current
+                val optionCardBg = if (isDarkSheet) Color(0xFF2C2C2E) else Color.White
+                val optionCardShape = RoundedCornerShape(22.dp)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -479,8 +482,14 @@ fun LockScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(MaterialTheme.colorScheme.surface)
+                                .clip(optionCardShape)
+                                .background(optionCardBg)
+                                .luminousContourGlow(
+                                    shape = optionCardShape,
+                                    isDark = isDarkSheet,
+                                    intensity = if (isDarkSheet) 0.70f else 0.85f,
+                                    strokeWidth = 1.dp
+                                )
                                 .clickable {
                                     showMoreOptionsSheet = false
                                     usePasswordMode = false
@@ -515,8 +524,14 @@ fun LockScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MaterialTheme.colorScheme.surface)
+                            .clip(optionCardShape)
+                            .background(optionCardBg)
+                            .luminousContourGlow(
+                                shape = optionCardShape,
+                                isDark = isDarkSheet,
+                                intensity = if (isDarkSheet) 0.70f else 0.85f,
+                                strokeWidth = 1.dp
+                            )
                             .clickable {
                                 showMoreOptionsSheet = false
                                 usePasswordMode = true
