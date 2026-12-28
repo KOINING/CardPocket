@@ -274,7 +274,7 @@ fun EditItemScreen(
                         if (!parsed.hasAnyRecognizedField()) {
                             onNotify("未识别到清晰卡片信息，请对准卡面重试")
                         } else {
-                            onNotify("已识别")
+                            onNotify("银行卡已识别")
                         }
                     },
                     onError = { err ->

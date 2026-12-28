@@ -100,7 +100,7 @@ fun VersionInfoScreen(
                 )
 
                 // Hero app version summary card
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -171,7 +171,7 @@ fun VersionInfoScreen(
                 }
 
                 // Current release illustrated changelog card (ColorOS-style collapsible section)
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

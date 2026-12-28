@@ -479,7 +479,7 @@ fun LockScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(MaterialTheme.colorScheme.surface)
                                 .clickable {
                                     showMoreOptionsSheet = false
@@ -515,7 +515,7 @@ fun LockScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .background(MaterialTheme.colorScheme.surface)
                             .clickable {
                                 showMoreOptionsSheet = false

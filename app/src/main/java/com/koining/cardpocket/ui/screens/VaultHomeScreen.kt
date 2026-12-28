@@ -387,20 +387,12 @@ fun VaultHomeScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(CircleShape)
-                                                        .background(accent.copy(alpha = 0.12f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.NotificationsActive,
-                                                        contentDescription = null,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
+                                                Icon(
+                                                    imageVector = Icons.Filled.NotificationsActive,
+                                                    contentDescription = null,
+                                                    tint = accent,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = rem.cardTitle,
@@ -654,15 +646,12 @@ private fun GoogleAccountListCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(googleBlue.copy(alpha = 0.14f)),
+                modifier = Modifier.size(32.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "G",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = googleBlue
                 )
@@ -795,20 +784,12 @@ private fun AccountOrCustomListCard(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(accentBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentTint,
+                modifier = Modifier.size(26.dp)
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 
