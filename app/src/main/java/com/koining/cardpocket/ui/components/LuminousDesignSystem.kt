@@ -1053,6 +1053,11 @@ fun LiquidGlassSearchBar(
             )
             .clip(CircleShape)
             .background(bgColor)
+            .islandContourGlow(
+                shape = CircleShape,
+                isDark = isDark,
+                intensity = if (searchFocused) 1.0f else 0.85f
+            )
     ) {
         Row(
             modifier = Modifier
