@@ -111,6 +111,13 @@ data class VaultData(
 )
 
 @Serializable
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+@Serializable
 data class VaultSettings(
     val autoLockMinutes: Int = 3,
     val preventScreenshots: Boolean = true,
@@ -123,7 +130,8 @@ data class VaultSettings(
     val changesSinceLastBackup: Int = 0,
     val failedUnlockAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L,
-    val luminousEffectEnabled: Boolean = true
+    val luminousEffectEnabled: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM
 ) {
     val isFingerprintEnabled: Boolean
         get() = fingerprintEnabled || (biometricEnabled && !faceUnlockEnabled)

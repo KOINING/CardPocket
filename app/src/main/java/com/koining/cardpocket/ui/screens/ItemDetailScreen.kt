@@ -617,7 +617,7 @@ fun ItemDetailScreen(
                                 .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val isDarkThumb = androidx.compose.foundation.isSystemInDarkTheme()
+                            val isDarkThumb = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
                             item.attachments.forEach { meta ->
                                 val bmp = attachmentBitmaps[meta.id]
                                 Box(
@@ -712,7 +712,7 @@ fun ItemDetailScreen(
             containerColor = Color.Transparent,
             dragHandle = null
         ) {
-            val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val isDark = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
             val sheetBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF3F3F3)
             Box(
                 modifier = Modifier
@@ -960,7 +960,7 @@ private fun LiveTotpCard(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
-                        val copyBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                        val copyBtnBg = if (com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current) {
                             Color(0xFF2C2C2E)
                         } else {
                             Color(0xFFF2F2F5)

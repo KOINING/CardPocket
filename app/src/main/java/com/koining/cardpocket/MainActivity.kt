@@ -102,7 +102,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            CardPocketTheme {
+            CardPocketTheme(themeMode = uiState.settings.themeMode) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.koining.cardpocket.ui.components.LocalLuminousEffectEnabled provides uiState.settings.luminousEffectEnabled
                 ) {

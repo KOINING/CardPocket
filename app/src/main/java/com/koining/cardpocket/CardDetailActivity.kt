@@ -102,7 +102,7 @@ class CardDetailActivity : FragmentActivity() {
                 finishWithSharedTransition()
             }
 
-            CardPocketTheme {
+            CardPocketTheme(themeMode = uiState.settings.themeMode) {
                 CompositionLocalProvider(
                     LocalLuminousEffectEnabled provides uiState.settings.luminousEffectEnabled
                 ) {

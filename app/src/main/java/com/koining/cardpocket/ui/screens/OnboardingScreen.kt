@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -370,7 +370,7 @@ private fun OnboardingTotpAuditVisual() {
 
 @Composable
 private fun OnboardingNavPrivacyVisual() {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     Column(
         modifier = Modifier.width(268.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

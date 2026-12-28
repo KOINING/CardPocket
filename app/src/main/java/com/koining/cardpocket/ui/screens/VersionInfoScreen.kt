@@ -9,7 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +66,7 @@ import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 fun VersionInfoScreen(
     onBack: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }

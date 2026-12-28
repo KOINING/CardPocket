@@ -981,7 +981,7 @@ fun EditItemScreen(
                     }
 
                     customFields.forEachIndexed { idx, field ->
-                        val isDarkField = androidx.compose.foundation.isSystemInDarkTheme()
+                        val isDarkField = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
                         LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
@@ -1114,7 +1114,7 @@ fun EditItemScreen(
                         )
                     }
                     if (attachments.isNotEmpty()) {
-                        val isDarkThumb = androidx.compose.foundation.isSystemInDarkTheme()
+                        val isDarkThumb = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1273,7 +1273,7 @@ private fun PasswordGeneratorDialog(
     onDismiss: () -> Unit,
     onApply: (String) -> Unit
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
     var length by remember { mutableFloatStateOf(16f) }
     var upper by remember { mutableStateOf(true) }
     var lower by remember { mutableStateOf(true) }

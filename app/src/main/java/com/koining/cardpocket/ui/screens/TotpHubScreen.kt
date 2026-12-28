@@ -189,7 +189,7 @@ fun TotpHubScreen(
                                     }
 
                                     totpResult.onSuccess { totp ->
-                                        val copyBtnBg = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                                        val copyBtnBg = if (com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current) {
                                             androidx.compose.ui.graphics.Color(0xFF2E2E2E)
                                         } else {
                                             androidx.compose.ui.graphics.Color.White

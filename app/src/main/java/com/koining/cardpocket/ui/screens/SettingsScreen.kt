@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Face
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.ThemeMode
 import com.koining.cardpocket.data.VaultSettings
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
@@ -104,6 +106,7 @@ fun SettingsScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showAutoLockDialog by remember { mutableStateOf(false) }
+    var showThemeModeDialog by remember { mutableStateOf(false) }
 
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -466,7 +469,7 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "外观与质感",
+                    text = "主题外观",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -474,27 +477,65 @@ fun SettingsScreen(
                 )
 
                 LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
-                    ListItem(
-                        colors = transparentListColors,
-                        headlineContent = { Text("凝光视效（轮廓流光）") },
-                        leadingContent = {
-                            SettingsIconBadge(
-                                icon = Icons.Filled.BlurOn,
-                                tint = Color(0xFF6366F1)
-                            )
-                        },
-                        trailingContent = {
-                            com.koining.cardpocket.ui.components.LuminousSwitch(
-                                checked = settings.luminousEffectEnabled,
-                                onCheckedChange = { checked ->
-                                    onUpdateSettings { it.copy(luminousEffectEnabled = checked) }
-                                }
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            onUpdateSettings { it.copy(luminousEffectEnabled = !settings.luminousEffectEnabled) }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val themeModeLabel = when (settings.themeMode) {
+                            ThemeMode.SYSTEM -> "跟随系统"
+                            ThemeMode.LIGHT -> "浅色模式"
+                            ThemeMode.DARK -> "深色模式"
                         }
-                    )
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("深色模式") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.DarkMode,
+                                    tint = Color(0xFF0066FF)
+                                )
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = themeModeLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showThemeModeDialog = true }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("凝光视效（轮廓流光）") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.BlurOn,
+                                    tint = Color(0xFF6366F1)
+                                )
+                            },
+                            trailingContent = {
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
+                                    checked = settings.luminousEffectEnabled,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(luminousEffectEnabled = checked) }
+                                    }
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                onUpdateSettings { it.copy(luminousEffectEnabled = !settings.luminousEffectEnabled) }
+                            }
+                        )
+                    }
                 }
 
                 Text(
@@ -573,7 +614,7 @@ fun SettingsScreen(
     }
 
     if (showAutoLockDialog) {
-        val isDarkDlg = androidx.compose.foundation.isSystemInDarkTheme()
+        val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
         val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
         val options = listOf(1 to "1分钟", 3 to "3分钟", 5 to "5分钟", 15 to "15分钟", 0 to "关闭")
         var pendingMinutes by remember(settings.autoLockMinutes) {
@@ -612,6 +653,60 @@ fun SettingsScreen(
                         )
                         com.koining.cardpocket.ui.components.LuminousRadioCircle(
                             selected = pendingMinutes == mins
+                        )
+                    }
+                    if (idx < options.lastIndex) {
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showThemeModeDialog) {
+        val isDarkDlg = com.koining.cardpocket.ui.theme.LocalIsDarkTheme.current
+        val cardBg = if (isDarkDlg) Color(0xFF2C2C2E) else Color.White
+        val options = listOf(
+            ThemeMode.SYSTEM to "跟随系统",
+            ThemeMode.LIGHT to "浅色模式",
+            ThemeMode.DARK to "深色模式"
+        )
+        var pendingMode by remember(settings.themeMode) {
+            mutableStateOf(settings.themeMode)
+        }
+        com.koining.cardpocket.ui.components.LuminousDialog(
+            title = "深色模式",
+            onDismissRequest = { showThemeModeDialog = false },
+            confirmText = "确定",
+            dismissText = "取消",
+            onConfirm = {
+                onUpdateSettings { it.copy(themeMode = pendingMode) }
+                showThemeModeDialog = false
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+            ) {
+                options.forEachIndexed { idx, (mode, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pendingMode = mode }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (pendingMode == mode) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        com.koining.cardpocket.ui.components.LuminousRadioCircle(
+                            selected = pendingMode == mode
                         )
                     }
                     if (idx < options.lastIndex) {

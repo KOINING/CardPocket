@@ -12,7 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -350,7 +350,7 @@ fun LiquidGlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -440,7 +440,7 @@ fun FloatingGlassIconButton(
     size: Dp = 44.dp,
     alpha: Float = 1f
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val a = alpha.coerceIn(0f, 1f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -562,7 +562,7 @@ fun LuminousCheckCircle(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource? = null
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by resolvedInteraction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -636,7 +636,7 @@ fun LuminousRadioCircle(
     selected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val scale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.94f,
         animationSpec = spring(
@@ -771,7 +771,7 @@ fun FloatingGlassActionPill(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val baseBg = if (isDark) Color(0xFF2E2E32) else Color(0xFFFFFFFF)
     val topSheenBrush = Brush.verticalGradient(
         listOf(
@@ -825,7 +825,7 @@ fun FloatingPillActionIcon(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     size: Dp = 38.dp
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -883,7 +883,7 @@ fun FloatingGlassTextButton(
     leadingIcon: ImageVector? = null,
     useGrayRipple: Boolean = false
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1026,7 +1026,7 @@ fun LiquidGlassSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val bgColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
 
     val searchInteraction = remember { MutableInteractionSource() }
@@ -1125,7 +1125,7 @@ fun LiquidGlassChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1204,7 +1204,7 @@ fun LiquidGlassPrimaryButton(
     height: Dp = 52.dp,
     leadingIcon: ImageVector? = null
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1385,7 +1385,7 @@ fun ProgressiveBlurTopContainer(
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val canvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF0F0F3)
     val view = LocalView.current
     val density = LocalDensity.current
@@ -1621,7 +1621,7 @@ fun LuminousToastHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val bgColor = if (isDark) Color(0xFF28282C).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.97f)
     val textColor = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
 
@@ -1689,7 +1689,7 @@ fun FloatingSheetContainer(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val sheetShape = RoundedCornerShape(30.dp)
     val sheetBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF0F0F3)
 
@@ -1761,7 +1761,7 @@ fun LuminousDialog(
     dismissText: String = "取消",
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val dialogShape = RoundedCornerShape(28.dp)
     val bgColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF4F4F4)
 
@@ -1850,7 +1850,7 @@ fun LuminousConfirmBottomSheet(
     dismissText: String = "取消",
     isDestructive: Boolean = false
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetShape = RoundedCornerShape(30.dp)
     val sheetBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF3F3F3)
@@ -1948,7 +1948,7 @@ fun LuminousPillButton(
     isPrimaryBold: Boolean = false,
     showSubtleBorder: Boolean = false
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F5) else Color(0xFF111111)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -2071,7 +2071,7 @@ fun LuminousTextField(
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val fieldShape = RoundedCornerShape(16.dp)
     val fieldBg = when {
         onCard && isDark -> Color(0xFF2C2C2E)
@@ -2156,7 +2156,7 @@ fun LuminousSwitch(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 

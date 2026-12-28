@@ -12,7 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -562,7 +562,7 @@ fun LockScreen(
 
 @Composable
 private fun FannedCardStackHero() {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val cardShape = RoundedCornerShape(20.dp)
 
     Box(
@@ -691,7 +691,7 @@ private fun GlassPasswordField(
     imeAction: ImeAction,
     onDone: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF5F5F7)
 
     Row(
