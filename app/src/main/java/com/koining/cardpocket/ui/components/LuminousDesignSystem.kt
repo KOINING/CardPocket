@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -1925,7 +1926,8 @@ fun LuminousPillButton(
     textColor: Color? = null,
     leadingIcon: ImageVector? = null,
     height: Dp = 48.dp,
-    isPrimaryBold: Boolean = false
+    isPrimaryBold: Boolean = false,
+    showSubtleBorder: Boolean = false
 ) {
     val isDark = isSystemInDarkTheme()
     val resolvedTextColor = textColor ?: if (isDark) Color(0xFFF5F5F5) else Color(0xFF111111)
@@ -1945,6 +1947,7 @@ fun LuminousPillButton(
         label = "luminous_pill_btn_elev"
     )
     val bgColor = if (isDark) Color(0xFF2E2E2E) else Color.White
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
 
     Box(
         modifier = modifier
@@ -1959,6 +1962,13 @@ fun LuminousPillButton(
             )
             .clip(CircleShape)
             .background(bgColor)
+            .then(
+                if (showSubtleBorder) {
+                    Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,

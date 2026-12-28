@@ -156,6 +156,7 @@ fun TrashScreen(
                                         leadingIcon = Icons.Filled.DeleteForever,
                                         textColor = MaterialTheme.colorScheme.error,
                                         isPrimaryBold = true,
+                                        showSubtleBorder = true,
                                         height = 44.dp,
                                         onClick = { pendingDeleteItem = item },
                                         modifier = Modifier.weight(1f)

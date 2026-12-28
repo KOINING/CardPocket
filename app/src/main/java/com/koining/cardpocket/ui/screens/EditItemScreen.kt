@@ -1041,6 +1041,7 @@ fun EditItemScreen(
                             text = "拍照加密",
                             leadingIcon = Icons.Filled.CameraAlt,
                             height = 44.dp,
+                            showSubtleBorder = true,
                             onClick = { photoCameraLauncher.launch(null) },
                             modifier = Modifier.weight(1f)
                         )
@@ -1048,6 +1049,7 @@ fun EditItemScreen(
                             text = "相册导入",
                             leadingIcon = Icons.Filled.AddPhotoAlternate,
                             height = 44.dp,
+                            showSubtleBorder = true,
                             onClick = { photoGalleryLauncher.launch("image/*") },
                             modifier = Modifier.weight(1f)
                         )
