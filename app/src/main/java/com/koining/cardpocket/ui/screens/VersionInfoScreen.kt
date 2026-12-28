@@ -109,29 +109,16 @@ fun VersionInfoScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            contentDescription = "CardPocket",
                             modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFFF5F5F7))
-                                .border(
-                                    width = 0.75.dp,
-                                    color = Color.Black.copy(alpha = if (isDark) 0.22f else 0.08f),
-                                    shape = RoundedCornerShape(18.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                                contentDescription = "CardPocket",
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.22f
-                                        scaleY = 1.22f
-                                    }
-                            )
-                        }
+                                .size(72.dp)
+                                .graphicsLayer {
+                                    scaleX = 1.45f
+                                    scaleY = 1.45f
+                                }
+                        )
 
                         Text(
                             text = "CardPocket",
