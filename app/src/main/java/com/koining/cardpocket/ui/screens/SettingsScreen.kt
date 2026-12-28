@@ -643,6 +643,11 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
+                    text = "一镜到底 (SharedView Kit)：${com.koining.cardpocket.ui.components.SharedViewKitBridge.statusLabel()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
                     text = "纯离线本地安全卡包，用于加密收纳银行卡、谷歌账号、日常账号密码与证件附件。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

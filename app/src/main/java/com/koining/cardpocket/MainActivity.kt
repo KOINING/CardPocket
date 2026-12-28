@@ -80,12 +80,20 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.koining.cardpocket.ui.components.ActiveVaultSessionBridge.attach(viewModel)
 
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
-                    Lifecycle.Event.ON_RESUME -> viewModel.refreshBiometricStatus()
+                    Lifecycle.Event.ON_STOP -> {
+                        if (!com.koining.cardpocket.ui.components.ActiveVaultSessionBridge.isInternalNavigation) {
+                            viewModel.onAppBackgrounded()
+                        }
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        com.koining.cardpocket.ui.components.ActiveVaultSessionBridge.isInternalNavigation = false
+                        viewModel.refreshBiometricStatus()
+                    }
                     else -> Unit
                 }
             }
@@ -231,11 +239,23 @@ private fun CardPocketAppRoot(
                         ) {
                 when (screen) {
                     AppScreen.Home -> {
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val cardRadiusPx = with(density) { 24.dp.toPx() }
                         VaultHomeScreen(
                             uiState = uiState,
                             onSearchChange = viewModel::updateSearchQuery,
                             onSelectFilter = viewModel::selectFilter,
                             onOpenItem = { id -> viewModel.navigateTo(AppScreen.Detail(id)) },
+                            onOpenBankCardWithOrigin = { id, bounds, bmp ->
+                                com.koining.cardpocket.ui.components.SharedViewKitBridge.launchBankCardDetail(
+                                    activity = activity,
+                                    itemId = id,
+                                    originBounds = bounds,
+                                    radiusPx = cardRadiusPx,
+                                    cardBitmap = bmp,
+                                    onFallback = { viewModel.navigateTo(AppScreen.Detail(id)) }
+                                )
+                            },
                             onAddItem = { type -> viewModel.navigateTo(AppScreen.Edit(null, type)) },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onCopySensitive = viewModel::copySensitive,

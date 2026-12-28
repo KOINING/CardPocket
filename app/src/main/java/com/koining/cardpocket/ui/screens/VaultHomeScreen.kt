@@ -99,6 +99,7 @@ fun VaultHomeScreen(
     onSearchChange: (String) -> Unit,
     onSelectFilter: (VaultFilter) -> Unit,
     onOpenItem: (String) -> Unit,
+    onOpenBankCardWithOrigin: ((String, android.graphics.Rect, android.graphics.Bitmap?) -> Unit)? = null,
     onAddItem: (ItemType) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onCopySensitive: (label: String, value: String) -> Unit,
@@ -466,6 +467,7 @@ fun VaultHomeScreen(
                                 isExpanded = isBankDeckExpanded,
                                 onToggleExpanded = { isBankDeckExpanded = !isBankDeckExpanded },
                                 onOpenItem = onOpenItem,
+                                onOpenItemWithOrigin = onOpenBankCardWithOrigin,
                                 onToggleFavorite = onToggleFavorite,
                                 onCopyCardNumber = { number -> onCopySensitive("银行卡号", number) },
                                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -481,6 +483,9 @@ fun VaultHomeScreen(
                                     isFavorite = item.isFavorite,
                                     revealNumber = false,
                                     onClick = { onOpenItem(item.id) },
+                                    onClickWithOrigin = if (onOpenBankCardWithOrigin != null) {
+                                        { bounds, bmp -> onOpenBankCardWithOrigin(item.id, bounds, bmp) }
+                                    } else null,
                                     onToggleFavorite = { onToggleFavorite(item.id) },
                                     onCopyCardNumber = {
                                         onCopySensitive("银行卡号", bankData.cardNumber)

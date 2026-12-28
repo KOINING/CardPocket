@@ -44,6 +44,7 @@ fun StackedBankCardDeck(
     isExpanded: Boolean,
     onToggleExpanded: () -> Unit,
     onOpenItem: (String) -> Unit,
+    onOpenItemWithOrigin: ((String, android.graphics.Rect, android.graphics.Bitmap?) -> Unit)? = null,
     onToggleFavorite: (String) -> Unit,
     onCopyCardNumber: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -130,6 +131,9 @@ fun StackedBankCardDeck(
                     isFavorite = item.isFavorite,
                     revealNumber = false,
                     onClick = { onOpenItem(item.id) },
+                    onClickWithOrigin = if (onOpenItemWithOrigin != null) {
+                        { bounds, bmp -> onOpenItemWithOrigin(item.id, bounds, bmp) }
+                    } else null,
                     onToggleFavorite = { onToggleFavorite(item.id) },
                     onCopyCardNumber = { onCopyCardNumber(bankData.cardNumber) },
                     modifier = Modifier

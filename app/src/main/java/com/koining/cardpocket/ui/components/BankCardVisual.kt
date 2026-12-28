@@ -35,15 +35,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.koining.cardpocket.data.BankCardData
 import com.koining.cardpocket.security.PasswordUtils
 import com.koining.cardpocket.ui.theme.cardGradientColors
@@ -55,6 +62,7 @@ fun BankCardVisual(
     isFavorite: Boolean,
     revealNumber: Boolean = false,
     onClick: (() -> Unit)? = null,
+    onClickWithOrigin: ((android.graphics.Rect, android.graphics.Bitmap?) -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
     onCopyCardNumber: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -63,14 +71,19 @@ fun BankCardVisual(
     val gradient = Brush.linearGradient(colors = palette)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val hasClick = onClick != null || onClickWithOrigin != null
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed) 0.972f else 1f,
+        targetValue = if (hasClick && pressed) 0.972f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "bank_card_press_scale"
     )
+    val cardView = androidx.compose.ui.platform.LocalView.current
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val cardLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val lastScreenBounds = remember { android.graphics.Rect() }
 
     val displayNumber = if (revealNumber) {
         PasswordUtils.formatCardNumber(bankCard.cardNumber).ifBlank { "•••• •••• •••• ••••" }
@@ -85,6 +98,17 @@ fun BankCardVisual(
             .fillMaxWidth()
             .height(218.dp)
             .scale(scale)
+            .onGloballyPositioned { coords ->
+                val boundsInWindow = coords.boundsInWindow()
+                val viewLoc = IntArray(2)
+                cardView.getLocationOnScreen(viewLoc)
+                lastScreenBounds.set(
+                    (boundsInWindow.left + viewLoc[0]).toInt(),
+                    (boundsInWindow.top + viewLoc[1]).toInt(),
+                    (boundsInWindow.right + viewLoc[0]).toInt(),
+                    (boundsInWindow.bottom + viewLoc[1]).toInt()
+                )
+            }
             .shadow(
                 elevation = 14.dp,
                 shape = shape,
@@ -92,6 +116,16 @@ fun BankCardVisual(
                 spotColor = palette.last().copy(alpha = 0.45f)
             )
             .clip(shape)
+            .drawWithContent {
+                if (onClickWithOrigin != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                    cardLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(cardLayer)
+                } else {
+                    drawContent()
+                }
+            }
             .background(gradient)
             // ColorOS 17 specular liquid-glass sheen overlay & rim light
             .background(
@@ -110,11 +144,23 @@ fun BankCardVisual(
                 strokeWidth = 1.35.dp
             )
             .let {
-                if (onClick != null) {
+                if (hasClick) {
                     it.clickable(
                         interactionSource = interaction,
                         indication = null,
-                        onClick = onClick
+                        onClick = {
+                            if (onClickWithOrigin != null) {
+                                val boundsCopy = android.graphics.Rect(lastScreenBounds)
+                                coroutineScope.launch {
+                                    val bmp = runCatching {
+                                        cardLayer.toImageBitmap().asAndroidBitmap()
+                                    }.getOrNull()
+                                    onClickWithOrigin(boundsCopy, bmp)
+                                }
+                            } else {
+                                onClick?.invoke()
+                            }
+                        }
                     )
                 } else {
                     it
