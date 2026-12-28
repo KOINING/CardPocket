@@ -105,9 +105,60 @@ data class VaultItem(
 }
 
 @Serializable
+enum class BillingCycle(val displayName: String, val months: Long) {
+    MONTHLY("月付", 1L),
+    QUARTERLY("季付", 3L),
+    YEARLY("年付", 12L)
+}
+
+@Serializable
+data class SubscriptionItem(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val amount: Double,
+    val currency: String = "¥",
+    val cycle: BillingCycle = BillingCycle.MONTHLY,
+    val nextBillingDate: String = "",
+    val linkedCardTitle: String = "",
+    val autoRenew: Boolean = true,
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+enum class PrepaidCardMode(val displayName: String) {
+    BALANCE("储值金额"),
+    COUNT("计次卡")
+}
+
+@Serializable
+data class PrepaidCardRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val delta: Double,
+    val note: String = ""
+)
+
+@Serializable
+data class PrepaidCardItem(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val merchant: String = "",
+    val mode: PrepaidCardMode = PrepaidCardMode.BALANCE,
+    val balance: Double = 0.0,
+    val initialBalance: Double = 0.0,
+    val expiryDate: String = "",
+    val notes: String = "",
+    val records: List<PrepaidCardRecord> = emptyList(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class VaultData(
     val version: Int = 1,
-    val items: List<VaultItem> = emptyList()
+    val items: List<VaultItem> = emptyList(),
+    val subscriptions: List<SubscriptionItem> = emptyList(),
+    val prepaidCards: List<PrepaidCardItem> = emptyList()
 )
 
 @Serializable

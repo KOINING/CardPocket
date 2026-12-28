@@ -147,7 +147,7 @@ private fun CardPocketAppRoot(
         when (uiState.currentScreen) {
             AppScreen.Home -> MainTab.VAULT
             AppScreen.TotpHub -> MainTab.TOTP
-            AppScreen.SecurityAudit -> MainTab.AUDIT
+            AppScreen.ToolsHub -> MainTab.TOOLS
             AppScreen.Settings -> MainTab.SETTINGS
             else -> null
         }
@@ -232,7 +232,7 @@ private fun CardPocketAppRoot(
                         val target = when (tab) {
                             MainTab.VAULT -> AppScreen.Home
                             MainTab.TOTP -> AppScreen.TotpHub
-                            MainTab.AUDIT -> AppScreen.SecurityAudit
+                            MainTab.TOOLS -> AppScreen.ToolsHub
                             MainTab.SETTINGS -> AppScreen.Settings
                         }
                         viewModel.navigateTo(target, clearStack = true)
@@ -479,7 +479,7 @@ private fun RenderAppScreen(
                 onDisableBiometric = viewModel::disableBiometric,
                 onEnableFingerprint = { viewModel.enableFingerprint(activity) },
                 onDisableFingerprint = viewModel::disableFingerprint,
-                onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit, clearStack = true) },
+                onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit) },
                 onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
                 onOpenVersionInfo = { viewModel.navigateTo(AppScreen.VersionInfo) },
                 onOpenAppIntro = { viewModel.navigateTo(AppScreen.AppIntro) },
@@ -497,7 +497,7 @@ private fun RenderAppScreen(
         AppScreen.SecurityAudit -> {
             SecurityAuditScreen(
                 report = uiState.auditReport,
-                onBack = null,
+                onBack = { viewModel.navigateBack() },
                 onFixItem = { id, type ->
                     viewModel.navigateTo(AppScreen.Edit(id, type))
                 }
@@ -534,6 +534,39 @@ private fun RenderAppScreen(
                     viewModel.updateSettings { it.copy(unlockHistory = emptyList()) }
                     viewModel.notifyMessage("已清空解锁记录")
                 }
+            )
+        }
+
+        AppScreen.ToolsHub -> {
+            com.koining.cardpocket.ui.screens.ToolsHubScreen(
+                subscriptions = uiState.subscriptions,
+                prepaidCards = uiState.prepaidCards,
+                onOpenSubscriptions = { viewModel.navigateTo(AppScreen.Subscriptions) },
+                onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) }
+            )
+        }
+
+        AppScreen.Subscriptions -> {
+            val bankCardTitles = uiState.activeItems
+                .filter { it.type == ItemType.BANK_CARD }
+                .map { it.title }
+            com.koining.cardpocket.ui.screens.SubscriptionsScreen(
+                subscriptions = uiState.subscriptions,
+                bankCardTitles = bankCardTitles,
+                onBack = { viewModel.navigateBack() },
+                onSave = viewModel::saveSubscription,
+                onDelete = viewModel::deleteSubscription,
+                onRenew = viewModel::renewSubscription
+            )
+        }
+
+        AppScreen.PrepaidCards -> {
+            com.koining.cardpocket.ui.screens.PrepaidCardsScreen(
+                cards = uiState.prepaidCards,
+                onBack = { viewModel.navigateBack() },
+                onSave = viewModel::savePrepaidCard,
+                onDelete = viewModel::deletePrepaidCard,
+                onAdjustBalance = viewModel::adjustPrepaidCardBalance
             )
         }
     }

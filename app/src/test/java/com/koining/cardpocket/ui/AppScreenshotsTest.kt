@@ -226,7 +226,7 @@ class AppScreenshotsTest {
                     onFixItem = { _, _ -> }
                 )
                 FloatingIslandNavBar(
-                    selectedTab = MainTab.AUDIT,
+                    selectedTab = MainTab.TOOLS,
                     hasAuditWarning = report.score < 75,
                     onSelectTab = {},
                     modifier = Modifier.align(Alignment.BottomCenter)

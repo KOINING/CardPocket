@@ -1,0 +1,207 @@
+package com.koining.cardpocket.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.PrepaidCardItem
+import com.koining.cardpocket.data.SubscriptionItem
+import com.koining.cardpocket.security.ToolsCalculator
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+
+@Composable
+fun ToolsHubScreen(
+    subscriptions: List<SubscriptionItem>,
+    prepaidCards: List<PrepaidCardItem>,
+    onOpenSubscriptions: () -> Unit,
+    onOpenPrepaidCards: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+    val scrollFraction by remember {
+        derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
+    }
+
+    val monthlySubTotal = remember(subscriptions) {
+        ToolsCalculator.formatMoney(ToolsCalculator.monthlyTotal(subscriptions))
+    }
+    val prepaidBalance = remember(prepaidCards) {
+        ToolsCalculator.formatMoney(ToolsCalculator.totalPrepaidBalance(prepaidCards))
+    }
+    val prepaidCounts = remember(prepaidCards) {
+        ToolsCalculator.totalPrepaidCounts(prepaidCards)
+    }
+
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { scrollState.value },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "工具",
+                    scrollFraction = scrollFraction,
+                    onBack = null
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(62.dp)
+                )
+
+                Text(
+                    text = "日常实用工具",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ToolGridTile(
+                        icon = Icons.Filled.Autorenew,
+                        iconTint = Color(0xFF0066FF),
+                        title = "订阅管家",
+                        subtitle = "自动续费与周期账单",
+                        badgeText = if (subscriptions.isEmpty()) {
+                            "点击添加"
+                        } else {
+                            "${subscriptions.size} 项 · ¥$monthlySubTotal/月"
+                        },
+                        onClick = onOpenSubscriptions,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    ToolGridTile(
+                        icon = Icons.Filled.ConfirmationNumber,
+                        iconTint = Color(0xFF10B981),
+                        title = "储值次卡",
+                        subtitle = "余额与次数消费追踪",
+                        badgeText = when {
+                            prepaidCards.isEmpty() -> "点击添加"
+                            prepaidCounts > 0 -> "¥$prepaidBalance · ${prepaidCounts}次"
+                            else -> "${prepaidCards.size} 张 · ¥$prepaidBalance"
+                        },
+                        onClick = onOpenPrepaidCards,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(104.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolGridTile(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LiquidGlassCard(
+        modifier = modifier.aspectRatio(1f),
+        shape = RoundedCornerShape(22.dp),
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(iconTint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = iconTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(iconTint.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}

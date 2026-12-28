@@ -50,6 +50,9 @@ sealed interface AppScreen {
     data object VersionInfo : AppScreen
     data object AppIntro : AppScreen
     data object UnlockHistory : AppScreen
+    data object ToolsHub : AppScreen
+    data object Subscriptions : AppScreen
+    data object PrepaidCards : AppScreen
 }
 
 data class VaultUiState(
@@ -58,6 +61,8 @@ data class VaultUiState(
     val isLoading: Boolean = false,
     val authError: String? = null,
     val items: List<VaultItem> = emptyList(),
+    val subscriptions: List<com.koining.cardpocket.data.SubscriptionItem> = emptyList(),
+    val prepaidCards: List<com.koining.cardpocket.data.PrepaidCardItem> = emptyList(),
     val searchQuery: String = "",
     val activeFilter: VaultFilter = VaultFilter.ALL,
     val currentScreen: AppScreen = AppScreen.Home,
@@ -450,6 +455,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 isLoading = false,
                 authError = null,
                 items = finalSession.data.items,
+                subscriptions = finalSession.data.subscriptions,
+                prepaidCards = finalSession.data.prepaidCards,
                 currentScreen = AppScreen.Home
             )
         }
@@ -469,6 +476,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 isUnlocked = false,
                 items = emptyList(),
+                subscriptions = emptyList(),
+                prepaidCards = emptyList(),
                 searchQuery = "",
                 authError = null,
                 currentScreen = AppScreen.Home
@@ -692,6 +701,124 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     settings = updatedSettings,
                     currentScreen = targetScreen ?: state.currentScreen,
                     backStack = targetBackStack ?: state.backStack
+                )
+            }
+            if (toast != null) {
+                _messages.tryEmit(toast)
+            }
+        }
+    }
+
+    fun saveSubscription(item: com.koining.cardpocket.data.SubscriptionItem) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val current = _uiState.value.subscriptions
+        val updated = if (current.any { it.id == item.id }) {
+            current.map { if (it.id == item.id) item.copy(updatedAt = System.currentTimeMillis()) else it }
+        } else {
+            listOf(item.copy(updatedAt = System.currentTimeMillis())) + current
+        }
+        persistToolsData(session, subscriptions = updated, toast = "已保存订阅")
+    }
+
+    fun deleteSubscription(id: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updated = _uiState.value.subscriptions.filterNot { it.id == id }
+        persistToolsData(session, subscriptions = updated, toast = "已删除订阅")
+    }
+
+    fun renewSubscription(id: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updated = _uiState.value.subscriptions.map { sub ->
+            if (sub.id == id) {
+                sub.copy(
+                    nextBillingDate = com.koining.cardpocket.security.ToolsCalculator.advanceBillingDate(
+                        sub.nextBillingDate,
+                        sub.cycle
+                    ),
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else {
+                sub
+            }
+        }
+        persistToolsData(session, subscriptions = updated, toast = "已顺延至下一计费周期")
+    }
+
+    fun savePrepaidCard(item: com.koining.cardpocket.data.PrepaidCardItem) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val current = _uiState.value.prepaidCards
+        val updated = if (current.any { it.id == item.id }) {
+            current.map { if (it.id == item.id) item.copy(updatedAt = System.currentTimeMillis()) else it }
+        } else {
+            listOf(item.copy(updatedAt = System.currentTimeMillis())) + current
+        }
+        persistToolsData(session, prepaidCards = updated, toast = "已保存储值/次卡")
+    }
+
+    fun deletePrepaidCard(id: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updated = _uiState.value.prepaidCards.filterNot { it.id == id }
+        persistToolsData(session, prepaidCards = updated, toast = "已删除储值/次卡")
+    }
+
+    fun adjustPrepaidCardBalance(id: String, delta: Double, note: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updated = _uiState.value.prepaidCards.map { card ->
+            if (card.id == id) {
+                val newBalance = (card.balance + delta).coerceAtLeast(0.0)
+                val newInitial = if (delta > 0 && newBalance > card.initialBalance) {
+                    newBalance
+                } else {
+                    card.initialBalance.coerceAtLeast(newBalance)
+                }
+                val record = com.koining.cardpocket.data.PrepaidCardRecord(
+                    delta = delta,
+                    note = note.trim()
+                )
+                card.copy(
+                    balance = newBalance,
+                    initialBalance = newInitial,
+                    records = (listOf(record) + card.records).take(30),
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else {
+                card
+            }
+        }
+        val msg = if (delta < 0) "已记录消费" else "已记录充值"
+        persistToolsData(session, prepaidCards = updated, toast = msg)
+    }
+
+    private fun persistToolsData(
+        session: UnlockedVault,
+        subscriptions: List<com.koining.cardpocket.data.SubscriptionItem> = _uiState.value.subscriptions,
+        prepaidCards: List<com.koining.cardpocket.data.PrepaidCardItem> = _uiState.value.prepaidCards,
+        toast: String? = null
+    ) {
+        viewModelScope.launch {
+            val newData = session.data.copy(
+                subscriptions = subscriptions,
+                prepaidCards = prepaidCards
+            )
+            val updatedSettings = _uiState.value.settings.copy(
+                changesSinceLastBackup = _uiState.value.settings.changesSinceLastBackup + 1
+            )
+            withContext(Dispatchers.IO) {
+                repository.saveVault(newData, session.key, session.salt, session.iterations)
+                repository.saveSettings(updatedSettings)
+            }
+            unlockedSession = session.copy(data = newData)
+            _uiState.update { state ->
+                state.copy(
+                    subscriptions = subscriptions,
+                    prepaidCards = prepaidCards,
+                    settings = updatedSettings
                 )
             }
             if (toast != null) {

@@ -31,12 +31,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,10 +79,10 @@ enum class MainTab(
         selectedIcon = Icons.Filled.Timer,
         unselectedIcon = Icons.Outlined.Timer
     ),
-    AUDIT(
-        label = "体检",
-        selectedIcon = Icons.Filled.Shield,
-        unselectedIcon = Icons.Outlined.Shield
+    TOOLS(
+        label = "工具",
+        selectedIcon = Icons.Filled.GridView,
+        unselectedIcon = Icons.Outlined.GridView
     ),
     SETTINGS(
         label = "设置",
@@ -304,7 +304,7 @@ fun FloatingIslandNavBar(
                                             .size(22.dp)
                                             .scale(iconScale)
                                     )
-                                    if (tab == MainTab.AUDIT && hasAuditWarning) {
+                                    if (tab == MainTab.SETTINGS && hasAuditWarning) {
                                         Box(
                                             modifier = Modifier
                                                 .offset(x = 3.dp, y = (-2).dp)
