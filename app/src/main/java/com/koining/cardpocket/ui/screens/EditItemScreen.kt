@@ -355,33 +355,18 @@ fun EditItemScreen(
             onNotify("无法读取二维码图片，请重试")
             return@rememberLauncherForActivityResult
         }
-        val scannerOptions = com.google.mlkit.vision.barcode.BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
-            .build()
-        val scanner = com.google.mlkit.vision.barcode.BarcodeScanning.getClient(scannerOptions)
-        val inputImage = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)
-        scanner.process(inputImage)
-            .addOnSuccessListener { barcodes ->
-                val parsed = barcodes.firstNotNullOfOrNull { bc ->
-                    com.koining.cardpocket.security.TotpQrParser.parse(bc.rawValue)
-                }
-                if (parsed != null) {
-                    if (itemType == ItemType.GOOGLE_ACCOUNT) {
-                        googleTotpSecret = parsed.secret
-                    } else {
-                        totpSecret = parsed.secret
-                    }
-                    onNotify("已导入 2FA 动态码密钥")
-                } else {
-                    onNotify("未识别到有效的 TOTP 二维码")
-                }
+        val rawQr = runCatching { decodeQrFromBitmap(bitmap) }.getOrNull()
+        val parsed = com.koining.cardpocket.security.TotpQrParser.parse(rawQr)
+        if (parsed != null) {
+            if (itemType == ItemType.GOOGLE_ACCOUNT) {
+                googleTotpSecret = parsed.secret
+            } else {
+                totpSecret = parsed.secret
             }
-            .addOnFailureListener {
-                onNotify("二维码识别失败，请确保画面清晰")
-            }
-            .addOnCompleteListener {
-                scanner.close()
-            }
+            onNotify("已导入 2FA 动态码密钥")
+        } else {
+            onNotify("未识别到有效的 TOTP 二维码")
+        }
     }
 
     fun launchTotpQrCamera() {
@@ -1617,4 +1602,30 @@ private fun LuminousFormField(
         trailingIcon = trailingIcon,
         supportingText = supportingText
     )
+}
+
+private fun decodeQrFromBitmap(bitmap: Bitmap): String? {
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width <= 0 || height <= 0) return null
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    val source = com.google.zxing.RGBLuminanceSource(width, height, pixels)
+    val reader = com.google.zxing.qrcode.QRCodeReader()
+    val hints = mapOf(
+        com.google.zxing.DecodeHintType.TRY_HARDER to true,
+        com.google.zxing.DecodeHintType.CHARACTER_SET to "UTF-8"
+    )
+    return runCatching {
+        reader.decode(
+            com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source)),
+            hints
+        ).text
+    }.recoverCatching {
+        reader.reset()
+        reader.decode(
+            com.google.zxing.BinaryBitmap(com.google.zxing.common.GlobalHistogramBinarizer(source)),
+            hints
+        ).text
+    }.getOrNull()
 }
