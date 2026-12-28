@@ -344,10 +344,10 @@ fun FloatingAddIslandButton(
     val addInteraction = remember { MutableInteractionSource() }
     val addPressed by addInteraction.collectIsPressedAsState()
     val addScale by animateFloatAsState(
-        targetValue = if (addPressed) 0.90f else 1f,
+        targetValue = if (addPressed) 0.945f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "add_island_scale"
     )

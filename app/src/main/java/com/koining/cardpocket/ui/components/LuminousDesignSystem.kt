@@ -269,52 +269,60 @@ fun Modifier.elasticDragStretch(
     val maxOffsetPx = with(density) { maxOffsetDp.toPx() }.coerceAtLeast(1f)
     var rawDx by remember { mutableFloatStateOf(0f) }
     var rawDy by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableIntStateOf(0) }
+    val dragging = isDragging > 0
+
+    val dragSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 750f
+    )
+    val releaseSpec = spring<Float>(
+        dampingRatio = 0.68f,
+        stiffness = 320f
+    )
 
     val animDx by animateFloatAsState(
         targetValue = rawDx,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = if (dragging) dragSpec else releaseSpec,
         label = "elastic_drag_dx"
     )
     val animDy by animateFloatAsState(
         targetValue = rawDy,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = if (dragging) dragSpec else releaseSpec,
         label = "elastic_drag_dy"
     )
 
     val normX = (kotlin.math.abs(animDx) / maxOffsetPx).coerceIn(0f, 1f)
     val normY = (kotlin.math.abs(animDy) / maxOffsetPx).coerceIn(0f, 1f)
+    val smoothStretch = maxStretch * 0.72f
 
     this
         .pointerInput(maxOffsetPx) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val startPos = down.position
+                isDragging = 1
                 while (true) {
                     val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id }
                     if (change == null || !change.pressed) {
+                        isDragging = 0
                         rawDx = 0f
                         rawDy = 0f
                         break
                     }
                     val deltaX = change.position.x - startPos.x
                     val deltaY = change.position.y - startPos.y
-                    rawDx = maxOffsetPx * (deltaX / (kotlin.math.abs(deltaX) + maxOffsetPx * 4f))
-                    rawDy = maxOffsetPx * (deltaY / (kotlin.math.abs(deltaY) + maxOffsetPx * 4f))
+                    rawDx = maxOffsetPx * (deltaX / (kotlin.math.abs(deltaX) + maxOffsetPx * 6f))
+                    rawDy = maxOffsetPx * (deltaY / (kotlin.math.abs(deltaY) + maxOffsetPx * 6f))
                 }
             }
         }
         .graphicsLayer {
             translationX = animDx
             translationY = animDy
-            scaleX = 1f + normX * maxStretch - normY * (maxStretch * 0.35f)
-            scaleY = 1f + normY * maxStretch - normX * (maxStretch * 0.35f)
+            scaleX = 1f + normX * smoothStretch - normY * (smoothStretch * 0.35f)
+            scaleY = 1f + normY * smoothStretch - normX * (smoothStretch * 0.35f)
         }
 }
 
@@ -426,10 +434,10 @@ fun FloatingGlassIconButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
+        targetValue = if (pressed) 0.945f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "floating_icon_scale"
     )
@@ -847,10 +855,10 @@ fun FloatingGlassTextButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) (if (useGrayRipple) 0.94f else 0.90f) else 1f,
+        targetValue = if (pressed) 0.955f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "white_pill_scale"
     )
@@ -873,12 +881,11 @@ fun FloatingGlassTextButton(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "white_pill_contact"
     )
-    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFF7F7F9)
+    val baseBg = containerColor ?: if (isDark) Color(0xFF2E2E32) else Color(0xFFFFFFFF)
     val pressedBg = when {
         isDark && useGrayRipple -> Color(0xFF48484D)
-        isDark -> Color(0xFF3E3E42)
         useGrayRipple -> Color(0xFFD9D9DF)
-        else -> Color(0xFFEBEBF0)
+        else -> baseBg
     }
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedBg else baseBg,
@@ -1075,13 +1082,13 @@ fun LiquidGlassChip(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = when {
-            pressed -> 0.91f
+            pressed -> 0.955f
             selected -> 1.02f
             else -> 1f
         },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "chip_scale"
     )
@@ -1153,10 +1160,10 @@ fun LiquidGlassPrimaryButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.92f else 1f,
+        targetValue = if (enabled && pressed) 0.96f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "primary_btn_scale"
     )
@@ -1742,20 +1749,22 @@ fun LuminousDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FloatingGlassTextButton(
+                    ConfirmSheetPillButton(
                         text = dismissText,
-                        height = 46.dp,
-                        useGrayRipple = false,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        isDark = isDark,
                         onClick = onDismissRequest,
+                        height = 46.dp,
                         modifier = Modifier.weight(1f)
                     )
                     if (isDestructiveConfirm) {
-                        FloatingGlassTextButton(
+                        ConfirmSheetPillButton(
                             text = confirmText,
                             textColor = MaterialTheme.colorScheme.error,
-                            height = 46.dp,
-                            useGrayRipple = false,
+                            isDark = isDark,
+                            isPrimaryBold = true,
                             onClick = onConfirm,
+                            height = 46.dp,
                             modifier = Modifier.weight(1f)
                         )
                     } else {
@@ -1881,15 +1890,16 @@ private fun ConfirmSheetPillButton(
     isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    height: Dp = 48.dp,
     isPrimaryBold: Boolean = false
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.91f else 1f,
+        targetValue = if (pressed) 0.96f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = 380f
         ),
         label = "confirm_sheet_btn_scale"
     )
@@ -1902,9 +1912,9 @@ private fun ConfirmSheetPillButton(
 
     Box(
         modifier = modifier
-            .elasticDragStretch(maxOffsetDp = 5.dp, maxStretch = 0.06f)
+            .elasticDragStretch(maxOffsetDp = 5.dp, maxStretch = 0.05f)
             .scale(scale)
-            .height(48.dp)
+            .height(height)
             .shadow(
                 elevation = elevation,
                 shape = CircleShape,
