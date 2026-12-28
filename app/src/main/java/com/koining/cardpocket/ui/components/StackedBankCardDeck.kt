@@ -83,11 +83,11 @@ fun StackedBankCardDeck(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            FloatingGlassTextButton(
+            LuminousPillButton(
                 text = if (isExpanded) "收起卡叠" else "展开全部",
                 leadingIcon = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                onClick = onToggleExpanded,
-                modifier = Modifier.height(34.dp)
+                height = 34.dp,
+                onClick = onToggleExpanded
             )
         }
 

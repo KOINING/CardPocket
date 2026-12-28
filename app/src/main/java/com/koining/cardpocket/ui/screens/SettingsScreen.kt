@@ -587,13 +587,12 @@ fun SettingsScreen(
                     }
                 }
 
-                com.koining.cardpocket.ui.components.FloatingGlassTextButton(
+                com.koining.cardpocket.ui.components.LuminousPillButton(
                     text = "立即锁定卡包",
                     leadingIcon = Icons.Filled.Lock,
+                    height = 50.dp,
                     onClick = onLockNow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(104.dp))
