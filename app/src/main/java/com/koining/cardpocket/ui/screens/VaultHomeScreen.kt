@@ -257,7 +257,7 @@ fun VaultHomeScreen(
                             reminders.take(2).forEach { rem ->
                                 key(rem.reminderKey) {
                                     val dismissState = rememberSwipeToDismissBoxState(
-                                        positionalThreshold = { totalDistance -> totalDistance * 0.52f },
+                                        positionalThreshold = { totalDistance -> totalDistance * 0.38f },
                                         confirmValueChange = { value ->
                                             if (value == SwipeToDismissBoxValue.StartToEnd ||
                                                 value == SwipeToDismissBoxValue.EndToStart
