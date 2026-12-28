@@ -468,22 +468,6 @@ private fun SubscriptionEditorDialog(
                     }
                 )
             }
-            if (bankCardTitles.isNotEmpty()) {
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    bankCardTitles.take(6).forEach { title ->
-                        LiquidGlassChip(
-                            label = title,
-                            selected = linkedCard == title,
-                            onClick = { linkedCard = if (linkedCard == title) "" else title }
-                        )
-                    }
-                }
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
