@@ -196,6 +196,10 @@ private fun WoodenFishSection(isDark: Boolean) {
     val meritPhrases = remember {
         listOf("功德 +1", "烦恼 -1", "平静 +1", "好运 +1", "松弛 +1")
     }
+    val soundPlayer = remember { WoodenFishSoundPlayer() }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { soundPlayer.release() }
+    }
 
     LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
         Column(
@@ -226,6 +230,7 @@ private fun WoodenFishSection(isDark: Boolean) {
                         indication = null
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        soundPlayer.play()
                         count += 1
                         prefs.edit().putInt(KEY_FISH_COUNT, count).apply()
                         val phrase = meritPhrases[Random.nextInt(meritPhrases.size)]
@@ -629,6 +634,76 @@ private fun CoinFlipSection(isDark: Boolean) {
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { flipCoin() }
             )
+        }
+    }
+}
+
+/**
+ * Synthesizes a crisp, warm wooden fish ("咚 / tok") knock sound using AudioTrack MODE_STATIC.
+ * Zero bundled audio files, zero APK bloat, instant replay on rapid taps.
+ */
+private class WoodenFishSoundPlayer {
+    private val sampleRate = 44100
+    private val durationMs = 150
+    private val numSamples = sampleRate * durationMs / 1000
+    private val track: android.media.AudioTrack? = runCatching {
+        val pcm = ShortArray(numSamples)
+        var phase1 = 0.0
+        var phase2 = 0.0
+        for (i in 0 until numSamples) {
+            val t = i.toDouble() / sampleRate
+            // Cavity resonance pitch drop (520Hz -> 385Hz) + gentle second harmonic
+            val freq1 = 385.0 + 135.0 * kotlin.math.exp(-t * 42.0)
+            val freq2 = freq1 * 2.02
+            phase1 += 2.0 * kotlin.math.PI * freq1 / sampleRate
+            phase2 += 2.0 * kotlin.math.PI * freq2 / sampleRate
+
+            val attack = (t / 0.0025).coerceIn(0.0, 1.0)
+            val bodyEnv = kotlin.math.exp(-t * 28.0)
+            val overtoneEnv = kotlin.math.exp(-t * 68.0)
+            val sample = (
+                kotlin.math.sin(phase1) * bodyEnv * 0.78 +
+                    kotlin.math.sin(phase2) * overtoneEnv * 0.24
+                ) * attack
+
+            pcm[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+        }
+
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val format = android.media.AudioFormat.Builder()
+            .setSampleRate(sampleRate)
+            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+
+        android.media.AudioTrack.Builder()
+            .setAudioAttributes(attrs)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(pcm.size * 2)
+            .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+            .build()
+            .apply {
+                write(pcm, 0, pcm.size)
+            }
+    }.getOrNull()
+
+    fun play() {
+        runCatching {
+            val t = track ?: return
+            if (t.playState == android.media.AudioTrack.PLAYSTATE_PLAYING) {
+                t.stop()
+            }
+            t.reloadStaticData()
+            t.play()
+        }
+    }
+
+    fun release() {
+        runCatching {
+            track?.release()
         }
     }
 }
