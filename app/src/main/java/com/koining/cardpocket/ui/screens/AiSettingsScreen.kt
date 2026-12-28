@@ -554,32 +554,38 @@ fun AiSettingsScreen(
                     }
                 }
 
-                LiquidGlassPrimaryButton(
-                    text = "保存配置",
-                    height = 48.dp,
+                val hasAnyConfig = baseUrl.isNotBlank() || apiKey.isNotBlank() || modelName.isNotBlank() || systemPrompt.isNotBlank()
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        onSave(
-                            AiConfig(
-                                enabled = enabled,
-                                providerName = providerName.trim(),
-                                baseUrl = baseUrl.trim(),
-                                apiKey = apiKey.trim(),
-                                modelName = modelName.trim(),
-                                systemPrompt = systemPrompt.trim(),
-                                temperature = (temperature * 10f).toInt() / 10f
-                            )
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (hasAnyConfig) {
+                        LuminousPillButton(
+                            text = "清空配置",
+                            textColor = Color(0xFFEF4444),
+                            height = 48.dp,
+                            onClick = { showClearConfirm = true },
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                )
-
-                if (baseUrl.isNotBlank() || apiKey.isNotBlank() || modelName.isNotBlank() || systemPrompt.isNotBlank()) {
-                    LuminousPillButton(
-                        text = "清空已保存配置",
-                        leadingIcon = Icons.Filled.DeleteOutline,
-                        height = 42.dp,
-                        onClick = { showClearConfirm = true },
-                        modifier = Modifier.fillMaxWidth()
+                    LiquidGlassPrimaryButton(
+                        text = "保存配置",
+                        height = 48.dp,
+                        modifier = Modifier.weight(if (hasAnyConfig) 1.4f else 1f),
+                        onClick = {
+                            onSave(
+                                AiConfig(
+                                    enabled = enabled,
+                                    providerName = providerName.trim(),
+                                    baseUrl = baseUrl.trim(),
+                                    apiKey = apiKey.trim(),
+                                    modelName = modelName.trim(),
+                                    systemPrompt = systemPrompt.trim(),
+                                    temperature = (temperature * 10f).toInt() / 10f
+                                )
+                            )
+                        }
                     )
                 }
 
