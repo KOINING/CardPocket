@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.LedgerEntry
 import com.koining.cardpocket.data.PrepaidCardItem
 import com.koining.cardpocket.data.SubscriptionItem
 import com.koining.cardpocket.security.ToolsCalculator
@@ -41,13 +43,16 @@ import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import java.time.YearMonth
 
 @Composable
 fun ToolsHubScreen(
     subscriptions: List<SubscriptionItem>,
     prepaidCards: List<PrepaidCardItem>,
+    ledgerEntries: List<LedgerEntry> = emptyList(),
     onOpenSubscriptions: () -> Unit,
-    onOpenPrepaidCards: () -> Unit
+    onOpenPrepaidCards: () -> Unit,
+    onOpenLedger: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
@@ -62,6 +67,10 @@ fun ToolsHubScreen(
     }
     val prepaidCounts = remember(prepaidCards) {
         ToolsCalculator.totalPrepaidCounts(prepaidCards)
+    }
+    val currentMonthExpense = remember(ledgerEntries) {
+        val monthItems = ToolsCalculator.filterLedgerByMonth(ledgerEntries, YearMonth.now())
+        ToolsCalculator.ledgerExpenseTotal(monthItems)
     }
 
     LuminousAmbientBackground {
@@ -128,6 +137,27 @@ fun ToolsHubScreen(
                         onClick = onOpenPrepaidCards,
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ToolGridTile(
+                        icon = Icons.Filled.ReceiptLong,
+                        iconTint = Color(0xFFF59E0B),
+                        title = "极简记账",
+                        subtitle = "随手记账与收支汇总",
+                        badgeText = if (currentMonthExpense <= 0.0) {
+                            null
+                        } else {
+                            "本月 ¥${ToolsCalculator.formatMoney(currentMonthExpense)}"
+                        },
+                        onClick = onOpenLedger,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
                 }
 
                 Spacer(modifier = Modifier.height(104.dp))

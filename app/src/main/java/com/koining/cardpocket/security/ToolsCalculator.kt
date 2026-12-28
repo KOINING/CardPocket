@@ -1,10 +1,13 @@
 package com.koining.cardpocket.security
 
 import com.koining.cardpocket.data.BillingCycle
+import com.koining.cardpocket.data.LedgerEntry
+import com.koining.cardpocket.data.LedgerType
 import com.koining.cardpocket.data.PrepaidCardItem
 import com.koining.cardpocket.data.PrepaidCardMode
 import com.koining.cardpocket.data.SubscriptionItem
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 object ToolsCalculator {
@@ -47,6 +50,29 @@ object ToolsCalculator {
 
     fun totalPrepaidCounts(cards: List<PrepaidCardItem>): Int =
         cards.filter { it.mode == PrepaidCardMode.COUNT }.sumOf { it.balance.coerceAtLeast(0.0).toInt() }
+
+    fun filterLedgerByMonth(entries: List<LedgerEntry>, yearMonth: YearMonth): List<LedgerEntry> =
+        entries.filter { entry ->
+            val d = parseLocalDate(entry.date) ?: return@filter false
+            d.year == yearMonth.year && d.month == yearMonth.month
+        }.sortedWith(
+            compareByDescending<LedgerEntry> { it.date }
+                .thenByDescending { it.createdAt }
+        )
+
+    fun ledgerExpenseTotal(entries: List<LedgerEntry>): Double =
+        entries.filter { it.type == LedgerType.EXPENSE }.sumOf { it.amount.coerceAtLeast(0.0) }
+
+    fun ledgerIncomeTotal(entries: List<LedgerEntry>): Double =
+        entries.filter { it.type == LedgerType.INCOME }.sumOf { it.amount.coerceAtLeast(0.0) }
+
+    fun ledgerExpenseByCategory(entries: List<LedgerEntry>): List<Pair<String, Double>> =
+        entries.filter { it.type == LedgerType.EXPENSE }
+            .groupBy { it.category.ifBlank { "其他" } }
+            .mapValues { (_, list) -> list.sumOf { it.amount.coerceAtLeast(0.0) } }
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key to it.value }
 
     fun formatMoney(amount: Double): String {
         return if (amount % 1.0 == 0.0) {

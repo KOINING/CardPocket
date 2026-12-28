@@ -541,8 +541,10 @@ private fun RenderAppScreen(
             com.koining.cardpocket.ui.screens.ToolsHubScreen(
                 subscriptions = uiState.subscriptions,
                 prepaidCards = uiState.prepaidCards,
+                ledgerEntries = uiState.ledgerEntries,
                 onOpenSubscriptions = { viewModel.navigateTo(AppScreen.Subscriptions) },
-                onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) }
+                onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) },
+                onOpenLedger = { viewModel.navigateTo(AppScreen.Ledger) }
             )
         }
 
@@ -567,6 +569,23 @@ private fun RenderAppScreen(
                 onSave = viewModel::savePrepaidCard,
                 onDelete = viewModel::deletePrepaidCard,
                 onAdjustBalance = viewModel::adjustPrepaidCardBalance
+            )
+        }
+
+        AppScreen.Ledger -> {
+            val bankCardTitles = uiState.activeItems
+                .filter { it.type == ItemType.BANK_CARD }
+                .map { it.title }
+            com.koining.cardpocket.ui.screens.LedgerScreen(
+                entries = uiState.ledgerEntries,
+                subscriptions = uiState.subscriptions,
+                prepaidCards = uiState.prepaidCards,
+                bankCardTitles = bankCardTitles,
+                onBack = { viewModel.navigateBack() },
+                onSave = viewModel::saveLedgerEntry,
+                onDelete = viewModel::deleteLedgerEntry,
+                onOpenSubscriptions = { viewModel.navigateTo(AppScreen.Subscriptions) },
+                onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) }
             )
         }
     }

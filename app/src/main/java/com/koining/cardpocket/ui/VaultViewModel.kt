@@ -53,6 +53,7 @@ sealed interface AppScreen {
     data object ToolsHub : AppScreen
     data object Subscriptions : AppScreen
     data object PrepaidCards : AppScreen
+    data object Ledger : AppScreen
 }
 
 data class VaultUiState(
@@ -63,6 +64,7 @@ data class VaultUiState(
     val items: List<VaultItem> = emptyList(),
     val subscriptions: List<com.koining.cardpocket.data.SubscriptionItem> = emptyList(),
     val prepaidCards: List<com.koining.cardpocket.data.PrepaidCardItem> = emptyList(),
+    val ledgerEntries: List<com.koining.cardpocket.data.LedgerEntry> = emptyList(),
     val searchQuery: String = "",
     val activeFilter: VaultFilter = VaultFilter.ALL,
     val currentScreen: AppScreen = AppScreen.Home,
@@ -457,6 +459,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 items = finalSession.data.items,
                 subscriptions = finalSession.data.subscriptions,
                 prepaidCards = finalSession.data.prepaidCards,
+                ledgerEntries = finalSession.data.ledgerEntries,
                 currentScreen = AppScreen.Home
             )
         }
@@ -478,6 +481,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 items = emptyList(),
                 subscriptions = emptyList(),
                 prepaidCards = emptyList(),
+                ledgerEntries = emptyList(),
                 searchQuery = "",
                 authError = null,
                 currentScreen = AppScreen.Home
@@ -795,16 +799,37 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         persistToolsData(session, prepaidCards = updated, toast = msg)
     }
 
+    fun saveLedgerEntry(entry: com.koining.cardpocket.data.LedgerEntry) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val current = _uiState.value.ledgerEntries
+        val updated = if (current.any { it.id == entry.id }) {
+            current.map { if (it.id == entry.id) entry else it }
+        } else {
+            listOf(entry) + current
+        }
+        persistToolsData(session, ledgerEntries = updated, toast = "已记一笔")
+    }
+
+    fun deleteLedgerEntry(id: String) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updated = _uiState.value.ledgerEntries.filterNot { it.id == id }
+        persistToolsData(session, ledgerEntries = updated, toast = "已删除账目")
+    }
+
     private fun persistToolsData(
         session: UnlockedVault,
         subscriptions: List<com.koining.cardpocket.data.SubscriptionItem> = _uiState.value.subscriptions,
         prepaidCards: List<com.koining.cardpocket.data.PrepaidCardItem> = _uiState.value.prepaidCards,
+        ledgerEntries: List<com.koining.cardpocket.data.LedgerEntry> = _uiState.value.ledgerEntries,
         toast: String? = null
     ) {
         viewModelScope.launch {
             val newData = session.data.copy(
                 subscriptions = subscriptions,
-                prepaidCards = prepaidCards
+                prepaidCards = prepaidCards,
+                ledgerEntries = ledgerEntries
             )
             val updatedSettings = _uiState.value.settings.copy(
                 changesSinceLastBackup = _uiState.value.settings.changesSinceLastBackup + 1
@@ -818,6 +843,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(
                     subscriptions = subscriptions,
                     prepaidCards = prepaidCards,
+                    ledgerEntries = ledgerEntries,
                     settings = updatedSettings
                 )
             }

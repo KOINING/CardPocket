@@ -1,0 +1,728 @@
+package com.koining.cardpocket.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.koining.cardpocket.data.LedgerEntry
+import com.koining.cardpocket.data.LedgerType
+import com.koining.cardpocket.data.PrepaidCardItem
+import com.koining.cardpocket.data.SubscriptionItem
+import com.koining.cardpocket.security.ToolsCalculator
+import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
+import com.koining.cardpocket.ui.components.FloatingGlassIconButton
+import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LiquidGlassChip
+import com.koining.cardpocket.ui.components.LuminousAmbientBackground
+import com.koining.cardpocket.ui.components.LuminousConfirmBottomSheet
+import com.koining.cardpocket.ui.components.LuminousDialog
+import com.koining.cardpocket.ui.components.LuminousDivider
+import com.koining.cardpocket.ui.components.LuminousTextField
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
+import java.time.LocalDate
+import java.time.YearMonth
+
+private val EXPENSE_CATEGORIES = listOf("餐饮", "购物", "交通", "日用", "娱乐", "医疗", "住房", "其他")
+private val INCOME_CATEGORIES = listOf("工资", "兼职", "理财", "红包", "其他")
+
+@Composable
+fun LedgerScreen(
+    entries: List<LedgerEntry>,
+    subscriptions: List<SubscriptionItem>,
+    prepaidCards: List<PrepaidCardItem>,
+    bankCardTitles: List<String>,
+    onBack: () -> Unit,
+    onSave: (LedgerEntry) -> Unit,
+    onDelete: (String) -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenPrepaidCards: () -> Unit
+) {
+    val listState = rememberLazyListState()
+    var currentMonth by remember { mutableStateOf(YearMonth.now()) }
+    var editingEntry by remember { mutableStateOf<LedgerEntry?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<LedgerEntry?>(null) }
+
+    val scrollFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
+        }
+    }
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp
+
+    val monthEntries = remember(entries, currentMonth) {
+        ToolsCalculator.filterLedgerByMonth(entries, currentMonth)
+    }
+    val expenseTotal = remember(monthEntries) { ToolsCalculator.ledgerExpenseTotal(monthEntries) }
+    val incomeTotal = remember(monthEntries) { ToolsCalculator.ledgerIncomeTotal(monthEntries) }
+    val subMonthlyTotal = remember(subscriptions) { ToolsCalculator.monthlyTotal(subscriptions) }
+    val prepaidBalanceTotal = remember(prepaidCards) { ToolsCalculator.totalPrepaidBalance(prepaidCards) }
+    val realExpenseTotal = expenseTotal + subMonthlyTotal
+    val netBalance = incomeTotal - realExpenseTotal
+    val categoryStats = remember(monthEntries) {
+        ToolsCalculator.ledgerExpenseByCategory(monthEntries).take(5)
+    }
+    val groupedByDate = remember(monthEntries) {
+        monthEntries.groupBy { it.date.ifBlank { "未填日期" } }
+    }
+
+    LuminousAmbientBackground {
+        ProgressiveBlurTopContainer(
+            blurStrength = if (monthEntries.isEmpty()) 0f else scrollFraction,
+            scrollSignal = { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset },
+            topBar = {
+                CollapsingBlurTopBar(
+                    title = "极简记账",
+                    scrollFraction = if (monthEntries.isEmpty()) 0f else scrollFraction,
+                    onBack = onBack,
+                    actions = {
+                        FloatingGlassIconButton(
+                            icon = Icons.Filled.Add,
+                            contentDescription = "记一笔",
+                            onClick = {
+                                editingEntry = null
+                                showEditor = true
+                            }
+                        )
+                    }
+                )
+            }
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topPadding,
+                    bottom = 28.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Month selector + summary card
+                item(key = "summary") {
+                    LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { currentMonth = currentMonth.minusMonths(1) }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronLeft,
+                                        contentDescription = "上个月",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    text = "${currentMonth.year}年${currentMonth.monthValue}月",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                IconButton(onClick = { currentMonth = currentMonth.plusMonths(1) }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = "下个月",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                LedgerStatColumn(
+                                    label = if (subMonthlyTotal > 0.0) "总支出(含订阅)" else "本月支出",
+                                    value = "¥${ToolsCalculator.formatMoney(realExpenseTotal)}",
+                                    color = Color(0xFFEF4444)
+                                )
+                                LedgerStatColumn(
+                                    label = "本月收入",
+                                    value = "¥${ToolsCalculator.formatMoney(incomeTotal)}",
+                                    color = Color(0xFF10B981)
+                                )
+                                LedgerStatColumn(
+                                    label = "本月结余",
+                                    value = "${if (netBalance < 0) "-" else ""}¥${ToolsCalculator.formatMoney(kotlin.math.abs(netBalance))}",
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Linked Subscriptions & Prepaid Cards strip
+                item(key = "linked_strip") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LiquidGlassCard(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(22.dp),
+                            onClick = onOpenSubscriptions
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Autorenew,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0066FF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "订阅固定/月",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "¥${ToolsCalculator.formatMoney(subMonthlyTotal)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        LiquidGlassCard(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(22.dp),
+                            onClick = onOpenPrepaidCards
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ConfirmationNumber,
+                                    contentDescription = null,
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "储值总余额",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "¥${ToolsCalculator.formatMoney(prepaidBalanceTotal)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Category breakdown card
+                if (categoryStats.isNotEmpty() && expenseTotal > 0.0) {
+                    item(key = "categories") {
+                        LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "支出分类排行",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                categoryStats.forEach { (cat, sum) ->
+                                    val ratio = (sum / expenseTotal).toFloat().coerceIn(0f, 1f)
+                                    val (catIcon, catTint) = categoryIconAndColor(cat, LedgerType.EXPENSE)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = catIcon,
+                                                    contentDescription = null,
+                                                    tint = catTint,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = cat,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            Text(
+                                                text = "¥${ToolsCalculator.formatMoney(sum)} (${(ratio * 100).toInt()}%)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(ratio)
+                                                    .height(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(catTint)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Entries list or empty state
+                if (monthEntries.isEmpty()) {
+                    item(key = "empty") {
+                        LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp, horizontal = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Text(
+                                    text = "本月暂无收支记录",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "点击右上角 + 随手记一笔，纯本地加密存储",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    groupedByDate.forEach { (dateLabel, dayList) ->
+                        item(key = "date_$dateLabel") {
+                            val dayExpense = ToolsCalculator.ledgerExpenseTotal(dayList)
+                            val dayIncome = ToolsCalculator.ledgerIncomeTotal(dayList)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = dateLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    val summaryParts = buildList {
+                                        if (dayIncome > 0.0) add("收 ¥${ToolsCalculator.formatMoney(dayIncome)}")
+                                        if (dayExpense > 0.0) add("支 ¥${ToolsCalculator.formatMoney(dayExpense)}")
+                                    }.joinToString("  ")
+                                    Text(
+                                        text = summaryParts,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        dayList.forEachIndexed { idx, entry ->
+                                            val (icon, tint) = categoryIconAndColor(entry.category, entry.type)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        editingEntry = entry
+                                                        showEditor = true
+                                                    }
+                                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = null,
+                                                    tint = tint,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = entry.category,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    val sub = listOfNotNull(
+                                                        entry.note.takeIf { it.isNotBlank() },
+                                                        entry.linkedCardTitle.takeIf { it.isNotBlank() }
+                                                    ).joinToString(" · ")
+                                                    if (sub.isNotBlank()) {
+                                                        Text(
+                                                            text = sub,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "${if (entry.type == LedgerType.EXPENSE) "-" else "+"}¥${ToolsCalculator.formatMoney(entry.amount)}",
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (entry.type == LedgerType.EXPENSE) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        Color(0xFF10B981)
+                                                    }
+                                                )
+                                                IconButton(
+                                                    onClick = { pendingDelete = entry },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        contentDescription = "删除",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (idx < dayList.lastIndex) {
+                                                LuminousDivider()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        LedgerEditorDialog(
+            initial = editingEntry,
+            bankCardTitles = bankCardTitles,
+            onDismiss = { showEditor = false },
+            onSave = { entry ->
+                onSave(entry)
+                showEditor = false
+            }
+        )
+    }
+
+    pendingDelete?.let { entry ->
+        LuminousConfirmBottomSheet(
+            title = "删除这笔${entry.type.displayName}？",
+            message = "${entry.category} · ¥${ToolsCalculator.formatMoney(entry.amount)}，删除后无法恢复。",
+            confirmText = "删除",
+            isDestructive = true,
+            onConfirm = {
+                onDelete(entry.id)
+                pendingDelete = null
+            },
+            onDismissRequest = { pendingDelete = null }
+        )
+    }
+}
+
+@Composable
+private fun LedgerStatColumn(label: String, value: String, color: Color) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = color
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun LedgerEditorDialog(
+    initial: LedgerEntry?,
+    bankCardTitles: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (LedgerEntry) -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    var type by remember { mutableStateOf(initial?.type ?: LedgerType.EXPENSE) }
+    var amountText by remember {
+        mutableStateOf(initial?.let { ToolsCalculator.formatMoney(it.amount) }.orEmpty())
+    }
+    var category by remember {
+        mutableStateOf(initial?.category ?: "餐饮")
+    }
+    var date by remember {
+        mutableStateOf(initial?.date?.ifBlank { LocalDate.now().toString() } ?: LocalDate.now().toString())
+    }
+    var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+    var linkedCard by remember { mutableStateOf(initial?.linkedCardTitle.orEmpty()) }
+
+    val categories = if (type == LedgerType.EXPENSE) EXPENSE_CATEGORIES else INCOME_CATEGORIES
+    val parsedAmount = amountText.toDoubleOrNull()
+    val canSave = parsedAmount != null && parsedAmount > 0.0
+
+    LuminousDialog(
+        title = if (initial == null) "记一笔" else "编辑账目",
+        onDismissRequest = onDismiss,
+        confirmText = "保存",
+        confirmEnabled = canSave,
+        dismissText = "取消",
+        onConfirm = {
+            if (canSave && parsedAmount != null) {
+                onSave(
+                    LedgerEntry(
+                        id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+                        type = type,
+                        amount = parsedAmount,
+                        category = category,
+                        date = date.trim().ifBlank { LocalDate.now().toString() },
+                        note = note.trim(),
+                        linkedCardTitle = linkedCard.trim(),
+                        createdAt = initial?.createdAt ?: System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val trackBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE6E6EC)
+            val activeBg = if (isDark) Color(0xFF48484A) else Color.White
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(trackBg)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                LedgerType.entries.forEach { option ->
+                    val selected = type == option
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) activeBg else Color.Transparent)
+                            .clickable {
+                                type = option
+                                val nextCats = if (option == LedgerType.EXPENSE) EXPENSE_CATEGORIES else INCOME_CATEGORIES
+                                if (category !in nextCats) category = nextCats.first()
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option.displayName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+
+            LuminousTextField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = "金额（元）*",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                onCard = isDark
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                categories.forEach { cat ->
+                    LiquidGlassChip(
+                        label = cat,
+                        selected = category == cat,
+                        onClick = { category = cat }
+                    )
+                }
+            }
+
+            LuminousTextField(
+                value = date,
+                onValueChange = { date = it },
+                label = "日期 (YYYY-MM-DD)",
+                onCard = isDark
+            )
+
+            LuminousTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = "备注（可选）",
+                onCard = isDark
+            )
+
+            if (bankCardTitles.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    bankCardTitles.take(6).forEach { title ->
+                        LiquidGlassChip(
+                            label = title,
+                            selected = linkedCard == title,
+                            onClick = { linkedCard = if (linkedCard == title) "" else title }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun categoryIconAndColor(category: String, type: LedgerType): Pair<ImageVector, Color> {
+    if (type == LedgerType.INCOME) {
+        return when (category) {
+            "工资" -> Icons.Filled.Work to Color(0xFF10B981)
+            "兼职" -> Icons.Filled.AccountBalanceWallet to Color(0xFF0EA5E9)
+            "理财" -> Icons.Filled.TrendingUp to Color(0xFF0066FF)
+            "红包" -> Icons.Filled.CardGiftcard to Color(0xFFEF4444)
+            else -> Icons.Filled.MoreHoriz to Color(0xFF64748B)
+        }
+    }
+    return when (category) {
+        "餐饮" -> Icons.Filled.Restaurant to Color(0xFFF59E0B)
+        "购物" -> Icons.Filled.ShoppingBag to Color(0xFFEC4899)
+        "交通" -> Icons.Filled.DirectionsBus to Color(0xFF0EA5E9)
+        "日用" -> Icons.Filled.ReceiptLong to Color(0xFF6366F1)
+        "娱乐" -> Icons.Filled.Movie to Color(0xFF8B5CF6)
+        "医疗" -> Icons.Filled.LocalHospital to Color(0xFFEF4444)
+        "住房" -> Icons.Filled.Home to Color(0xFF10B981)
+        else -> Icons.Filled.MoreHoriz to Color(0xFF64748B)
+    }
+}

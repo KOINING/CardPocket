@@ -154,11 +154,30 @@ data class PrepaidCardItem(
 )
 
 @Serializable
+enum class LedgerType(val displayName: String) {
+    EXPENSE("支出"),
+    INCOME("收入")
+}
+
+@Serializable
+data class LedgerEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val type: LedgerType = LedgerType.EXPENSE,
+    val amount: Double,
+    val category: String = "餐饮",
+    val date: String = "",
+    val note: String = "",
+    val linkedCardTitle: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class VaultData(
     val version: Int = 1,
     val items: List<VaultItem> = emptyList(),
     val subscriptions: List<SubscriptionItem> = emptyList(),
-    val prepaidCards: List<PrepaidCardItem> = emptyList()
+    val prepaidCards: List<PrepaidCardItem> = emptyList(),
+    val ledgerEntries: List<LedgerEntry> = emptyList()
 )
 
 @Serializable
