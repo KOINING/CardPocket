@@ -97,28 +97,11 @@ fun UnlockHistoryScreen(
                         .padding(top = topPadding, bottom = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text(
-                            text = "暂无解锁记录",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "后续的指纹与主密码解锁记录将仅保存在本地",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    com.koining.cardpocket.ui.components.EmptyStateView(
+                        type = com.koining.cardpocket.ui.components.EmptyStateType.UNLOCK_HISTORY,
+                        title = "暂无解锁记录",
+                        description = "后续的指纹与主密码解锁记录将仅保存在本地"
+                    )
                 }
             } else {
                 LazyColumn(

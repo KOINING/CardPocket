@@ -447,18 +447,30 @@ private fun SubscriptionEditorDialog(
                     }
                 }
             }
-            LuminousTextField(
+            var showDatePicker by remember { mutableStateOf(false) }
+            com.koining.cardpocket.ui.components.LuminousDateField(
+                label = "下次扣费日",
                 value = nextBillingDate,
-                onValueChange = { nextBillingDate = it },
-                label = "下次扣费日 (YYYY-MM-DD)",
+                onClick = { showDatePicker = true },
                 onCard = isDark
             )
+            if (showDatePicker) {
+                com.koining.cardpocket.ui.components.LuminousDatePickerDialog(
+                    title = "选择下次扣费日",
+                    initialDate = nextBillingDate,
+                    onDismissRequest = { showDatePicker = false },
+                    onDateSelected = {
+                        nextBillingDate = it
+                        showDatePicker = false
+                    }
+                )
+            }
             if (bankCardTitles.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     bankCardTitles.take(6).forEach { title ->
                         LiquidGlassChip(

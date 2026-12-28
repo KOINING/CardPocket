@@ -656,11 +656,11 @@ private fun LedgerEditorDialog(
                 onCard = isDark
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 categories.forEach { cat ->
                     LiquidGlassChip(
@@ -671,12 +671,24 @@ private fun LedgerEditorDialog(
                 }
             }
 
-            LuminousTextField(
+            var showDatePicker by remember { mutableStateOf(false) }
+            com.koining.cardpocket.ui.components.LuminousDateField(
+                label = "日期",
                 value = date,
-                onValueChange = { date = it },
-                label = "日期 (YYYY-MM-DD)",
+                onClick = { showDatePicker = true },
                 onCard = isDark
             )
+            if (showDatePicker) {
+                com.koining.cardpocket.ui.components.LuminousDatePickerDialog(
+                    title = "选择账目日期",
+                    initialDate = date,
+                    onDismissRequest = { showDatePicker = false },
+                    onDateSelected = {
+                        date = it
+                        showDatePicker = false
+                    }
+                )
+            }
 
             LuminousTextField(
                 value = note,
@@ -686,11 +698,11 @@ private fun LedgerEditorDialog(
             )
 
             if (bankCardTitles.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     bankCardTitles.take(6).forEach { title ->
                         LiquidGlassChip(

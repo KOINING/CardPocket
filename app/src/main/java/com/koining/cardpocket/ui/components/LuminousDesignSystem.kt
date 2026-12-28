@@ -35,8 +35,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -2241,5 +2245,241 @@ fun LuminousSwitch(
                 .clip(CircleShape)
                 .background(thumbColor)
         )
+    }
+}
+
+/**
+ * Clickable date field styled identically to LuminousTextField with a frameless calendar icon.
+ */
+@Composable
+fun LuminousDateField(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "选择日期",
+    onCard: Boolean = false
+) {
+    val isDark = LocalIsDarkTheme.current
+    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldBg = when {
+        onCard && isDark -> Color(0xFF2C2C2E)
+        onCard -> Color(0xFFF5F5F7)
+        isDark -> Color(0xFF1C1C1E)
+        else -> Color.White
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(fieldShape)
+            .background(fieldBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value.ifBlank { placeholder },
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (value.isNotBlank()) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                }
+            )
+        }
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Filled.CalendarToday,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/**
+ * Custom fluid-design calendar date picker dialog (pure offline, light/dark aware).
+ */
+@Composable
+fun LuminousDatePickerDialog(
+    title: String,
+    initialDate: String,
+    onDismissRequest: () -> Unit,
+    onDateSelected: (String) -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    val today = remember { java.time.LocalDate.now() }
+    val parsedInitial = remember(initialDate) {
+        runCatching {
+            java.time.LocalDate.parse(initialDate.trim().replace('/', '-').replace('.', '-'))
+        }.getOrNull() ?: today
+    }
+    var selectedDate by remember(parsedInitial) { mutableStateOf(parsedInitial) }
+    var displayMonth by remember(parsedInitial) {
+        mutableStateOf(java.time.YearMonth.from(parsedInitial))
+    }
+
+    val cardBg = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val weekLabels = remember { listOf("一", "二", "三", "四", "五", "六", "日") }
+    val firstDayOfMonth = displayMonth.atDay(1)
+    val startOffset = firstDayOfMonth.dayOfWeek.value - 1 // Monday = 0
+    val daysInMonth = displayMonth.lengthOfMonth()
+    val totalCells = startOffset + daysInMonth
+    val rowCount = (totalCells + 6) / 7
+
+    LuminousDialog(
+        title = title,
+        onDismissRequest = onDismissRequest,
+        confirmText = "确定",
+        dismissText = "取消",
+        onConfirm = {
+            onDateSelected(selectedDate.toString())
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(cardBg)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Month navigation header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { displayMonth = displayMonth.minusMonths(1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Filled.ChevronLeft,
+                        contentDescription = "上个月",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${displayMonth.year}年${displayMonth.monthValue}月",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "今天",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                selectedDate = today
+                                displayMonth = java.time.YearMonth.from(today)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { displayMonth = displayMonth.plusMonths(1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Filled.ChevronRight,
+                        contentDescription = "下个月",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Weekday header
+            Row(modifier = Modifier.fillMaxWidth()) {
+                weekLabels.forEach { w ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = w,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Calendar day grid
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (row in 0 until rowCount) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (col in 0 until 7) {
+                            val cellIndex = row * 7 + col
+                            val dayNum = cellIndex - startOffset + 1
+                            if (dayNum in 1..daysInMonth) {
+                                val cellDate = displayMonth.atDay(dayNum)
+                                val isSelected = cellDate == selectedDate
+                                val isToday = cellDate == today
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isSelected -> Color(0xFF0066FF)
+                                                    isToday -> Color(0xFF0066FF).copy(alpha = if (isDark) 0.20f else 0.10f)
+                                                    else -> Color.Transparent
+                                                }
+                                            )
+                                            .clickable { selectedDate = cellDate },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$dayNum",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = when {
+                                                isSelected -> Color.White
+                                                isToday -> Color(0xFF0066FF)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f).height(36.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

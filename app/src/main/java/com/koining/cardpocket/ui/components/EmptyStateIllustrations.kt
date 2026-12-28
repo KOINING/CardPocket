@@ -34,7 +34,8 @@ enum class EmptyStateType {
     VAULT,
     SEARCH,
     TOTP,
-    AUDIT_CLEAN
+    AUDIT_CLEAN,
+    UNLOCK_HISTORY
 }
 
 /**
@@ -64,6 +65,7 @@ fun EmptyStateView(
                 EmptyStateType.SEARCH -> drawSearchIllustration(isDark)
                 EmptyStateType.TOTP -> drawTotpIllustration(isDark)
                 EmptyStateType.AUDIT_CLEAN -> drawAuditCleanIllustration(isDark)
+                EmptyStateType.UNLOCK_HISTORY -> drawUnlockHistoryIllustration(isDark)
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -415,4 +417,102 @@ private fun DrawScope.drawAuditCleanIllustration(isDark: Boolean) {
     drawCircle(color = safeGreen.copy(alpha = 0.55f), radius = 3.dp.toPx(), center = Offset(w * 0.80f, h * 0.27f))
     drawCircle(color = stroke.copy(alpha = 0.42f), radius = 2.2.dp.toPx(), center = Offset(w * 0.18f, h * 0.42f))
     drawCircle(color = safeGreen.copy(alpha = 0.35f), radius = 2.dp.toPx(), center = Offset(w * 0.22f, h * 0.74f))
+}
+
+private fun DrawScope.drawUnlockHistoryIllustration(isDark: Boolean) {
+    val w = size.width
+    val h = size.height
+    val halo = if (isDark) Color(0xFF1C1C1E) else Color(0xFFECEEF4)
+    val surface = if (isDark) Color(0xFF2C2C2E) else Color.White
+    val stroke = if (isDark) Color(0xFF8E8E93) else Color(0xFFB5BAC6)
+    val subtleLine = if (isDark) Color(0xFF48484A) else Color(0xFFD5DAE4)
+    val accent = Color(0xFF0066FF)
+
+    // Soft circular background halo
+    drawCircle(color = halo, radius = w * 0.41f, center = Offset(w * 0.50f, h * 0.51f))
+
+    // Back tilted log sheet for depth
+    rotate(degrees = -7f, pivot = Offset(w * 0.46f, h * 0.50f)) {
+        val backTopLeft = Offset(w * 0.25f, h * 0.24f)
+        val backSize = Size(w * 0.46f, h * 0.54f)
+        drawRoundRect(
+            color = subtleLine.copy(alpha = if (isDark) 0.55f else 0.45f),
+            topLeft = backTopLeft,
+            size = backSize,
+            cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+        )
+    }
+
+    // Front log card
+    val cardTopLeft = Offset(w * 0.27f, h * 0.23f)
+    val cardSize = Size(w * 0.46f, h * 0.55f)
+    val corner = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+    drawRoundRect(
+        color = surface,
+        topLeft = cardTopLeft,
+        size = cardSize,
+        cornerRadius = corner
+    )
+    drawRoundRect(
+        color = stroke,
+        topLeft = cardTopLeft,
+        size = cardSize,
+        cornerRadius = corner,
+        style = Stroke(width = 2.dp.toPx())
+    )
+
+    // Three clean horizontal history lines with status dots
+    val lineYFractions = listOf(0.36f, 0.48f, 0.60f)
+    val lineWidths = listOf(0.24f, 0.20f, 0.16f)
+    lineYFractions.forEachIndexed { idx, yFrac ->
+        val cy = h * yFrac
+        drawCircle(
+            color = if (idx == 0) accent.copy(alpha = 0.75f) else subtleLine,
+            radius = 2.6.dp.toPx(),
+            center = Offset(w * 0.36f, cy)
+        )
+        drawLine(
+            color = subtleLine,
+            start = Offset(w * 0.42f, cy),
+            end = Offset(w * (0.42f + lineWidths[idx]), cy),
+            strokeWidth = 3.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+
+    // Bottom-right accent clock badge
+    val badgeCenter = Offset(w * 0.70f, h * 0.68f)
+    val badgeRadius = w * 0.145f
+    drawCircle(color = surface, radius = badgeRadius, center = badgeCenter)
+    drawCircle(
+        color = accent.copy(alpha = if (isDark) 0.24f else 0.12f),
+        radius = badgeRadius - 2.dp.toPx(),
+        center = badgeCenter
+    )
+    drawCircle(
+        color = accent,
+        radius = badgeRadius,
+        center = badgeCenter,
+        style = Stroke(width = 2.dp.toPx())
+    )
+    // Clock hands
+    drawLine(
+        color = accent,
+        start = badgeCenter,
+        end = Offset(badgeCenter.x, badgeCenter.y - badgeRadius * 0.48f),
+        strokeWidth = 2.2.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = accent,
+        start = badgeCenter,
+        end = Offset(badgeCenter.x + badgeRadius * 0.36f, badgeCenter.y + badgeRadius * 0.18f),
+        strokeWidth = 2.2.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+
+    // Subtle decorative sparkles
+    drawCircle(color = accent.copy(alpha = 0.55f), radius = 3.dp.toPx(), center = Offset(w * 0.79f, h * 0.28f))
+    drawCircle(color = stroke.copy(alpha = 0.42f), radius = 2.2.dp.toPx(), center = Offset(w * 0.19f, h * 0.40f))
+    drawCircle(color = accent.copy(alpha = 0.35f), radius = 2.dp.toPx(), center = Offset(w * 0.22f, h * 0.74f))
 }

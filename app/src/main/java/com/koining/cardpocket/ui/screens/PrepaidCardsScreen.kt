@@ -581,12 +581,25 @@ private fun PrepaidCardEditorDialog(
                 label = "门店/品牌（可选）",
                 onCard = isDark
             )
-            LuminousTextField(
+            var showExpiryPicker by remember { mutableStateOf(false) }
+            com.koining.cardpocket.ui.components.LuminousDateField(
+                label = "有效期（可选）",
                 value = expiryDate,
-                onValueChange = { expiryDate = it },
-                label = "有效期（可选，如 2027-12-31）",
+                placeholder = "点击选择日期",
+                onClick = { showExpiryPicker = true },
                 onCard = isDark
             )
+            if (showExpiryPicker) {
+                com.koining.cardpocket.ui.components.LuminousDatePickerDialog(
+                    title = "选择有效期",
+                    initialDate = expiryDate,
+                    onDismissRequest = { showExpiryPicker = false },
+                    onDateSelected = {
+                        expiryDate = it
+                        showExpiryPicker = false
+                    }
+                )
+            }
             LuminousTextField(
                 value = notes,
                 onValueChange = { notes = it },
