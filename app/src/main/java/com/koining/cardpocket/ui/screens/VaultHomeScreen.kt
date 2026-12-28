@@ -1,6 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -270,11 +271,18 @@ fun VaultHomeScreen(
                                     )
                                     val accent = if (rem.isUrgent) Color(0xFFE53935) else Color(0xFFF59E0B)
                                     val isSwiping = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled
+                                    val passedThreshold = isSwiping &&
+                                        (dismissState.targetValue != SwipeToDismissBoxValue.Settled ||
+                                            dismissState.progress >= 0.52f)
                                     val pillScale by animateFloatAsState(
-                                        targetValue = if (isSwiping) 1f else 0.72f,
+                                        targetValue = when {
+                                            passedThreshold -> 1.06f
+                                            isSwiping -> 1f
+                                            else -> 0.72f
+                                        },
                                         animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium
+                                            dampingRatio = 0.65f,
+                                            stiffness = 420f
                                         ),
                                         label = "reminder_dismiss_pill_scale"
                                     )
@@ -282,6 +290,29 @@ fun VaultHomeScreen(
                                         targetValue = if (isSwiping) 1f else 0f,
                                         animationSpec = tween(160),
                                         label = "reminder_dismiss_pill_alpha"
+                                    )
+                                    val pillBgColor by animateColorAsState(
+                                        targetValue = when {
+                                            passedThreshold -> Color(0xFFE53935)
+                                            isDark -> Color(0xFF2C2C2E)
+                                            else -> Color.White
+                                        },
+                                        animationSpec = tween(160),
+                                        label = "reminder_dismiss_pill_bg"
+                                    )
+                                    val pillIconTint by animateColorAsState(
+                                        targetValue = if (passedThreshold) Color.White else Color(0xFFE53935),
+                                        animationSpec = tween(160),
+                                        label = "reminder_dismiss_pill_icon"
+                                    )
+                                    val pillTextColor by animateColorAsState(
+                                        targetValue = when {
+                                            passedThreshold -> Color.White
+                                            isDark -> Color(0xFFF5F5F7)
+                                            else -> Color(0xFF111111)
+                                        },
+                                        animationSpec = tween(160),
+                                        label = "reminder_dismiss_pill_text"
                                     )
 
                                     SwipeToDismissBox(
@@ -299,17 +330,19 @@ fun VaultHomeScreen(
                                                         .scale(pillScale)
                                                         .alpha(pillAlpha)
                                                         .shadow(
-                                                            elevation = 8.dp,
+                                                            elevation = if (passedThreshold) 10.dp else 8.dp,
                                                             shape = CircleShape,
-                                                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f),
-                                                            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.08f)
+                                                            ambientColor = (if (passedThreshold) Color(0xFFE53935) else Color.Black)
+                                                                .copy(alpha = if (isDark) 0.45f else 0.14f),
+                                                            spotColor = (if (passedThreshold) Color(0xFFE53935) else Color.Black)
+                                                                .copy(alpha = if (isDark) 0.45f else 0.16f)
                                                         )
                                                         .clip(CircleShape)
-                                                        .background(if (isDark) Color(0xFF2C2C2E) else Color.White)
+                                                        .background(pillBgColor)
                                                         .luminousContourGlow(
                                                             shape = CircleShape,
-                                                            isDark = isDark,
-                                                            intensity = 0.9f,
+                                                            isDark = isDark || passedThreshold,
+                                                            intensity = if (passedThreshold) 0.55f else 0.9f,
                                                             strokeWidth = 1.1.dp
                                                         )
                                                         .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -319,14 +352,14 @@ fun VaultHomeScreen(
                                                     Icon(
                                                         imageVector = Icons.Filled.Close,
                                                         contentDescription = "忽略提醒",
-                                                        tint = Color(0xFFE53935),
+                                                        tint = pillIconTint,
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Text(
                                                         text = "忽略",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+                                                        color = pillTextColor
                                                     )
                                                 }
                                             }
