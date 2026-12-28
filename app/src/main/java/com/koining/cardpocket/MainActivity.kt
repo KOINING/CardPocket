@@ -484,6 +484,8 @@ private fun RenderAppScreen(
                 onOpenVersionInfo = { viewModel.navigateTo(AppScreen.VersionInfo) },
                 onOpenAppIntro = { viewModel.navigateTo(AppScreen.AppIntro) },
                 onOpenUnlockHistory = { viewModel.navigateTo(AppScreen.UnlockHistory) },
+                onOpenAiSettings = { viewModel.navigateTo(AppScreen.AiSettings) },
+                aiConfigured = uiState.aiConfig.apiKey.isNotBlank() && uiState.aiConfig.baseUrl.isNotBlank(),
                 onOpenOnboarding = viewModel::openOnboarding,
                 onChangeMasterPassword = viewModel::changeMasterPassword,
                 onBuildBackup = viewModel::buildEncryptedBackup,
@@ -534,6 +536,14 @@ private fun RenderAppScreen(
                     viewModel.updateSettings { it.copy(unlockHistory = emptyList()) }
                     viewModel.notifyMessage("已清空解锁记录")
                 }
+            )
+        }
+
+        AppScreen.AiSettings -> {
+            com.koining.cardpocket.ui.screens.AiSettingsScreen(
+                initialConfig = uiState.aiConfig,
+                onBack = { viewModel.navigateBack() },
+                onSave = viewModel::saveAiConfig
             )
         }
 

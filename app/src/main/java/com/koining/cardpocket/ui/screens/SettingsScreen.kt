@@ -93,6 +93,8 @@ fun SettingsScreen(
     onOpenVersionInfo: () -> Unit = {},
     onOpenAppIntro: () -> Unit = {},
     onOpenUnlockHistory: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+    aiConfigured: Boolean = false,
     onOpenOnboarding: () -> Unit = {},
     onBackupExported: () -> Unit = {},
     onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
@@ -621,6 +623,46 @@ fun SettingsScreen(
                             }
                         )
                     }
+                }
+
+                Text(
+                    text = "智能与扩展",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    ListItem(
+                        colors = transparentListColors,
+                        headlineContent = { Text("AI 设置") },
+                        supportingContent = { Text("配置 API Key、接口地址与模型参数（本地加密保存）") },
+                        leadingContent = {
+                            SettingsIconBadge(
+                                icon = Icons.Filled.AutoAwesome,
+                                tint = Color(0xFF8B5CF6)
+                            )
+                        },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (aiConfigured) "已配置" else "未配置",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (aiConfigured) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        modifier = Modifier.clickable { onOpenAiSettings() }
+                    )
                 }
 
                 Text(

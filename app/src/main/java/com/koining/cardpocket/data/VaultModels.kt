@@ -172,12 +172,24 @@ data class LedgerEntry(
 )
 
 @Serializable
+data class AiConfig(
+    val enabled: Boolean = false,
+    val providerName: String = "OpenAI 兼容",
+    val baseUrl: String = "",
+    val apiKey: String = "",
+    val modelName: String = "",
+    val systemPrompt: String = "",
+    val temperature: Float = 0.7f
+)
+
+@Serializable
 data class VaultData(
     val version: Int = 1,
     val items: List<VaultItem> = emptyList(),
     val subscriptions: List<SubscriptionItem> = emptyList(),
     val prepaidCards: List<PrepaidCardItem> = emptyList(),
-    val ledgerEntries: List<LedgerEntry> = emptyList()
+    val ledgerEntries: List<LedgerEntry> = emptyList(),
+    val aiConfig: AiConfig = AiConfig()
 )
 
 @Serializable

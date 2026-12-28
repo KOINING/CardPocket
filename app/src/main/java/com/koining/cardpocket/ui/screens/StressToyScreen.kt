@@ -350,30 +350,85 @@ private fun WoodenFishSection(isDark: Boolean) {
 private fun DiceRollerSection(isDark: Boolean) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
 
     var diceCount by remember { mutableIntStateOf(2) }
     var values by remember { mutableStateOf(listOf(6, 6)) }
     var isRolling by remember { mutableStateOf(false) }
-    val shakeAnim = remember { Animatable(0f) }
+
+    // Per-die 3D tumble states (max 6 dice)
+    val rotXAnims = remember { List(6) { Animatable(0f) } }
+    val rotYAnims = remember { List(6) { Animatable(0f) } }
+    val rotZAnims = remember { List(6) { Animatable(0f) } }
+    val hopAnims = remember { List(6) { Animatable(0f) } }
 
     fun rollDice() {
         if (isRolling) return
         isRolling = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        scope.launch {
-            repeat(6) {
-                values = List(diceCount) { Random.nextInt(1, 7) }
-                shakeAnim.snapTo(if (it % 2 == 0) 10f else -10f)
-                delay(55L)
+
+        val finalValues = List(diceCount) { Random.nextInt(1, 7) }
+        val rollJobs = (0 until diceCount).map { idx ->
+            scope.launch {
+                // Slight stagger for natural physical feel
+                delay(idx * 35L)
+
+                val targetX = rotXAnims[idx].value + 360f * Random.nextInt(2, 4) * (if (Random.nextBoolean()) 1f else -1f)
+                val targetY = rotYAnims[idx].value + 360f * Random.nextInt(2, 4) * (if (Random.nextBoolean()) 1f else -1f)
+                val targetZ = rotZAnims[idx].value + 360f * (if (Random.nextBoolean()) 1f else -1f)
+                val peakHop = -26f - Random.nextFloat() * 14f
+
+                val xJob = launch {
+                    rotXAnims[idx].animateTo(
+                        targetValue = targetX,
+                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
+                    )
+                }
+                val yJob = launch {
+                    rotYAnims[idx].animateTo(
+                        targetValue = targetY,
+                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
+                    )
+                }
+                val zJob = launch {
+                    rotZAnims[idx].animateTo(
+                        targetValue = targetZ,
+                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
+                    )
+                }
+                val hopJob = launch {
+                    hopAnims[idx].animateTo(
+                        targetValue = peakHop,
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    )
+                    hopAnims[idx].animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
+
+                xJob.join()
+                yJob.join()
+                zJob.join()
+                hopJob.join()
             }
-            values = List(diceCount) { Random.nextInt(1, 7) }
-            shakeAnim.animateTo(
-                0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                )
-            )
+        }
+
+        // Swap pip faces mid-tumble so the reveal feels truly 3D
+        scope.launch {
+            repeat(5) { step ->
+                delay(100L)
+                values = List(diceCount) { Random.nextInt(1, 7) }
+                if (step == 2) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+            delay(180L)
+            values = finalValues
+            rollJobs.forEach { it.join() }
             isRolling = false
         }
     }
@@ -408,8 +463,10 @@ private fun DiceRollerSection(isDark: Boolean) {
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
-                                diceCount = n
-                                values = List(n) { Random.nextInt(1, 7) }
+                                if (!isRolling) {
+                                    diceCount = n
+                                    values = List(n) { Random.nextInt(1, 7) }
+                                }
                             }
                             .padding(vertical = 7.dp),
                         contentAlignment = Alignment.Center
@@ -431,25 +488,56 @@ private fun DiceRollerSection(isDark: Boolean) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp)
-                    .rotate(shakeAnim.value),
+                    .padding(vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                values.chunked(3).forEach { rowVals ->
+                val rows = values.withIndex().toList().chunked(3)
+                rows.forEach { rowItems ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        rowVals.forEach { dieVal ->
-                            DieFace(value = dieVal, isDark = isDark)
+                        rowItems.forEach { indexed ->
+                            val i = indexed.index
+                            val dieVal = indexed.value
+                            val hopY = hopAnims[i].value
+                            val liftFraction = (-hopY / 40f).coerceIn(0f, 1f)
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+                                // Dynamic ground shadow shrinks & softens as die lifts
+                                Box(
+                                    modifier = Modifier
+                                        .offset(y = 32.dp)
+                                        .width((56 - liftFraction * 18).dp)
+                                        .height(10.dp)
+                                        .alpha(if (isDark) 0.42f * (1f - liftFraction * 0.55f) else 0.16f * (1f - liftFraction * 0.55f))
+                                        .clip(CircleShape)
+                                        .background(Color.Black)
+                                )
+                                DieFace(
+                                    value = dieVal,
+                                    isDark = isDark,
+                                    modifier = Modifier.graphicsLayer {
+                                        translationY = hopY * density
+                                        rotationX = rotXAnims[i].value
+                                        rotationY = rotYAnims[i].value
+                                        rotationZ = rotZAnims[i].value
+                                        val s = 1f + liftFraction * 0.14f
+                                        scaleX = s
+                                        scaleY = s
+                                        cameraDistance = 12f * density
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
 
             Text(
-                text = "总点数：${values.sum()}",
+                text = if (isRolling) "骰子翻滚中..." else "总点数：${values.sum()}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -467,9 +555,15 @@ private fun DiceRollerSection(isDark: Boolean) {
 }
 
 @Composable
-private fun DieFace(value: Int, isDark: Boolean) {
-    val bg = if (isDark) Color(0xFF2C2C2E) else Color.White
-    val border = if (isDark) Color(0xFF48484A) else Color(0xFFDCDCE2)
+private fun DieFace(
+    value: Int,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val topColor = if (isDark) Color(0xFF3A3A3E) else Color(0xFFFFFFFF)
+    val bottomColor = if (isDark) Color(0xFF232326) else Color(0xFFF0F1F5)
+    val border = if (isDark) Color(0xFF525258) else Color(0xFFD5D7E0)
+    val rimHighlight = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.9f)
     val pipColor = if (value == 1 || value == 4) {
         Color(0xFFEF4444)
     } else if (isDark) {
@@ -478,20 +572,45 @@ private fun DieFace(value: Int, isDark: Boolean) {
         Color(0xFF1F2937)
     }
 
-    Canvas(modifier = Modifier.size(68.dp)) {
+    Canvas(modifier = modifier.size(68.dp)) {
         val w = size.width
         val h = size.height
         val corner = CornerRadius(16.dp.toPx(), 16.dp.toPx())
-        drawRoundRect(color = bg, cornerRadius = corner)
-        drawRoundRect(color = border, cornerRadius = corner, style = Stroke(width = 1.5.dp.toPx()))
+        // Subtle 3D cube thickness bevel on bottom edge
+        drawRoundRect(
+            color = if (isDark) Color(0xFF161618) else Color(0xFFD7DAE3),
+            topLeft = Offset(0f, 3.dp.toPx()),
+            size = Size(w, h - 1.dp.toPx()),
+            cornerRadius = corner
+        )
+        // Main bevelled face gradient
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(topColor, bottomColor)),
+            size = Size(w, h - 2.dp.toPx()),
+            cornerRadius = corner
+        )
+        // Inner top specular rim
+        drawRoundRect(
+            color = rimHighlight,
+            topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
+            size = Size(w - 3.dp.toPx(), h - 5.dp.toPx()),
+            cornerRadius = CornerRadius(14.5.dp.toPx(), 14.5.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx())
+        )
+        drawRoundRect(
+            color = border,
+            size = Size(w, h - 2.dp.toPx()),
+            cornerRadius = corner,
+            style = Stroke(width = 1.dp.toPx())
+        )
 
         val r = 5.5.dp.toPx()
         val l = w * 0.27f
         val c = w * 0.50f
         val rt = w * 0.73f
-        val t = h * 0.27f
-        val m = h * 0.50f
-        val b = h * 0.73f
+        val t = (h - 2.dp.toPx()) * 0.27f
+        val m = (h - 2.dp.toPx()) * 0.50f
+        val b = (h - 2.dp.toPx()) * 0.73f
 
         val dots = when (value) {
             1 -> listOf(Offset(c, m))
@@ -504,7 +623,7 @@ private fun DieFace(value: Int, isDark: Boolean) {
         dots.forEach { pos ->
             drawCircle(
                 color = pipColor,
-                radius = if (value == 1) r * 1.3f else r,
+                radius = if (value == 1) r * 1.32f else r,
                 center = pos
             )
         }

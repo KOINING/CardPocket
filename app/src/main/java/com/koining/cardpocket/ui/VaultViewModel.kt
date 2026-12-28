@@ -50,6 +50,7 @@ sealed interface AppScreen {
     data object VersionInfo : AppScreen
     data object AppIntro : AppScreen
     data object UnlockHistory : AppScreen
+    data object AiSettings : AppScreen
     data object ToolsHub : AppScreen
     data object Subscriptions : AppScreen
     data object PrepaidCards : AppScreen
@@ -67,6 +68,7 @@ data class VaultUiState(
     val subscriptions: List<com.koining.cardpocket.data.SubscriptionItem> = emptyList(),
     val prepaidCards: List<com.koining.cardpocket.data.PrepaidCardItem> = emptyList(),
     val ledgerEntries: List<com.koining.cardpocket.data.LedgerEntry> = emptyList(),
+    val aiConfig: com.koining.cardpocket.data.AiConfig = com.koining.cardpocket.data.AiConfig(),
     val searchQuery: String = "",
     val activeFilter: VaultFilter = VaultFilter.ALL,
     val currentScreen: AppScreen = AppScreen.Home,
@@ -462,6 +464,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 subscriptions = finalSession.data.subscriptions,
                 prepaidCards = finalSession.data.prepaidCards,
                 ledgerEntries = finalSession.data.ledgerEntries,
+                aiConfig = finalSession.data.aiConfig,
                 currentScreen = AppScreen.Home
             )
         }
@@ -484,6 +487,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 subscriptions = emptyList(),
                 prepaidCards = emptyList(),
                 ledgerEntries = emptyList(),
+                aiConfig = com.koining.cardpocket.data.AiConfig(),
                 searchQuery = "",
                 authError = null,
                 currentScreen = AppScreen.Home
@@ -820,18 +824,26 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         persistToolsData(session, ledgerEntries = updated, toast = "已删除账目")
     }
 
+    fun saveAiConfig(config: com.koining.cardpocket.data.AiConfig) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        persistToolsData(session, aiConfig = config, toast = "已保存 AI 设置")
+    }
+
     private fun persistToolsData(
         session: UnlockedVault,
         subscriptions: List<com.koining.cardpocket.data.SubscriptionItem> = _uiState.value.subscriptions,
         prepaidCards: List<com.koining.cardpocket.data.PrepaidCardItem> = _uiState.value.prepaidCards,
         ledgerEntries: List<com.koining.cardpocket.data.LedgerEntry> = _uiState.value.ledgerEntries,
+        aiConfig: com.koining.cardpocket.data.AiConfig = _uiState.value.aiConfig,
         toast: String? = null
     ) {
         viewModelScope.launch {
             val newData = session.data.copy(
                 subscriptions = subscriptions,
                 prepaidCards = prepaidCards,
-                ledgerEntries = ledgerEntries
+                ledgerEntries = ledgerEntries,
+                aiConfig = aiConfig
             )
             val updatedSettings = _uiState.value.settings.copy(
                 changesSinceLastBackup = _uiState.value.settings.changesSinceLastBackup + 1
@@ -846,6 +858,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     subscriptions = subscriptions,
                     prepaidCards = prepaidCards,
                     ledgerEntries = ledgerEntries,
+                    aiConfig = aiConfig,
                     settings = updatedSettings
                 )
             }

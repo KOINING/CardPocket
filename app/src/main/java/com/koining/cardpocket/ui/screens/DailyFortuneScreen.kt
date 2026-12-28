@@ -3,14 +3,17 @@ package com.koining.cardpocket.ui.screens
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,9 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,8 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +61,9 @@ import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 private data class FortuneItem(
@@ -63,6 +73,60 @@ private data class FortuneItem(
     val goodFor: String,
     val avoid: String,
     val accent: Color
+)
+
+private enum class FortuneMotif {
+    SUN_RAYS,     // 鎏金朱砂 · 旭日签
+    MOON_CLOUD,   // 青黛靛蓝 · 星月签
+    BAMBOO_DIAMOND, // 翠竹苍青 · 玲珑签
+    LOTUS_PETAL,  // 黛紫霞烟 · 莲华签
+    INK_SEAL      // 玄墨暖金 · 雅印签
+}
+
+private data class FortuneCardBackStyle(
+    val name: String,
+    val gradientColors: List<Color>,
+    val ornamentColor: Color,
+    val motif: FortuneMotif,
+    val sealChar: String
+)
+
+private val FORTUNE_DECK_STYLES = listOf(
+    FortuneCardBackStyle(
+        name = "朱砂鎏金",
+        gradientColors = listOf(Color(0xFF991B1B), Color(0xFFB91C1C), Color(0xFF7F1D1D)),
+        ornamentColor = Color(0xFFFDE68A),
+        motif = FortuneMotif.SUN_RAYS,
+        sealChar = "吉"
+    ),
+    FortuneCardBackStyle(
+        name = "青黛星月",
+        gradientColors = listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF334155)),
+        ornamentColor = Color(0xFFE0E7FF),
+        motif = FortuneMotif.MOON_CLOUD,
+        sealChar = "福"
+    ),
+    FortuneCardBackStyle(
+        name = "翠竹苍青",
+        gradientColors = listOf(Color(0xFF064E3B), Color(0xFF047857), Color(0xFF115E59)),
+        ornamentColor = Color(0xFFD1FAE5),
+        motif = FortuneMotif.BAMBOO_DIAMOND,
+        sealChar = "安"
+    ),
+    FortuneCardBackStyle(
+        name = "黛紫霞烟",
+        gradientColors = listOf(Color(0xFF3B0764), Color(0xFF5B21B6), Color(0xFF6D28D9)),
+        ornamentColor = Color(0xFFF3E8FF),
+        motif = FortuneMotif.LOTUS_PETAL,
+        sealChar = "顺"
+    ),
+    FortuneCardBackStyle(
+        name = "玄墨暖金",
+        gradientColors = listOf(Color(0xFF18181B), Color(0xFF27272A), Color(0xFF451A03)),
+        ornamentColor = Color(0xFFFCD34D),
+        motif = FortuneMotif.INK_SEAL,
+        sealChar = "喜"
+    )
 )
 
 private val FORTUNE_LIST = listOf(
@@ -94,12 +158,16 @@ fun DailyFortuneScreen(
 
     val todayStr = remember { LocalDate.now().toString() }
     var drawSeed by remember { mutableIntStateOf(todayStr.hashCode()) }
+    var deckThemeIndex by remember {
+        mutableIntStateOf(abs(todayStr.hashCode()) % FORTUNE_DECK_STYLES.size)
+    }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
 
     val cardFortunes = remember(drawSeed) {
         val rng = Random(drawSeed)
         FORTUNE_LIST.shuffled(rng).take(3)
     }
+    val deckStyle = FORTUNE_DECK_STYLES[deckThemeIndex % FORTUNE_DECK_STYLES.size]
 
     LuminousAmbientBackground {
         ProgressiveBlurTopContainer(
@@ -128,7 +196,7 @@ fun DailyFortuneScreen(
                 )
 
                 Text(
-                    text = "$todayStr · 点选一张卡片翻转抽签",
+                    text = "$todayStr · ${deckStyle.name} · 点选一张卡片翻转抽签",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -150,7 +218,7 @@ fun DailyFortuneScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(132.dp)
+                                .height(140.dp)
                                 .graphicsLayer {
                                     rotationY = flipRotation
                                     cameraDistance = 12f * density
@@ -165,15 +233,13 @@ fun DailyFortuneScreen(
                                             )
                                         )
                                     } else {
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFF1E3A8A), Color(0xFF4F46E5), Color(0xFFEC4899))
-                                        )
+                                        Brush.linearGradient(deckStyle.gradientColors)
                                     }
                                 )
                                 .luminousContourGlow(
                                     shape = RoundedCornerShape(20.dp),
                                     isDark = isDark || !showFront,
-                                    intensity = 0.9f,
+                                    intensity = 0.85f,
                                     strokeWidth = 1.dp
                                 )
                                 .clickable(
@@ -208,12 +274,7 @@ fun DailyFortuneScreen(
                                     )
                                 }
                             } else {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = "抽签",
-                                    tint = Color.White.copy(alpha = 0.92f),
-                                    modifier = Modifier.size(28.dp)
-                                )
+                                FortuneCardBackArtwork(style = deckStyle)
                             }
                         }
                     }
@@ -243,19 +304,22 @@ fun DailyFortuneScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "「${revealed.quote}」",
+                                text = revealed.quote,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(Color(0xFF10B981).copy(alpha = 0.10f))
                                         .padding(12.dp),
@@ -276,6 +340,7 @@ fun DailyFortuneScreen(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(Color(0xFFEF4444).copy(alpha = 0.10f))
                                         .padding(12.dp),
@@ -304,6 +369,7 @@ fun DailyFortuneScreen(
                         onClick = {
                             selectedIndex = null
                             drawSeed = Random.nextInt()
+                            deckThemeIndex = (deckThemeIndex + 1) % FORTUNE_DECK_STYLES.size
                         }
                     )
                 }
@@ -313,3 +379,143 @@ fun DailyFortuneScreen(
         }
     }
 }
+
+@Composable
+private fun FortuneCardBackArtwork(style: FortuneCardBackStyle) {
+    val line = style.ornamentColor
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val inset = 8.dp.toPx()
+
+            // Fine ornamental inner frame
+            drawRoundRect(
+                color = line.copy(alpha = 0.34f),
+                topLeft = Offset(inset, inset),
+                size = Size(w - inset * 2, h - inset * 2),
+                cornerRadius = CornerRadius(13.dp.toPx(), 13.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // Corner ticks for tactile card-stock look
+            val cornerInset = 13.dp.toPx()
+            val dotR = 1.8.dp.toPx()
+            listOf(
+                Offset(cornerInset, cornerInset),
+                Offset(w - cornerInset, cornerInset),
+                Offset(cornerInset, h - cornerInset),
+                Offset(w - cornerInset, h - cornerInset)
+            ).forEach { pt ->
+                drawCircle(color = line.copy(alpha = 0.55f), radius = dotR, center = pt)
+            }
+
+            when (style.motif) {
+                FortuneMotif.SUN_RAYS -> {
+                    val rInner = 20.dp.toPx()
+                    val rOuter = 30.dp.toPx()
+                    drawCircle(
+                        color = line.copy(alpha = 0.38f),
+                        radius = rInner,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                    for (k in 0 until 8) {
+                        val angle = Math.toRadians((k * 45).toDouble())
+                        drawLine(
+                            color = line.copy(alpha = 0.45f),
+                            start = Offset(
+                                cx + (rInner + 3.dp.toPx()) * cos(angle).toFloat(),
+                                cy + (rInner + 3.dp.toPx()) * sin(angle).toFloat()
+                            ),
+                            end = Offset(
+                                cx + rOuter * cos(angle).toFloat(),
+                                cy + rOuter * sin(angle).toFloat()
+                            ),
+                            strokeWidth = 1.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+
+                FortuneMotif.MOON_CLOUD -> {
+                    val r = 22.dp.toPx()
+                    drawCircle(
+                        color = line.copy(alpha = 0.32f),
+                        radius = r,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                    drawCircle(
+                        color = line.copy(alpha = 0.22f),
+                        radius = r + 7.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 0.8.dp.toPx())
+                    )
+                }
+
+                FortuneMotif.BAMBOO_DIAMOND -> {
+                    val d = 28.dp.toPx()
+                    val diamond = Path().apply {
+                        moveTo(cx, cy - d)
+                        lineTo(cx + d * 0.82f, cy)
+                        lineTo(cx, cy + d)
+                        lineTo(cx - d * 0.82f, cy)
+                        close()
+                    }
+                    drawPath(
+                        path = diamond,
+                        color = line.copy(alpha = 0.42f),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+
+                FortuneMotif.LOTUS_PETAL -> {
+                    val r = 19.dp.toPx()
+                    for (k in 0 until 4) {
+                        val a = Math.toRadians((k * 90 + 45).toDouble())
+                        drawCircle(
+                            color = line.copy(alpha = 0.24f),
+                            radius = r * 0.72f,
+                            center = Offset(
+                                cx + r * 0.55f * cos(a).toFloat(),
+                                cy + r * 0.55f * sin(a).toFloat()
+                            ),
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                    }
+                    drawCircle(
+                        color = line.copy(alpha = 0.42f),
+                        radius = r * 0.92f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+
+                FortuneMotif.INK_SEAL -> {
+                    val boxS = 38.dp.toPx()
+                    drawRoundRect(
+                        color = line.copy(alpha = 0.52f),
+                        topLeft = Offset(cx - boxS / 2f, cy - boxS / 2f),
+                        size = Size(boxS, boxS),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = style.sealChar,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = line.copy(alpha = 0.94f)
+        )
+    }
+}
+
