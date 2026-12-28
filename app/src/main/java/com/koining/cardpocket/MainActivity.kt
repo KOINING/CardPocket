@@ -377,6 +377,7 @@ private fun CardPocketAppRoot(
                                 viewModel.navigateTo(AppScreen.Edit(null, ItemType.BANK_CARD))
                             }
                         )
+                        com.koining.cardpocket.ui.components.LuminousDivider()
                         ListItem(
                             headlineContent = { Text("谷歌账号", fontWeight = FontWeight.SemiBold) },
                             supportingContent = { Text("专属保存 Gmail、密码、地区/用途、辅助邮箱、2FA 与 8 位备用码") },
@@ -395,6 +396,7 @@ private fun CardPocketAppRoot(
                                 viewModel.navigateTo(AppScreen.Edit(null, ItemType.GOOGLE_ACCOUNT))
                             }
                         )
+                        com.koining.cardpocket.ui.components.LuminousDivider()
                         ListItem(
                             headlineContent = { Text("账号与密码", fontWeight = FontWeight.SemiBold) },
                             supportingContent = { Text("保存网站/应用登录信息，支持 TOTP 动态码与强密码生成") },
@@ -413,6 +415,7 @@ private fun CardPocketAppRoot(
                                 viewModel.navigateTo(AppScreen.Edit(null, ItemType.ACCOUNT))
                             }
                         )
+                        com.koining.cardpocket.ui.components.LuminousDivider()
                         ListItem(
                             headlineContent = { Text("证件与自定义卡片", fontWeight = FontWeight.SemiBold) },
                             supportingContent = { Text("身份证、会员卡、Wi-Fi、安全笔记，支持加密证件照与水印分享") },
