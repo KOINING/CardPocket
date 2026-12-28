@@ -482,6 +482,7 @@ private fun RenderAppScreen(
                 onOpenSecurityAudit = { viewModel.navigateTo(AppScreen.SecurityAudit, clearStack = true) },
                 onOpenTrash = { viewModel.navigateTo(AppScreen.Trash) },
                 onOpenVersionInfo = { viewModel.navigateTo(AppScreen.VersionInfo) },
+                onOpenAppIntro = { viewModel.navigateTo(AppScreen.AppIntro) },
                 onOpenOnboarding = viewModel::openOnboarding,
                 onChangeMasterPassword = viewModel::changeMasterPassword,
                 onBuildBackup = viewModel::buildEncryptedBackup,
@@ -514,6 +515,12 @@ private fun RenderAppScreen(
 
         AppScreen.VersionInfo -> {
             com.koining.cardpocket.ui.screens.VersionInfoScreen(
+                onBack = { viewModel.navigateBack() }
+            )
+        }
+
+        AppScreen.AppIntro -> {
+            com.koining.cardpocket.ui.screens.AppIntroScreen(
                 onBack = { viewModel.navigateBack() }
             )
         }

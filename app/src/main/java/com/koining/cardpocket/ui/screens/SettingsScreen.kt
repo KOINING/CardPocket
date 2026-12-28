@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
@@ -88,6 +89,7 @@ fun SettingsScreen(
     onOpenSecurityAudit: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenVersionInfo: () -> Unit = {},
+    onOpenAppIntro: () -> Unit = {},
     onOpenOnboarding: () -> Unit = {},
     onBackupExported: () -> Unit = {},
     onChangeMasterPassword: (oldPwd: String, newPwd: String, onResult: (Boolean, String) -> Unit) -> Unit,
@@ -575,6 +577,27 @@ fun SettingsScreen(
                                 }
                             },
                             modifier = Modifier.clickable { onOpenVersionInfo() }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("应用介绍") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.MenuBook,
+                                    tint = Color(0xFF0EA5E9)
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            modifier = Modifier.clickable { onOpenAppIntro() }
                         )
 
                         com.koining.cardpocket.ui.components.LuminousDivider()
