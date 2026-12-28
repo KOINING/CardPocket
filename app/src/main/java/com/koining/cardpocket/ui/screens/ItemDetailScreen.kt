@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
@@ -69,6 +70,7 @@ import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.components.sharedBankCardTransition
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ItemDetailScreen(
     item: VaultItem,
@@ -78,7 +80,10 @@ fun ItemDetailScreen(
     onDelete: () -> Unit,
     onCopySensitive: (label: String, value: String) -> Unit,
     onLoadAttachment: (String, (Bitmap?) -> Unit) -> Unit = { _, _ -> },
-    onNotify: (String) -> Unit = {}
+    onNotify: (String) -> Unit = {},
+    fingerprintUnlockEnabled: Boolean = false,
+    onRequestBiometricReveal: ((fieldLabel: String, onVerified: () -> Unit, onFallbackPassword: () -> Unit) -> Unit)? = null,
+    onVerifyMasterPassword: ((password: String, onResult: (Boolean) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -88,6 +93,58 @@ fun ItemDetailScreen(
     var previewAttachment by remember { mutableStateOf<AttachmentMeta?>(null) }
     var showWatermarkDialog by remember { mutableStateOf(false) }
     var watermarkText by remember { mutableStateOf("仅供办理指定业务使用，他用无效") }
+
+    var showRevealVerifySheet by remember { mutableStateOf(false) }
+    var revealSheetUsePassword by remember { mutableStateOf(false) }
+    var pendingRevealLabel by remember { mutableStateOf("") }
+    var pendingRevealAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var revealPasswordInput by remember { mutableStateOf("") }
+    var revealPasswordError by remember { mutableStateOf<String?>(null) }
+    var isVerifyingReveal by remember { mutableStateOf(false) }
+
+    fun triggerFingerprintPrompt() {
+        val action = pendingRevealAction ?: return
+        val label = pendingRevealLabel
+        val callback = onRequestBiometricReveal ?: return
+        callback(
+            label,
+            {
+                showRevealVerifySheet = false
+                pendingRevealAction = null
+                revealPasswordInput = ""
+                revealPasswordError = null
+                action()
+            },
+            {
+                revealSheetUsePassword = true
+                revealPasswordInput = ""
+                revealPasswordError = null
+            }
+        )
+    }
+
+    fun requestReveal(
+        label: String,
+        isCurrentlyRevealed: Boolean,
+        onReveal: () -> Unit,
+        onHide: () -> Unit
+    ) {
+        if (isCurrentlyRevealed) {
+            onHide()
+            return
+        }
+        val canUseFingerprint = fingerprintUnlockEnabled && onRequestBiometricReveal != null
+        if (!canUseFingerprint && onVerifyMasterPassword == null) {
+            onReveal()
+            return
+        }
+        pendingRevealLabel = label
+        pendingRevealAction = onReveal
+        revealPasswordInput = ""
+        revealPasswordError = null
+        revealSheetUsePassword = !canUseFingerprint
+        showRevealVerifySheet = true
+    }
 
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
@@ -210,7 +267,14 @@ fun ItemDetailScreen(
                                     value = bank.cvv,
                                     isSensitive = true,
                                     isRevealed = rev,
-                                    onToggleReveal = { revealedFields["cvv"] = !rev },
+                                    onToggleReveal = {
+                                        requestReveal(
+                                            label = "安全码",
+                                            isCurrentlyRevealed = rev,
+                                            onReveal = { revealedFields["cvv"] = true },
+                                            onHide = { revealedFields["cvv"] = false }
+                                        )
+                                    },
                                     monospace = true
                                 )
                             }
@@ -222,7 +286,14 @@ fun ItemDetailScreen(
                                     value = bank.pin,
                                     isSensitive = true,
                                     isRevealed = rev,
-                                    onToggleReveal = { revealedFields["pin"] = !rev },
+                                    onToggleReveal = {
+                                        requestReveal(
+                                            label = "交易/查询密码",
+                                            isCurrentlyRevealed = rev,
+                                            onReveal = { revealedFields["pin"] = true },
+                                            onHide = { revealedFields["pin"] = false }
+                                        )
+                                    },
                                     monospace = true
                                 )
                             }
@@ -312,7 +383,14 @@ fun ItemDetailScreen(
                                     value = g.password,
                                     isSensitive = true,
                                     isRevealed = rev,
-                                    onToggleReveal = { revealedFields["google_pwd"] = !rev },
+                                    onToggleReveal = {
+                                        requestReveal(
+                                            label = "谷歌密码",
+                                            isCurrentlyRevealed = rev,
+                                            onReveal = { revealedFields["google_pwd"] = true },
+                                            onHide = { revealedFields["google_pwd"] = false }
+                                        )
+                                    },
                                     onCopy = { onCopySensitive("谷歌密码", g.password) },
                                     monospace = true,
                                     badgeText = "强度：${strength.label}",
@@ -351,7 +429,14 @@ fun ItemDetailScreen(
                                     value = g.backupCodes,
                                     isSensitive = true,
                                     isRevealed = rev,
-                                    onToggleReveal = { revealedFields["google_backup_codes"] = !rev },
+                                    onToggleReveal = {
+                                        requestReveal(
+                                            label = "备用恢复码",
+                                            isCurrentlyRevealed = rev,
+                                            onReveal = { revealedFields["google_backup_codes"] = true },
+                                            onHide = { revealedFields["google_backup_codes"] = false }
+                                        )
+                                    },
                                     onCopy = { onCopySensitive("Google 备用恢复码", g.backupCodes) },
                                     monospace = true
                                 )
@@ -402,7 +487,14 @@ fun ItemDetailScreen(
                                     value = acc.password,
                                     isSensitive = true,
                                     isRevealed = rev,
-                                    onToggleReveal = { revealedFields["password"] = !rev },
+                                    onToggleReveal = {
+                                        requestReveal(
+                                            label = "登录密码",
+                                            isCurrentlyRevealed = rev,
+                                            onReveal = { revealedFields["password"] = true },
+                                            onHide = { revealedFields["password"] = false }
+                                        )
+                                    },
                                     onCopy = { onCopySensitive("密码", acc.password) },
                                     monospace = true,
                                     badgeText = "强度：${strength.label}",
@@ -446,7 +538,14 @@ fun ItemDetailScreen(
                                     value = acc.recoveryNote,
                                     isSensitive = true,
                                     isRevealed = rev,
-                                    onToggleReveal = { revealedFields["recovery"] = !rev },
+                                    onToggleReveal = {
+                                        requestReveal(
+                                            label = "恢复码",
+                                            isCurrentlyRevealed = rev,
+                                            onReveal = { revealedFields["recovery"] = true },
+                                            onHide = { revealedFields["recovery"] = false }
+                                        )
+                                    },
                                     onCopy = { onCopySensitive("恢复码", acc.recoveryNote) },
                                     monospace = true
                                 )
@@ -493,13 +592,21 @@ fun ItemDetailScreen(
                                 if (hasPrev) DetailDivider()
                                 val key = "custom_${field.id}"
                                 val rev = revealedFields[key] == true
+                                val fieldLabel = field.label.ifBlank { "敏感字段" }
                                 DetailFieldRow(
                                     label = field.label.ifBlank { "字段" },
                                     value = field.value,
                                     isSensitive = field.isSensitive,
                                     isRevealed = rev,
                                     onToggleReveal = if (field.isSensitive) {
-                                        { revealedFields[key] = !rev }
+                                        {
+                                            requestReveal(
+                                                label = fieldLabel,
+                                                isCurrentlyRevealed = rev,
+                                                onReveal = { revealedFields[key] = true },
+                                                onHide = { revealedFields[key] = false }
+                                            )
+                                        }
                                     } else null,
                                     onCopy = { onCopySensitive(field.label.ifBlank { "内容" }, field.value) },
                                     monospace = field.isSensitive
@@ -606,6 +713,191 @@ fun ItemDetailScreen(
             }
             Spacer(modifier = Modifier.height(24.dp))
         }
+        }
+    }
+
+    if (showRevealVerifySheet) {
+        val verifySheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val dismissVerifySheet = {
+            if (!isVerifyingReveal) {
+                showRevealVerifySheet = false
+                pendingRevealAction = null
+                revealPasswordInput = ""
+                revealPasswordError = null
+            }
+        }
+        val canUseFingerprint = fingerprintUnlockEnabled && onRequestBiometricReveal != null
+
+        LaunchedEffect(showRevealVerifySheet, revealSheetUsePassword) {
+            if (showRevealVerifySheet && !revealSheetUsePassword && canUseFingerprint) {
+                triggerFingerprintPrompt()
+            }
+        }
+
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = dismissVerifySheet,
+            sheetState = verifySheetState,
+            containerColor = Color.Transparent,
+            dragHandle = null
+        ) {
+            val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val sheetBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF3F3F3)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(sheetBg)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Top bar: Left "取消", Right "使用密码" (fingerprint mode only)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        com.koining.cardpocket.ui.components.LuminousPillButton(
+                            text = "取消",
+                            height = 36.dp,
+                            onClick = dismissVerifySheet
+                        )
+                        if (!revealSheetUsePassword && canUseFingerprint) {
+                            com.koining.cardpocket.ui.components.LuminousPillButton(
+                                text = "使用密码",
+                                height = 36.dp,
+                                onClick = {
+                                    revealSheetUsePassword = true
+                                    revealPasswordInput = ""
+                                    revealPasswordError = null
+                                }
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(36.dp))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    if (!revealSheetUsePassword && canUseFingerprint) {
+                        Text(
+                            text = "验证身份",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "请验证指纹以查看「$pendingRevealLabel」",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(28.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .size(92.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFD63E4D).copy(alpha = 0.10f))
+                                .clickable { triggerFingerprintPrompt() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Filled.Fingerprint,
+                                contentDescription = "点击进行指纹验证",
+                                tint = Color(0xFFD63E4D),
+                                modifier = Modifier.size(56.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = "点击指纹图标重试",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                    } else {
+                        Text(
+                            text = "验证身份",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "请输入主密码以查看「$pendingRevealLabel」",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        com.koining.cardpocket.ui.components.LuminousTextField(
+                            value = revealPasswordInput,
+                            onValueChange = {
+                                revealPasswordInput = it
+                                revealPasswordError = null
+                            },
+                            label = "主密码",
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (!revealPasswordError.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = revealPasswordError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton(
+                            text = if (isVerifyingReveal) "验证中..." else "确认查看",
+                            height = 48.dp,
+                            onClick = {
+                                if (isVerifyingReveal || revealPasswordInput.isEmpty()) return@LiquidGlassPrimaryButton
+                                val verifier = onVerifyMasterPassword
+                                if (verifier == null) {
+                                    val action = pendingRevealAction
+                                    showRevealVerifySheet = false
+                                    pendingRevealAction = null
+                                    revealPasswordInput = ""
+                                    action?.invoke()
+                                } else {
+                                    isVerifyingReveal = true
+                                    revealPasswordError = null
+                                    verifier(revealPasswordInput) { ok ->
+                                        isVerifyingReveal = false
+                                        if (ok) {
+                                            val action = pendingRevealAction
+                                            showRevealVerifySheet = false
+                                            pendingRevealAction = null
+                                            revealPasswordInput = ""
+                                            revealPasswordError = null
+                                            action?.invoke()
+                                        } else {
+                                            revealPasswordError = "主密码不正确，请重试"
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
         }
     }
 

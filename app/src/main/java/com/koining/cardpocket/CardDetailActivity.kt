@@ -128,7 +128,18 @@ class CardDetailActivity : FragmentActivity() {
                                 },
                                 onCopySensitive = viewModel::copySensitive,
                                 onLoadAttachment = viewModel::loadDecryptedAttachment,
-                                onNotify = viewModel::notifyMessage
+                                onNotify = viewModel::notifyMessage,
+                                fingerprintUnlockEnabled = uiState.fingerprintReadyToUnlock ||
+                                    (uiState.settings.fingerprintEnabled && uiState.fingerprintAvailable),
+                                onRequestBiometricReveal = { label, onVerified, onFallback ->
+                                    viewModel.authenticateForSensitiveReveal(
+                                        activity = this@CardDetailActivity,
+                                        fieldLabel = label,
+                                        onVerified = onVerified,
+                                        onFallbackPassword = onFallback
+                                    )
+                                },
+                                onVerifyMasterPassword = viewModel::verifyMasterPasswordForReveal
                             )
 
                             LuminousToastHost(

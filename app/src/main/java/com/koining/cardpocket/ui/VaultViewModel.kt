@@ -316,6 +316,47 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun authenticateForSensitiveReveal(
+        activity: FragmentActivity,
+        fieldLabel: String,
+        onVerified: () -> Unit,
+        onFallbackPassword: () -> Unit
+    ) {
+        if (!biometricKeyManager.canUseBiometrics()) {
+            onFallbackPassword()
+            return
+        }
+        biometricKeyManager.authenticateForSensitiveView(
+            activity = activity,
+            title = "验证身份",
+            subtitle = "请验证指纹以查看「$fieldLabel」",
+            onSuccess = onVerified,
+            onUsePassword = onFallbackPassword,
+            onError = { msg -> notifyMessage(msg) }
+        )
+    }
+
+    fun verifyMasterPasswordForReveal(
+        password: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        if (password.isEmpty()) {
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            val verified = withContext(Dispatchers.IO) {
+                val chars = password.toCharArray()
+                try {
+                    repository.unlockVault(chars).isSuccess
+                } finally {
+                    chars.fill('\u0000')
+                }
+            }
+            onResult(verified)
+        }
+    }
+
     fun enableFingerprint(activity: FragmentActivity) {
         recordUserActivity()
         val session = unlockedSession ?: return

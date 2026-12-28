@@ -136,6 +136,53 @@ class BiometricKeyManager(private val context: Context) {
         prompt.authenticate(promptInfo)
     }
 
+    /**
+     * Prompts biometric verification for revealing sensitive fields (PIN, CVV, passwords).
+     * Works whenever the device has biometric hardware/enrollment, with a negative button to
+     * fall back to the master password dialog.
+     */
+    fun authenticateForSensitiveView(
+        activity: FragmentActivity,
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit,
+        onUsePassword: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (!canUseBiometrics()) {
+            onUsePassword()
+            return
+        }
+
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    when (errorCode) {
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON -> onUsePassword()
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_CANCELED -> Unit
+                        else -> onError(errString.toString())
+                    }
+                }
+            }
+        )
+
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .setNegativeButtonText("使用主密码")
+            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
+            .build()
+
+        prompt.authenticate(promptInfo)
+    }
+
     fun authenticateAndUnwrapKey(
         activity: FragmentActivity,
         mode: BiometricAuthMode = BiometricAuthMode.ANY,
