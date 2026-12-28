@@ -544,7 +544,9 @@ private fun RenderAppScreen(
                 ledgerEntries = uiState.ledgerEntries,
                 onOpenSubscriptions = { viewModel.navigateTo(AppScreen.Subscriptions) },
                 onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) },
-                onOpenLedger = { viewModel.navigateTo(AppScreen.Ledger) }
+                onOpenLedger = { viewModel.navigateTo(AppScreen.Ledger) },
+                onOpenStressToy = { viewModel.navigateTo(AppScreen.StressToy) },
+                onOpenDailyFortune = { viewModel.navigateTo(AppScreen.DailyFortune) }
             )
         }
 
@@ -586,6 +588,18 @@ private fun RenderAppScreen(
                 onDelete = viewModel::deleteLedgerEntry,
                 onOpenSubscriptions = { viewModel.navigateTo(AppScreen.Subscriptions) },
                 onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) }
+            )
+        }
+
+        AppScreen.StressToy -> {
+            com.koining.cardpocket.ui.screens.StressToyScreen(
+                onBack = { viewModel.navigateBack() }
+            )
+        }
+
+        AppScreen.DailyFortune -> {
+            com.koining.cardpocket.ui.screens.DailyFortuneScreen(
+                onBack = { viewModel.navigateBack() }
             )
         }
     }

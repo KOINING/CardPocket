@@ -54,6 +54,8 @@ sealed interface AppScreen {
     data object Subscriptions : AppScreen
     data object PrepaidCards : AppScreen
     data object Ledger : AppScreen
+    data object StressToy : AppScreen
+    data object DailyFortune : AppScreen
 }
 
 data class VaultUiState(

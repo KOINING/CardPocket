@@ -17,7 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Icon
@@ -52,7 +54,9 @@ fun ToolsHubScreen(
     ledgerEntries: List<LedgerEntry> = emptyList(),
     onOpenSubscriptions: () -> Unit,
     onOpenPrepaidCards: () -> Unit,
-    onOpenLedger: () -> Unit = {}
+    onOpenLedger: () -> Unit = {},
+    onOpenStressToy: () -> Unit = {},
+    onOpenDailyFortune: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
@@ -154,6 +158,31 @@ fun ToolsHubScreen(
                             "本月 ¥${ToolsCalculator.formatMoney(currentMonthExpense)}"
                         },
                         onClick = onOpenLedger,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    ToolGridTile(
+                        icon = Icons.Filled.Casino,
+                        iconTint = Color(0xFF8B5CF6),
+                        title = "解压玩具",
+                        subtitle = "木鱼、骰子与抛硬币",
+                        badgeText = null,
+                        onClick = onOpenStressToy,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ToolGridTile(
+                        icon = Icons.Filled.AutoAwesome,
+                        iconTint = Color(0xFFEC4899),
+                        title = "每日一签",
+                        subtitle = "翻卡抽取今日签文",
+                        badgeText = null,
+                        onClick = onOpenDailyFortune,
                         modifier = Modifier.weight(1f)
                     )
 
