@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Left bamboo lot -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M7.6,9.2L5.7,4.2C5.5,3.7 5.8,3.1 6.3,2.9C6.8,2.7 7.4,3.0 7.6,3.5L9.5,8.5Z" />
+    <!-- Center tall bamboo lot (slightly raised as the drawn sign) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M11.0,8.5V2.6C11.0,2.0 11.4,1.6 12.0,1.6C12.6,1.6 13.0,2.0 13.0,2.6V8.5Z" />
+    <!-- Right bamboo lot -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M14.5,8.5L16.4,3.5C16.6,3.0 17.2,2.7 17.7,2.9C18.2,3.1 18.5,3.7 18.3,4.2L16.4,9.2Z" />
+    <!-- Fortune cylinder rim -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M6.4,9.5H17.6C18.3,9.5 18.8,10.0 18.8,10.7C18.8,11.3 18.3,11.8 17.6,11.8H6.4C5.7,11.8 5.2,11.3 5.2,10.7C5.2,10.0 5.7,9.5 6.4,9.5Z" />
+    <!-- Fortune cylinder body with true transparent diamond cutout (evenOdd) -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M6.4,13.1H17.6L16.9,19.6C16.8,20.9 15.7,21.8 14.4,21.8H9.6C8.3,21.8 7.2,20.9 7.1,19.6L6.4,13.1ZM12.0,15.1L14.2,17.3L12.0,19.5L9.8,17.3Z" />
+</vector>

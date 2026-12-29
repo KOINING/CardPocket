@@ -18,10 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.ui.res.vectorResource
+import com.koining.cardpocket.R
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -177,7 +178,7 @@ fun ToolsHubScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     ToolGridTile(
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = ImageVector.vectorResource(id = R.drawable.ic_daily_fortune),
                         iconTint = Color(0xFFEC4899),
                         title = "每日一签",
                         subtitle = "翻卡抽取今日签文",
