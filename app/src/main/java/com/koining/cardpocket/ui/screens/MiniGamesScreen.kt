@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,9 +100,10 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_2048,
         accent = Color(0xFFF59E0B),
         rules = listOf(
-            "在棋盘内上下左右滑动，所有方块会同时朝该方向滑到底并合并相同数字。",
-            "每次有效移动后，会在空位随机生成一个新的 2 或 4；凑出 2048 即通关，也可继续挑战更高分。",
-            "支持最多 3 步撤销；退出页面会自动保存当前棋局。"
+            "【顶部数据区】左侧显示「当前分」，中间为历史「最高分」，右侧为已合成的「最大块」。",
+            "【中央棋盘区】在 4×4 棋盘内上下左右滑动，所有方块会朝滑动方向移到底，相邻且数字相同的方块会合并并翻倍；每次有效移动后在空位随机生成 2 或 4。",
+            "【底部操作栏】点击「撤销」可回退最近 3 步（误滑时可救场）；点击「新开一局」重置棋盘并自动保存最高分。",
+            "【胜利与存档】合成 2048 即算通关，可继续冲更高分；棋盘填满且无相邻可合并方块时结束。退出页面会自动存档。"
         )
     ),
     SCHULTE(
@@ -110,9 +112,10 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_schulte,
         accent = Color(0xFF0EA5E9),
         rules = listOf(
-            "从数字 1 开始，按从小到大的顺序依次点击到最大数字（4×4 为 16，5×5 为 25）。",
-            "尽量将视线停留在方格中央，用余光搜索目标数字，可有效锻炼专注力与视觉广度。",
-            "点击数字 1 时自动开始计时，全部点完自动记录当前难度的最佳用时。"
+            "【顶部难度栏】可切换 4×4（1~16）或 5×5（1~25）规格，不同难度独立记录最佳成绩。",
+            "【中间状态栏】显示当前需要寻找的「目标」数字、本局实时「用时」及该难度的历史「最佳」。",
+            "【中央方格区】从 1 开始按从小到大的顺序依次点击；点击 1 的瞬间自动开始计时，点错会轻震提示但不中断计时。",
+            "【底部操作区】点击「重新洗牌」可立即打乱数字重开一局。建议视线固定在中心，用余光扫视全盘提升专注力。"
         )
     ),
     MINES(
@@ -121,10 +124,11 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_mines,
         accent = Color(0xFFEF4444),
         rules = listOf(
-            "首次点击必然安全（排除点击格及周围 8 格），数字表示其周围 8 格内隐藏的地雷数。",
-            "可通过上方胶囊切换「翻开 / 插旗」模式，或在翻开模式下长按格子插旗。",
-            "点击已翻开的数字格时，若周围已插旗数等于该数字，会自动翻开其余未插旗邻居（智能排雷）。",
-            "默认开启 1 次「免死护盾」，首次误踩地雷会自动挡下并插旗标记；退出自动存档。"
+            "【顶部难度栏】切换初级 / 中级 / 高级棋盘尺寸与地雷数量；对局中切换会弹窗确认。",
+            "【数据状态栏】显示「剩余雷数」（总雷数 − 已插旗数；允许超额插旗试探，超出后会显示负数并提示「多插旗数」）、实时「用时」与「最佳」。",
+            "【模式与护盾栏】左侧胶囊在「翻开」与「插旗」间切换——插旗模式下可无限次标记疑似雷格（不受剩余雷数限制），再次点击已插旗格即可拔旗；在翻开模式下也可长按格子插旗。右侧「护盾」默认开启，可免死挡下 1 次误踩地雷并自动插旗。",
+            "【中央雷区】首次点击必然安全（排除点击格及周围 8 格）。数字表示周围 8 格内隐藏的地雷总数；点击已翻开的数字格时，若其周围插旗数等于该数字，会自动翻开其余未插旗邻居（智能排雷）。",
+            "【底部按钮区】点击「新开一局」随时重开；踩雷后红叉表示误插的旗帜。退出页面会自动存档。"
         )
     ),
     SUDOKU(
@@ -133,20 +137,24 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_sudoku,
         accent = Color(0xFF6366F1),
         rules = listOf(
-            "每行、每列以及每个粗线宫格内，数字 1~9（6×6 为 1~6）都必须恰好出现一次。",
-            "开启「草稿」可在空格内标记候选数字；填入正确正式数字时会自动清理同行同列同宫对应草稿。",
-            "每局提供 3 次容错与 3 次提示；「今日一题」每日按日期生成固定题，可累计连续打卡天数。"
+            "【顶部模式栏】切换 6×6 入门、9×9 经典及「今日一题」（按日期生成固定题，通关可累计连续打卡天数）。",
+            "【数据状态栏】显示「容错」剩余次数（每局 3 次）、本局「用时」以及「连续打卡 / 提示次数」。",
+            "【中央棋盘区】点击任意空格选中（高亮同行、同列、同宫及相同数字）。每行、每列、每个粗线宫内 1~9（6×6 为 1~6）各出现一次；冲突数字以红色预警，题干数字不可修改。",
+            "【功能工具栏】「撤销」回退上一步填写；「擦除」清空选中格的数字或草稿；「草稿」切换候选标记模式（键盘变为紫色），填入正确正式数字时会自动清除同行同列同宫的对应草稿；「提示」直接揭晓选中格正确答案（每局 3 次）。",
+            "【底部数字键盘】点选数字即可填入当前格（正式填写或切换草稿）；若某个数字已在全盘填满会自动淡化。退出页面自动存档。"
         )
     ),
     SOLITAIRE(
         title = "接龙奇旅",
-        subtitle = "横屏肉鸽纸牌冲分",
+        subtitle = "竖屏肉鸽纸牌闯关",
         iconRes = R.drawable.ic_game_solitaire,
-        accent = Color(0xFF10B981),
+        accent = Color(0xFFD97706),
         rules = listOf(
-            "横屏专属：点击选牌再点目标列，红黑交替降序堆叠；空列放 K。",
-            "左侧提供牌库与道具（变色刷 / ±1点 / 重洗），右侧点击「结算本轮」计分。",
-            "每过 1 关进入商店购买特权卡与道具，每 3 关迎来国王挑战；失败保留皇家徽记永久强化。"
+            "【顶部状态栏】左侧返回；中间显示当前「关卡 / 国王挑战」、实时「进度条」与本关目标分；右侧显示「金币」、本局已购「特权卡」数量及徽章提示。",
+            "【左侧牌库与道具栏】上方点击牌堆「发牌」到「手牌区」；选中牌后点击下方「变色刷 / 升点 / 降点 / 重洗」道具即可直接改造卡牌，帮助接出更长连锁。",
+            "【中央 6 列牌桌】点击选中一张牌（或其下方的整条合法顺子链），再点击高亮绿框的目标列完成堆叠；基础规则为红黑交替、点数降序，空列可放 K（持有对应特权卡可改写规则）。",
+            "【右侧算分与操作栏】上方实时拆解「基础分 × 倍率 × 乘区」三段公式；点击「结算本轮」立即计分并消耗 1 次结算机会（无牌可动时显示「弃牌重整」）；下方图标依次为：撤销、极速动画、牌卡图鉴（Solidex）、牌局菜单（重开/每日挑战/永久强化）、规则说明。",
+            "【商店与国王挑战】每过 1 关进入商店购买特权卡（133 张）、图腾与道具，点击已拥有特权卡可半价出售；每 3 关迎来国王挑战（附带锁定列或特殊限制）。失败后保留「皇家徽记」，用于永久强化初始属性。"
         )
     )
 }
@@ -306,8 +314,8 @@ fun MiniGamesScreen(
                                             else -> "今日一题"
                                         }
                                         MiniGameEntry.SOLITAIRE -> when {
-                                            solitaireMeta.bestStage > 1 -> "横屏 · 最高第${solitaireMeta.bestStage}关"
-                                            else -> "横屏"
+                                            solitaireMeta.bestStage > 1 -> "最高第${solitaireMeta.bestStage}关"
+                                            else -> "独立游戏"
                                         }
                                     }
                                     MiniGameHubTile(
@@ -397,7 +405,13 @@ private fun MiniGameRulesDialog(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     entry.rules.forEachIndexed { idx, line ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -509,8 +523,8 @@ private fun MiniGameHubTile(
             Icon(
                 imageVector = ImageVector.vectorResource(entry.iconRes),
                 contentDescription = entry.title,
-                tint = entry.accent,
-                modifier = Modifier.size(32.dp)
+                tint = if (entry == MiniGameEntry.SOLITAIRE) Color.Unspecified else entry.accent,
+                modifier = Modifier.size(if (entry == MiniGameEntry.SOLITAIRE) 38.dp else 32.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(

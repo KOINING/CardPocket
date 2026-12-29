@@ -296,7 +296,8 @@ object SolitaireRoguelikeEngine {
         val flatMult: Double,
         val xMult: Double,
         val bonusCoins: Int,
-        val triggeredPerks: List<PerkId>
+        val triggeredPerks: List<PerkId>,
+        val heightBonusChips: Double = 0.0
     )
 
     @Serializable
@@ -983,6 +984,9 @@ object SolitaireRoguelikeEngine {
             bonusCoins += spadeCount / 2; triggered.add(PerkId.SPADE_GOLD)
         }
 
+        val heightBonusChips = chains.sumOf { heightBonusForLength(it.size) }
+        totalChips += heightBonusChips
+
         val total = floor(totalChips * flatMult * xMult).coerceAtLeast(0.0)
         return ScoreBreakdown(
             totalScore = total,
@@ -992,8 +996,20 @@ object SolitaireRoguelikeEngine {
             flatMult = flatMult,
             xMult = xMult,
             bonusCoins = bonusCoins,
-            triggeredPerks = triggered.toList()
+            triggeredPerks = triggered.toList(),
+            heightBonusChips = heightBonusChips
         )
+    }
+
+    /**
+     * Real stack-height bonus matching the horizontal dashed lines on the portrait table:
+     * 4+ cards -> +20 chips, 6+ cards -> +50 chips, 8+ cards -> +100 chips.
+     */
+    fun heightBonusForLength(length: Int): Double = when {
+        length >= 8 -> 100.0
+        length >= 6 -> 50.0
+        length >= 4 -> 20.0
+        else -> 0.0
     }
 
     fun submitScoreHand(

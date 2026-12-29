@@ -227,10 +227,11 @@ internal fun MinesGameSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val mineDelta = state.totalMines - state.flaggedCount
             MiniStatCard(
-                label = "剩余雷数",
-                value = state.remainingMines.toString(),
-                accent = Color(0xFFEF4444),
+                label = if (mineDelta < 0) "多插旗数" else "剩余雷数",
+                value = mineDelta.toString(),
+                accent = if (mineDelta < 0) Color(0xFFF59E0B) else Color(0xFFEF4444),
                 modifier = Modifier.weight(1f)
             )
             MiniStatCard(
@@ -488,7 +489,7 @@ internal fun MinesGameSection(
                     "全部排雷完成！用时 ${MiniGamesEngine.formatElapsedSeconds(elapsedMs)}$bestTag"
                 }
                 state.status == MinesEngine.GameStatus.LOST -> "踩到地雷了（红叉为误插旗帜），点击上方按钮重新开始"
-                else -> "首击必安全 · 长按插旗 · 点已开数字可智能排雷"
+                else -> "首击必安全 · 插旗模式可无限标记（再点拔旗）· 点已开数字智能排雷"
             },
             style = MaterialTheme.typography.bodySmall,
             color = when {

@@ -325,16 +325,24 @@ internal fun SudokuGameSection(
                                     else -> if (isDark) Color(0xFF93C5FD) else Color(0xFF2563EB)
                                 }
 
+                                val cellShape = RoundedCornerShape(
+                                    topStart = if (r == 0 && c == 0) 12.dp else 0.dp,
+                                    topEnd = if (r == 0 && c == n - 1) 12.dp else 0.dp,
+                                    bottomStart = if (r == n - 1 && c == 0) 12.dp else 0.dp,
+                                    bottomEnd = if (r == n - 1 && c == n - 1) 12.dp else 0.dp
+                                )
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
+                                        .clip(cellShape)
                                         .background(animatedBg)
                                         .then(
                                             if (isSelected) {
                                                 Modifier.border(
                                                     width = 1.5.dp,
-                                                    color = Color(0xFF6366F1).copy(alpha = if (isDark) 0.85f else 0.72f)
+                                                    color = Color(0xFF6366F1).copy(alpha = if (isDark) 0.85f else 0.72f),
+                                                    shape = cellShape
                                                 )
                                             } else Modifier
                                         )
