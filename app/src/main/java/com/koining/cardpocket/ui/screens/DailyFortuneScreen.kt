@@ -345,7 +345,7 @@ fun DailyFortuneScreen(
                     ) {
                         if (aiReady) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_ai_settings),
+                                painter = painterResource(id = R.drawable.ic_daily_fortune),
                                 contentDescription = null,
                                 tint = Color(0xFF8B5CF6),
                                 modifier = Modifier.size(13.dp)
@@ -586,7 +586,7 @@ fun DailyFortuneScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_ai_settings),
+                                    painter = painterResource(id = R.drawable.ic_daily_fortune),
                                     contentDescription = null,
                                     tint = Color(0xFF8B5CF6),
                                     modifier = Modifier.size(16.dp)
@@ -630,7 +630,7 @@ fun DailyFortuneScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.ic_ai_settings),
+                                        painter = painterResource(id = R.drawable.ic_daily_fortune),
                                         contentDescription = null,
                                         tint = Color(0xFF8B5CF6),
                                         modifier = Modifier.size(18.dp)
