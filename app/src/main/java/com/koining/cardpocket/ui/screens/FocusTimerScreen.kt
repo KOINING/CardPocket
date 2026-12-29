@@ -263,21 +263,19 @@ fun FocusTimerScreen(
     var stopwatchRunning by remember { mutableStateOf(false) }
     var lastRecordedStopwatchMin by remember { mutableIntStateOf(0) }
 
-    // Anti-burn-in subtle pixel micro-shift (only active in OLED / Amber bedside modes)
-    val burnInShiftEnabled = clockTheme == FocusClockTheme.OLED || clockTheme == FocusClockTheme.AMBER
+    // Anti-burn-in subtle pixel micro-shift every 60 seconds
     var shiftStep by remember { mutableIntStateOf(0) }
     val shiftTargets = remember {
-        listOf(0 to 0, 2 to -1, -1 to 2, 1 to 1, -2 to -1)
+        listOf(0 to 0, 3 to -2, -2 to 3, 2 to 2, -3 to -2)
     }
-    val targetShift = if (burnInShiftEnabled) shiftTargets[shiftStep % shiftTargets.size] else (0 to 0)
     val offsetX by animateDpAsState(
-        targetValue = targetShift.first.dp,
-        animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
+        targetValue = shiftTargets[shiftStep % shiftTargets.size].first.dp,
+        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
         label = "burn_in_x"
     )
     val offsetY by animateDpAsState(
-        targetValue = targetShift.second.dp,
-        animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
+        targetValue = shiftTargets[shiftStep % shiftTargets.size].second.dp,
+        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
         label = "burn_in_y"
     )
 
@@ -599,7 +597,7 @@ fun FocusTimerScreen(
     } else {
         null
     }
-    val (displayH, displayM, displayS, progress) = when (mode) {
+    val (displayH, displayM, displayS, _) = when (mode) {
         FocusClockMode.CLOCK -> {
             val hValue = if (use12Hour) {
                 when (val mod = now.hour % 12) {
@@ -680,7 +678,7 @@ fun FocusTimerScreen(
                     onDragStart = { offset ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
                         val h = size.height.toFloat().coerceAtLeast(1f)
-                        val inHorizontalEdge = offset.x <= w * 0.16f || offset.x >= w * 0.84f
+                        val inHorizontalEdge = offset.x <= w * 0.10f || offset.x >= w * 0.90f
                         val inVerticalMiddle = offset.y in (h * 0.25f)..(h * 0.75f)
                         inEdgeZone = inHorizontalEdge && inVerticalMiddle
                     },
@@ -973,27 +971,6 @@ fun FocusTimerScreen(
                             showTimePicker = true
                         }
                     )
-                    if (mode == FocusClockMode.COUNTDOWN) {
-                        Box(
-                            modifier = Modifier
-                                .width((availW * 0.62f).coerceIn(180.dp, 460.dp))
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(subTextColor.copy(alpha = 0.20f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(progress)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFF06B6D4))
-                                        )
-                                    )
-                            )
-                        }
-                    }
                 }
             }
         }

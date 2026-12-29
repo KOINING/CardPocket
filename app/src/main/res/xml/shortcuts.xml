@@ -9,6 +9,6 @@
         <intent
             android:action="com.koining.cardpocket.ACTION_PIN_FOCUS_WIDGET"
             android:targetPackage="com.koining.cardpocket"
-            android:targetClass="com.koining.cardpocket.MainActivity" />
+            android:targetClass="com.koining.cardpocket.widget.PinFocusWidgetActivity" />
     </shortcut>
 </shortcuts>

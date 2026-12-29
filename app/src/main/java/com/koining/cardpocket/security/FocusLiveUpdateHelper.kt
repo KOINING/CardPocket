@@ -280,6 +280,7 @@ object FocusLiveUpdateHelper {
             }
             Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_focus_ring)
+                .setLargeIcon(android.graphics.drawable.Icon.createWithBitmap(getAccentRingBitmap(isBreak = false)))
                 .setContentTitle(title)
                 .setContentText(contentLabel)
                 .setCategory(Notification.CATEGORY_PROGRESS)
@@ -364,6 +365,7 @@ object FocusLiveUpdateHelper {
         // the live ticking Chronometer countdown from setWhen + setChronometerCountDown.
         return Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_focus_ring)
+            .setLargeIcon(android.graphics.drawable.Icon.createWithBitmap(getAccentRingBitmap(isBreak)))
             .setContentTitle(title)
             .setContentText(contentText)
             .setCategory(Notification.CATEGORY_PROGRESS)
@@ -386,6 +388,57 @@ object FocusLiveUpdateHelper {
             .setContentIntent(contentIntent)
             .setDeleteIntent(deleteIntent)
             .build()
+    }
+
+    @Volatile
+    private var cachedFocusRingBitmap: android.graphics.Bitmap? = null
+    @Volatile
+    private var cachedBreakRingBitmap: android.graphics.Bitmap? = null
+
+    private fun getAccentRingBitmap(isBreak: Boolean): android.graphics.Bitmap {
+        val existing = if (isBreak) cachedBreakRingBitmap else cachedFocusRingBitmap
+        if (existing != null && !existing.isRecycled) return existing
+
+        val size = 96
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val stroke = 11f
+        val inset = stroke / 2f + 10f
+        val rect = android.graphics.RectF(inset, inset, size - inset, size - inset)
+        val accentHex = if (isBreak) "#10B981" else "#3B82F6"
+        val accentColor = Color.parseColor(accentHex)
+
+        // Subtle crisp white base ring
+        val basePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = stroke
+            color = Color.WHITE
+            alpha = 225
+        }
+        canvas.drawOval(rect, basePaint)
+
+        // Colored accent arc sweeping top-right for unmistakable visual identity
+        val arcPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            color = accentColor
+        }
+        canvas.drawArc(rect, -90f, 115f, false, arcPaint)
+
+        // Crisp accent dot at 12 o'clock
+        val dotPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL
+            color = accentColor
+        }
+        canvas.drawCircle(size / 2f, inset, stroke * 0.56f, dotPaint)
+
+        if (isBreak) {
+            cachedBreakRingBitmap = bmp
+        } else {
+            cachedFocusRingBitmap = bmp
+        }
+        return bmp
     }
 
     private fun buildLaunchIntent(context: Context): PendingIntent {
