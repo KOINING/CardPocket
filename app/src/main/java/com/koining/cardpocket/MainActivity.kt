@@ -68,6 +68,7 @@ import com.koining.cardpocket.ui.theme.CardPocketTheme
 class MainActivity : FragmentActivity() {
 
     private val viewModel: VaultViewModel by viewModels()
+    private val pendingOpenFocusTimer = androidx.compose.runtime.mutableStateOf(false)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -84,6 +85,8 @@ class MainActivity : FragmentActivity() {
             intent.removeExtra(com.koining.cardpocket.security.FocusLiveUpdateHelper.EXTRA_OPEN_FOCUS_TIMER)
             if (viewModel.uiState.value.isUnlocked) {
                 viewModel.navigateTo(AppScreen.FocusTimer)
+            } else {
+                pendingOpenFocusTimer.value = true
             }
         }
     }
@@ -113,6 +116,13 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiState.isUnlocked, pendingOpenFocusTimer.value) {
+                if (uiState.isUnlocked && pendingOpenFocusTimer.value) {
+                    pendingOpenFocusTimer.value = false
+                    viewModel.navigateTo(AppScreen.FocusTimer)
+                }
+            }
 
             LaunchedEffect(uiState.settings.preventScreenshots) {
                 if (uiState.settings.preventScreenshots) {

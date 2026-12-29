@@ -400,16 +400,19 @@ fun FocusTimerScreen(
             }
             mode == FocusClockMode.STOPWATCH && stopwatchRunning -> {
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()
-                val elapsed = stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs)
-                val sec = (elapsed / 1000L).coerceAtLeast(0L)
-                val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
-                com.koining.cardpocket.security.FocusLiveUpdateHelper.showStopwatch(
-                    context = context,
-                    title = taskLabel.ifBlank { "正向专注计时" },
-                    elapsedMs = elapsed,
-                    shortText = shortLabel,
-                    isPaused = false
-                )
+                while (stopwatchRunning && !com.koining.cardpocket.security.FocusLiveUpdateHelper.isDismissedForCurrentSession()) {
+                    val elapsed = stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs)
+                    val sec = (elapsed / 1000L).coerceAtLeast(0L)
+                    val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
+                    com.koining.cardpocket.security.FocusLiveUpdateHelper.showStopwatch(
+                        context = context,
+                        title = taskLabel.ifBlank { "正向专注计时" },
+                        elapsedMs = elapsed,
+                        shortText = shortLabel,
+                        isPaused = false
+                    )
+                    delay(5000L)
+                }
             }
             mode == FocusClockMode.STOPWATCH && !stopwatchRunning && stopwatchAccumulatedMs > 0L -> {
                 val sec = (stopwatchAccumulatedMs / 1000L).coerceAtLeast(0L)
@@ -670,10 +673,18 @@ fun FocusTimerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            .pointerInput(touchLocked, isNightDimPalette) {
-                if (touchLocked) return@pointerInput
+            .pointerInput(touchLocked, isNightDimPalette, showTimePicker, showStatsDialog) {
+                if (touchLocked || showTimePicker || showStatsDialog) return@pointerInput
+                var inEdgeZone = false
                 detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        inEdgeZone = offset.x <= w * 0.24f || offset.x >= w * 0.76f
+                    },
+                    onDragEnd = { inEdgeZone = false },
+                    onDragCancel = { inEdgeZone = false },
                     onVerticalDrag = { _, dragAmount ->
+                        if (!inEdgeZone) return@detectVerticalDragGestures
                         val base = manualBrightness
                             ?: if (isNightDimPalette) 0.08f else 0.55f
                         val next = (base - dragAmount / 650f).coerceIn(0.02f, 1.0f)
@@ -795,6 +806,10 @@ fun FocusTimerScreen(
                         intensity = 0.7f,
                         strokeWidth = 0.9.dp
                     )
+                    .clickable {
+                        manualBrightness = null
+                        showBrightnessHud = false
+                    }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -806,7 +821,7 @@ fun FocusTimerScreen(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "亮度 ${(brightnessHudLevel * 100).toInt()}%",
+                    text = "亮度 ${(brightnessHudLevel * 100).toInt()}% · 点此自动",
                     style = MaterialTheme.typography.labelMedium,
                     color = digitColor
                 )
@@ -1223,10 +1238,7 @@ fun FocusTimerScreen(
                             color = digitColor,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
+                                .clickable {
                                     bumpInteraction()
                                     val next12 = !use12Hour
                                     use12Hour = next12
@@ -1244,10 +1256,7 @@ fun FocusTimerScreen(
                         color = digitColor,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
+                            .clickable {
                                 bumpInteraction()
                                 val nextStyle = if (style == FocusClockStyle.FLIP) FocusClockStyle.MINIMAL else FocusClockStyle.FLIP
                                 style = nextStyle
@@ -1291,10 +1300,7 @@ fun FocusTimerScreen(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
+                            .clickable {
                                 bumpInteraction()
                                 val entries = FocusClockTheme.entries
                                 val nextTheme = entries[(clockTheme.ordinal + 1) % entries.size]
@@ -1373,449 +1379,3 @@ fun FocusTimerScreen(
 }
 
 private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
-
-@Composable
-private fun ClockColon(
-    color: Color,
-    size: Dp,
-    width: Dp
-) {
-    Column(
-        modifier = Modifier.width(width),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(size * 1.4f)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(color)
-        )
-    }
-}
-
-@Composable
-private fun FlipDigitCard(
-    value: String,
-    width: Dp,
-    height: Dp,
-    fontSize: TextUnit,
-    topColor: Color,
-    bottomColor: Color,
-    digitColor: Color,
-    creaseColor: Color,
-    isDark: Boolean = false
-) {
-    var previousValue by remember { mutableStateOf(value) }
-    var activeFlipValue by remember { mutableStateOf(value) }
-    val flipProgress = remember { Animatable(1f) } // 0f -> 1f
-
-    LaunchedEffect(value) {
-        if (value != activeFlipValue) {
-            previousValue = activeFlipValue
-            activeFlipValue = value
-            flipProgress.snapTo(0f)
-            flipProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
-            )
-            previousValue = value
-        }
-    }
-
-    val progress = flipProgress.value
-    val isFlipping = progress < 0.999f
-    val cornerRadius = (height * 0.14f).coerceIn(12.dp, 26.dp)
-    val shape = RoundedCornerShape(cornerRadius)
-    val density = LocalDensity.current.density
-
-    val outerShadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.50f)
-    } else {
-        Color.Black.copy(alpha = 0.11f)
-    }
-    val contactShadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.35f)
-    } else {
-        Color.Black.copy(alpha = 0.06f)
-    }
-
-    Box(
-        modifier = Modifier
-            .size(width = width, height = height)
-            .shadow(
-                elevation = 10.dp,
-                shape = shape,
-                ambientColor = outerShadowColor,
-                spotColor = outerShadowColor
-            )
-            .shadow(
-                elevation = 3.dp,
-                shape = shape,
-                ambientColor = contactShadowColor,
-                spotColor = contactShadowColor
-            )
-            .clip(shape)
-            .luminousContourGlow(
-                shape = shape,
-                isDark = isDark,
-                intensity = if (isDark) 0.72f else 0.85f,
-                strokeWidth = 1.dp
-            )
-    ) {
-        // Static base: top half shows NEW value, bottom half shows OLD value during flip
-        HalfDigitPanel(
-            text = activeFlipValue,
-            fontSize = fontSize,
-            isTop = true,
-            bgColor = topColor,
-            digitColor = digitColor,
-            height = height,
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
-        HalfDigitPanel(
-            text = if (isFlipping && progress < 0.5f) previousValue else activeFlipValue,
-            fontSize = fontSize,
-            isTop = false,
-            bgColor = bottomColor,
-            digitColor = digitColor,
-            height = height,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
-        // Animated upper flap folding down (0f -> 0.5f) with progressive angle-based shadow
-        if (isFlipping && progress < 0.5f) {
-            val foldFraction = (progress / 0.5f).coerceIn(0f, 1f)
-            val angle = -foldFraction * 90f
-            HalfDigitPanel(
-                text = previousValue,
-                fontSize = fontSize,
-                isTop = true,
-                bgColor = topColor,
-                digitColor = digitColor,
-                height = height,
-                shadowAlpha = foldFraction * 0.18f,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                        rotationX = angle
-                        cameraDistance = 16f * density
-                    }
-            )
-        }
-
-        // Animated lower flap unfolding down (0.5f -> 1f) with receding angle-based shadow
-        if (isFlipping && progress >= 0.5f) {
-            val unfoldFraction = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
-            val angle = (1f - unfoldFraction) * 90f
-            HalfDigitPanel(
-                text = activeFlipValue,
-                fontSize = fontSize,
-                isTop = false,
-                bgColor = bottomColor,
-                digitColor = digitColor,
-                height = height,
-                shadowAlpha = (1f - unfoldFraction) * 0.16f,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.5f, 0f)
-                        rotationX = angle
-                        cameraDistance = 16f * density
-                    }
-            )
-        }
-
-        // Center split-flap hinge crease + subtle side hinge notches
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.4.dp)
-                .align(Alignment.Center)
-                .background(creaseColor)
-        )
-        Box(
-            modifier = Modifier
-                .size(width = 4.dp, height = 10.dp)
-                .align(Alignment.CenterStart)
-                .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
-                .background(creaseColor)
-        )
-        Box(
-            modifier = Modifier
-                .size(width = 4.dp, height = 10.dp)
-                .align(Alignment.CenterEnd)
-                .clip(RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp))
-                .background(creaseColor)
-        )
-    }
-}
-
-@Composable
-private fun HalfDigitPanel(
-    text: String,
-    fontSize: TextUnit,
-    isTop: Boolean,
-    bgColor: Color,
-    digitColor: Color,
-    height: Dp,
-    shadowAlpha: Float = 0f,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height / 2)
-            .clipToBounds()
-            .background(bgColor)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .wrapContentHeight(
-                    align = if (isTop) Alignment.Top else Alignment.Bottom,
-                    unbounded = true
-                )
-                .height(height),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = text,
-                fontSize = fontSize,
-                lineHeight = fontSize,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                style = androidx.compose.ui.text.TextStyle(
-                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                        includeFontPadding = false
-                    )
-                ),
-                color = digitColor,
-                maxLines = 1
-            )
-        }
-        if (shadowAlpha > 0.005f) {
-            val shadowBrush = if (isTop) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = shadowAlpha * 0.25f),
-                        Color.Black.copy(alpha = shadowAlpha)
-                    )
-                )
-            } else {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = shadowAlpha),
-                        Color.Black.copy(alpha = shadowAlpha * 0.20f)
-                    )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(shadowBrush)
-            )
-        }
-    }
-}
-
-@Composable
-private fun CountdownTimePickerDialog(
-    initialTotalSeconds: Int,
-    initialTaskLabel: String,
-    initialAutoPomodoro: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: (totalSeconds: Int, taskLabel: String, autoPomodoro: Boolean) -> Unit
-) {
-    val isDark = LocalIsDarkTheme.current
-    var hours by remember { mutableIntStateOf((initialTotalSeconds / 3600).coerceIn(0, 23)) }
-    var minutes by remember { mutableIntStateOf(((initialTotalSeconds % 3600) / 60).coerceIn(0, 59)) }
-    var seconds by remember { mutableIntStateOf((initialTotalSeconds % 60).coerceIn(0, 59)) }
-    var taskText by remember { mutableStateOf(initialTaskLabel) }
-    var autoPomodoro by remember { mutableStateOf(initialAutoPomodoro) }
-
-    val presets = listOf(5 to "5分", 15 to "15分", 25 to "25分", 45 to "45分", 60 to "60分")
-    val taskPresets = listOf("阅读", "写代码", "学习", "运动", "冥想", "工作")
-
-    LuminousDialog(
-        title = "设置倒计时",
-        onDismissRequest = onDismiss,
-        confirmText = "确定",
-        confirmEnabled = (hours * 3600 + minutes * 60 + seconds) >= 10,
-        dismissText = "取消",
-        onConfirm = {
-            onConfirm(hours * 3600 + minutes * 60 + seconds, taskText, autoPomodoro)
-        }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .bleedHorizontal(20.dp)
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                presets.forEach { (mins, label) ->
-                    val selected = hours == mins / 60 && minutes == mins % 60 && seconds == 0
-                    LiquidGlassChip(
-                        label = label,
-                        selected = selected,
-                        onClick = {
-                            hours = mins / 60
-                            minutes = mins % 60
-                            seconds = 0
-                        }
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TimeUnitStepper("时", hours, 0, 23) { hours = it }
-                TimeUnitStepper("分", minutes, 0, 59) { minutes = it }
-                TimeUnitStepper("秒", seconds, 0, 59) { seconds = it }
-            }
-
-            // Task label presets (edge-to-edge scrolling) + custom short input
-            Row(
-                modifier = Modifier
-                    .bleedHorizontal(20.dp)
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                taskPresets.forEach { label ->
-                    val selected = taskText == label
-                    LiquidGlassChip(
-                        label = label,
-                        selected = selected,
-                        onClick = {
-                            taskText = if (selected) "" else label
-                        }
-                    )
-                }
-            }
-
-            val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF3F4F8)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(LuminousRadius.Inner))
-                    .background(fieldBg)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (taskText.isEmpty()) {
-                    Text(
-                        text = "自定义任务名（可选，同步到实况通知）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
-                BasicTextField(
-                    value = taskText,
-                    onValueChange = { if (it.length <= 10) taskText = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(Color(0xFF0066FF)),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // Auto Pomodoro loop toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "自动循环番茄钟（25 / 5 分）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                LuminousSwitch(
-                    checked = autoPomodoro,
-                    onCheckedChange = { autoPomodoro = it }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeUnitStepper(
-    label: String,
-    value: Int,
-    min: Int,
-    max: Int,
-    onChange: (Int) -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        IconButton(
-            onClick = { onChange(if (value >= max) min else value + 1) },
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = "增加$label",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .width(56.dp)
-                .clip(RoundedCornerShape(LuminousRadius.Inner))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = String.format(Locale.US, "%02d", value),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        IconButton(
-            onClick = { onChange(if (value <= min) max else value - 1) },
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Remove,
-                contentDescription = "减少$label",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}

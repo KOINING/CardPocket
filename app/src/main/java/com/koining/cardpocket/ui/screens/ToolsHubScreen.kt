@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.ui.res.vectorResource
 import com.koining.cardpocket.R
@@ -164,7 +163,7 @@ fun ToolsHubScreen(
                     )
 
                     ToolGridTile(
-                        icon = Icons.Filled.Casino,
+                        icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_stress_toy),
                         iconTint = Color(0xFF8B5CF6),
                         title = "解压玩具",
                         subtitle = "木鱼、骰子与抛硬币",

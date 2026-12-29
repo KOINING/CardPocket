@@ -585,18 +585,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun saveItem(item: VaultItem) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val now = System.currentTimeMillis()
-        val updatedItem = item.copy(updatedAt = now, deletedAt = null)
-        val currentList = _uiState.value.items.toMutableList()
-        val existingIdx = currentList.indexOfFirst { it.id == updatedItem.id }
-        if (existingIdx >= 0) {
-            currentList[existingIdx] = updatedItem
-        } else {
-            currentList.add(0, updatedItem)
-        }
+        val currentList = com.koining.cardpocket.ui.controllers.VaultItemsController.upsertItem(
+            _uiState.value.items,
+            item
+        )
         val state = _uiState.value
         // Replace Edit screen with Detail(id) without duplicating Detail(id) on the stack
-        val nextStack = if (state.backStack.lastOrNull() == AppScreen.Detail(updatedItem.id)) {
+        val nextStack = if (state.backStack.lastOrNull() == AppScreen.Detail(item.id)) {
             state.backStack.dropLast(1)
         } else {
             state.backStack
@@ -604,7 +599,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         persistItems(
             session = session,
             newItems = currentList,
-            targetScreen = AppScreen.Detail(updatedItem.id),
+            targetScreen = AppScreen.Detail(item.id),
             targetBackStack = nextStack,
             toast = "已加密保存"
         )
@@ -613,23 +608,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleFavorite(itemId: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updatedList = _uiState.value.items.map {
-            if (it.id == itemId) it.copy(isFavorite = !it.isFavorite, updatedAt = System.currentTimeMillis()) else it
-        }
+        val updatedList = com.koining.cardpocket.ui.controllers.VaultItemsController.toggleFavorite(
+            _uiState.value.items,
+            itemId
+        )
         persistItems(session, updatedList, targetScreen = null, toast = null)
     }
 
     fun moveToTrash(itemId: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val now = System.currentTimeMillis()
-        val updatedList = _uiState.value.items.map {
-            if (it.id == itemId) {
-                it.copy(deletedAt = now, isFavorite = false, updatedAt = now)
-            } else {
-                it
-            }
-        }
+        val updatedList = com.koining.cardpocket.ui.controllers.VaultItemsController.moveToTrash(
+            _uiState.value.items,
+            itemId
+        )
         val state = _uiState.value
         val cleanedStack = state.backStack.filterNot { it == AppScreen.Detail(itemId) }
         val destination = cleanedStack.lastOrNull() ?: AppScreen.Home
@@ -646,17 +638,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreFromTrash(itemId: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updatedList = _uiState.value.items.map {
-            if (it.id == itemId) it.copy(deletedAt = null, updatedAt = System.currentTimeMillis()) else it
-        }
+        val updatedList = com.koining.cardpocket.ui.controllers.VaultItemsController.restoreFromTrash(
+            _uiState.value.items,
+            itemId
+        )
         persistItems(session, updatedList, targetScreen = null, toast = "已恢复卡片")
     }
 
     fun permanentlyDelete(itemId: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val target = _uiState.value.items.find { it.id == itemId }
-        val updatedList = _uiState.value.items.filterNot { it.id == itemId }
+        val (target, updatedList) = com.koining.cardpocket.ui.controllers.VaultItemsController.permanentlyDelete(
+            _uiState.value.items,
+            itemId
+        )
         viewModelScope.launch(Dispatchers.IO) {
             target?.attachments?.forEach { attachmentManager.deleteAttachment(it.id) }
         }
@@ -666,8 +661,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun emptyTrash() {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val trashed = _uiState.value.items.filter { it.isTrashed }
-        val updatedList = _uiState.value.items.filterNot { it.isTrashed }
+        val (trashed, updatedList) = com.koining.cardpocket.ui.controllers.VaultItemsController.emptyTrash(
+            _uiState.value.items
+        )
         viewModelScope.launch(Dispatchers.IO) {
             trashed.forEach { item ->
                 item.attachments.forEach { attachmentManager.deleteAttachment(it.id) }

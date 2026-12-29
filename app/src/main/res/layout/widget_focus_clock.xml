@@ -13,9 +13,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:fontFamily="monospace"
-        android:format12Hour="HH:mm"
+        android:format12Hour="hh:mm"
         android:format24Hour="HH:mm"
-        android:textColor="#FFFFFFFF"
+        android:textColor="@color/focus_widget_text_primary"
         android:textSize="34sp"
         android:textStyle="bold" />
 
@@ -25,6 +25,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="今日专注 0 分钟"
-        android:textColor="#B3FFFFFF"
+        android:textColor="@color/focus_widget_text_secondary"
         android:textSize="12sp" />
 </LinearLayout>

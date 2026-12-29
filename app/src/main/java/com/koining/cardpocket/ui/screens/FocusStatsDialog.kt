@@ -1,6 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +127,7 @@ fun FocusStatsDialog(
 ) {
     val isDark = LocalIsDarkTheme.current
     var displayMonth by remember { mutableStateOf(YearMonth.from(today)) }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(today) }
     val summary = remember(minutesByDate, today, displayMonth) {
         FocusStatsCalculator.summarize(minutesByDate, today = today, displayMonth = displayMonth)
     }
@@ -321,18 +323,31 @@ fun FocusStatsDialog(
                                     cellDate == today -> accentColor
                                     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
                                 }
+                                val isSelected = cellDate == selectedDate
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
                                         .clip(RoundedCornerShape(7.dp))
-                                        .background(cellBg),
+                                        .background(cellBg)
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(
+                                                    width = 1.4.dp,
+                                                    color = accentColor,
+                                                    shape = RoundedCornerShape(7.dp)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable { selectedDate = cellDate },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = dayNum.toString(),
                                         fontSize = 10.sp,
-                                        fontWeight = if (cellDate == today || level >= 2) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontWeight = if (cellDate == today || isSelected || level >= 2) FontWeight.SemiBold else FontWeight.Normal,
                                         color = textColor
                                     )
                                 }
@@ -342,6 +357,24 @@ fun FocusStatsDialog(
                         }
                     }
                 }
+            }
+
+            selectedDate?.let { d ->
+                val mins = minutesByDate[d] ?: 0
+                val summaryLine = if (mins > 0) {
+                    "${d.monthValue}月${d.dayOfMonth}日 · 专注 $mins 分钟"
+                } else {
+                    "${d.monthValue}月${d.dayOfMonth}日 · 未记录专注"
+                }
+                Text(
+                    text = summaryLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                )
             }
         }
     }

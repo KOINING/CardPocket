@@ -369,7 +369,7 @@ object FocusLiveUpdateHelper {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(style)
-            .setOngoing(true)
+            .setOngoing(!isPaused)
             .setOnlyAlertOnce(true)
             .setUsesChronometer(!isPaused)
             .setChronometerCountDown(isCountdown)
