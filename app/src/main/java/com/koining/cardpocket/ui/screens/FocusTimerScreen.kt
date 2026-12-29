@@ -229,15 +229,18 @@ fun FocusTimerScreen(
         insetsController?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
-            com.koining.cardpocket.security.FocusLiveUpdateHelper.cancel(context)
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            window?.let { win ->
-                val lp = win.attributes
-                lp.screenBrightness = originalBrightness
-                win.attributes = lp
+            val isConfigChange = activity?.isChangingConfigurations == true
+            if (!isConfigChange) {
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.cancel(context)
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                window?.let { win ->
+                    val lp = win.attributes
+                    lp.screenBrightness = originalBrightness
+                    win.attributes = lp
+                }
+                insetsController?.show(WindowInsetsCompat.Type.systemBars())
+                activity?.requestedOrientation = originalOrientation
             }
-            insetsController?.show(WindowInsetsCompat.Type.systemBars())
-            activity?.requestedOrientation = originalOrientation
         }
     }
 
