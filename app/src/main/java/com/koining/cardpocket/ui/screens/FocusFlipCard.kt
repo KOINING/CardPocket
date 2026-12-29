@@ -265,7 +265,8 @@ private fun HalfDigitPanel(
                     )
                 ),
                 color = digitColor,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
         if (shadowAlpha > 0.005f) {

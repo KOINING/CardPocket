@@ -873,13 +873,16 @@ fun FocusTimerScreen(
             val clockAlpha = if (countdownFinished) finishPulse else 1f
 
             if (style == FocusClockStyle.FLIP) {
-                val cardGap = if (isLandscape) 12.dp else 8.dp
+                val cardGap = if (isLandscape) 12.dp else 7.dp
                 val colonW = if (isLandscape) 18.dp else 10.dp
-                val maxCardW = ((availW - cardGap * 2 - colonW * 2) / 3f).coerceAtMost(if (isLandscape) 220.dp else 120.dp)
+                // Row has 5 children (3 cards + 2 colons) => 4 gaps of cardGap
+                val maxCardW = ((availW - cardGap * 4 - colonW * 2) / 3f).coerceAtMost(if (isLandscape) 220.dp else 120.dp)
                 val maxCardH = (availH * (if (isLandscape) 0.62f else 0.24f)).coerceIn(84.dp, 240.dp)
                 val cardW = maxCardW.coerceAtLeast(64.dp)
                 val cardH = minOf(maxCardH, cardW * 1.18f)
-                val fontSize = with(LocalDensity.current) { (cardH.toPx() * 0.58f).toSp() }
+                val fontSize = with(LocalDensity.current) {
+                    minOf(cardH.toPx() * 0.54f, cardW.toPx() * 0.56f).toSp()
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
