@@ -236,7 +236,7 @@ fun ToolsHubScreen(
                     icon = ImageVector.vectorResource(id = R.drawable.ic_mini_games),
                     iconTint = Color(0xFF6366F1),
                     title = "轻松小游戏",
-                    subtitle = "2048、舒尔特、扫雷与数独",
+                    subtitle = "2048、舒尔特、扫雷、数独与接龙奇旅",
                     badgeText = miniGamesSummary,
                     onClick = onOpenMiniGames
                 )

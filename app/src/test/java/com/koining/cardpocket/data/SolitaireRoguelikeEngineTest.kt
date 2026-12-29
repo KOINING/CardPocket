@@ -1,0 +1,223 @@
+package com.koining.cardpocket.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class SolitaireRoguelikeEngineTest {
+
+    @Test
+    fun canStackOn_enforcesAlternatingColorAndDescendingRank() {
+        val red8 = SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)
+        val black7 = SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.SPADES)
+        val red7 = SolitaireRoguelikeEngine.Card(3, 7, SolitaireRoguelikeEngine.Suit.DIAMONDS)
+        val king = SolitaireRoguelikeEngine.Card(4, 13, SolitaireRoguelikeEngine.Suit.CLUBS)
+        val ace = SolitaireRoguelikeEngine.Card(5, 1, SolitaireRoguelikeEngine.Suit.HEARTS)
+
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(black7, red8, emptyList()))
+        assertFalse(SolitaireRoguelikeEngine.canStackOn(red7, red8, emptyList()))
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(king, null, emptyList()))
+        assertFalse(SolitaireRoguelikeEngine.canStackOn(red7, null, emptyList()))
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(red7, null, listOf(SolitaireRoguelikeEngine.PerkId.ANY_ON_EMPTY)))
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(ace, king, listOf(SolitaireRoguelikeEngine.PerkId.ACE_WRAP)))
+    }
+
+    @Test
+    fun scorePreview_appliesPerksAndKingChallenges() {
+        val chain = listOf(
+            SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES),
+            SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.HEARTS),
+            SolitaireRoguelikeEngine.Card(3, 7, SolitaireRoguelikeEngine.Suit.CLUBS)
+        )
+        val baseState = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(chain, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.RAINBOW_MULT)
+        )
+        val preview = SolitaireRoguelikeEngine.calculateScorePreview(baseState)
+        assertTrue(preview.totalScore > 0.0)
+        assertEquals(1, preview.chainCount)
+        assertEquals(3, preview.maxChainLength)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.RAINBOW_MULT in preview.triggeredPerks)
+
+        val taxed = baseState.copy(kingChallenge = SolitaireRoguelikeEngine.KingChallenge.SHORT_CHAIN_TAX)
+        val taxedPreview = SolitaireRoguelikeEngine.calculateScorePreview(taxed)
+        assertEquals(0.0, taxedPreview.totalScore, 0.001)
+    }
+
+    @Test
+    fun colorFlipItem_turnsInvalidMatchIntoValidStack() {
+        val state = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
+                listOf(SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.DIAMONDS)),
+                emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            items = mapOf(SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP to 1)
+        )
+        // Red 7 on Red 8 should fail before color flip
+        assertNull(
+            SolitaireRoguelikeEngine.moveSelection(
+                state,
+                SolitaireRoguelikeEngine.Selection(colIndex = 1, startRow = 0),
+                targetCol = 0
+            )
+        )
+        val flipped = SolitaireRoguelikeEngine.useItemOnCard(
+            state,
+            SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP,
+            SolitaireRoguelikeEngine.Selection(colIndex = 1, startRow = 0)
+        )
+        assertNotNull(flipped)
+        val moved = SolitaireRoguelikeEngine.moveSelection(
+            flipped!!,
+            SolitaireRoguelikeEngine.Selection(colIndex = 1, startRow = 0),
+            targetCol = 0
+        )
+        assertNotNull(moved)
+        assertEquals(2, moved!!.tableau[0].size)
+    }
+
+    @Test
+    fun submitScoreHand_reachesShopAndAwardsMetaCoins() {
+        val state = SolitaireRoguelikeEngine.RunState(
+            stage = 1,
+            targetScore = 40.0,
+            handsLeft = 3,
+            coins = 5,
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 13, SolitaireRoguelikeEngine.Suit.SPADES),
+                    SolitaireRoguelikeEngine.Card(2, 12, SolitaireRoguelikeEngine.Suit.HEARTS),
+                    SolitaireRoguelikeEngine.Card(3, 11, SolitaireRoguelikeEngine.Suit.CLUBS)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            )
+        )
+        val (next, preview, meta) = SolitaireRoguelikeEngine.submitScoreHand(
+            state,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            Random(7)
+        )
+        assertTrue(preview.totalScore >= 40.0)
+        assertEquals(SolitaireRoguelikeEngine.Phase.SHOP, next.phase)
+        assertTrue(next.shopOffers.isNotEmpty())
+        assertTrue(meta.metaCoins > 0)
+    }
+
+    @Test
+    fun encodeDecode_roundTripsRunAndMeta() {
+        val run = SolitaireRoguelikeEngine.newRun(
+            meta = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 12),
+            random = Random(42)
+        )
+        val decoded = SolitaireRoguelikeEngine.decodeRun(SolitaireRoguelikeEngine.encodeRun(run))
+        assertNotNull(decoded)
+        assertEquals(run.stage, decoded!!.stage)
+        assertEquals(run.tableau, decoded.tableau)
+        assertEquals(run.items, decoded.items)
+
+        val meta = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 55, extraPerkSlotLevel = 1, bestStage = 4)
+        val decodedMeta = SolitaireRoguelikeEngine.decodeMeta(SolitaireRoguelikeEngine.encodeMeta(meta))
+        assertEquals(meta, decodedMeta)
+    }
+
+    @Test
+    fun stage2And3_featuresWorkCorrectly() {
+        // 130+ perks available in pool
+        assertTrue(SolitaireRoguelikeEngine.PerkId.entries.size >= 130)
+
+        // Starter decks
+        val alchemist = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.ALCHEMIST, random = Random(1))
+        assertEquals(12, alchemist.coins)
+        val trickster = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.TRICKSTER, random = Random(1))
+        assertTrue(SolitaireRoguelikeEngine.PerkId.FLIP_MASTER in trickster.perks)
+        assertTrue((trickster.items[SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP] ?: 0) >= 3)
+
+        // Daily seed determinism
+        val d1 = java.time.LocalDate.of(2026, 12, 29)
+        val dailyA = SolitaireRoguelikeEngine.newRun(isDaily = true, dailyDate = d1)
+        val dailyB = SolitaireRoguelikeEngine.newRun(isDaily = true, dailyDate = d1)
+        assertEquals(dailyA.tableau, dailyB.tableau)
+        assertEquals(dailyA.stock, dailyB.stock)
+
+        // Glass totem boosts score multiplier
+        val plain = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES),
+                    SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.HEARTS)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            )
+        )
+        val withGlass = plain.copy(
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES, totem = SolitaireRoguelikeEngine.Totem.GLASS),
+                    SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.HEARTS)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            )
+        )
+        assertTrue(
+            SolitaireRoguelikeEngine.calculateScorePreview(withGlass).totalScore >
+                SolitaireRoguelikeEngine.calculateScorePreview(plain).totalScore
+        )
+
+        // Locked column rejects moves
+        val lockedState = plain.copy(lockedColumnIndex = 5)
+        assertNull(
+            SolitaireRoguelikeEngine.moveSelection(
+                lockedState,
+                SolitaireRoguelikeEngine.Selection(colIndex = 0, startRow = 1),
+                targetCol = 5
+            )
+        )
+    }
+
+    @Test
+    fun sellPerkAndRedraw_workCleanly() {
+        val withPerk = SolitaireRoguelikeEngine.RunState(
+            stage = 2,
+            coins = 4,
+            handsLeft = 2,
+            maxHands = 4,
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.EXTRA_HAND, SolitaireRoguelikeEngine.PerkId.RED_BOOST),
+            items = mapOf(
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO to 1,
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON to 1
+            ),
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(1, 5, SolitaireRoguelikeEngine.Suit.SPADES)),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            stock = List(12) { idx ->
+                SolitaireRoguelikeEngine.Card(10 + idx, (idx % 13) + 1, SolitaireRoguelikeEngine.Suit.HEARTS)
+            }
+        )
+        val afterSell = SolitaireRoguelikeEngine.sellPerk(withPerk, SolitaireRoguelikeEngine.PerkId.EXTRA_HAND)
+        assertNotNull(afterSell)
+        assertFalse(SolitaireRoguelikeEngine.PerkId.EXTRA_HAND in afterSell!!.perks)
+        assertEquals(3, afterSell.maxHands)
+        assertTrue(afterSell.coins > withPerk.coins)
+
+        val echoed = SolitaireRoguelikeEngine.useItemOnCard(
+            afterSell,
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO,
+            SolitaireRoguelikeEngine.Selection(colIndex = 0, startRow = 0)
+        )
+        assertEquals(SolitaireRoguelikeEngine.Totem.ECHO, echoed?.tableau?.get(0)?.get(0)?.totem)
+
+        val (redrawn, _) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(
+            echoed!!,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            Random(5)
+        )
+        assertEquals(1, redrawn.handsLeft)
+        assertTrue(redrawn.tableau.any { it.isNotEmpty() })
+    }
+}

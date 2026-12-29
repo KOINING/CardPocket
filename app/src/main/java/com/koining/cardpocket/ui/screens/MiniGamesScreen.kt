@@ -137,6 +137,17 @@ private enum class MiniGameEntry(
             "开启「草稿」可在空格内标记候选数字；填入正确正式数字时会自动清理同行同列同宫对应草稿。",
             "每局提供 3 次容错与 3 次提示；「今日一题」每日按日期生成固定题，可累计连续打卡天数。"
         )
+    ),
+    SOLITAIRE(
+        title = "接龙奇旅",
+        subtitle = "横屏肉鸽纸牌冲分",
+        iconRes = R.drawable.ic_game_solitaire,
+        accent = Color(0xFF10B981),
+        rules = listOf(
+            "横屏专属：点击选牌再点目标列，红黑交替降序堆叠；空列放 K。",
+            "左侧提供牌库与道具（变色刷 / ±1点 / 重洗），右侧点击「结算本轮」计分。",
+            "每过 1 关进入商店购买特权卡与道具，每 3 关迎来国王挑战；失败保留皇家徽记永久强化。"
+        )
     )
 }
 
@@ -155,6 +166,17 @@ fun MiniGamesScreen(
     var activeGame by remember { mutableStateOf<MiniGameEntry?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var showRulesDialog by remember { mutableStateOf(false) }
+
+    if (activeGame == MiniGameEntry.SOLITAIRE) {
+        SolitaireRoguelikeScreen(
+            prefs = prefs,
+            onBack = {
+                activeGame = null
+                refreshTick++
+            }
+        )
+        return
+    }
 
     BackHandler(enabled = activeGame != null) {
         showRulesDialog = false
@@ -243,6 +265,11 @@ fun MiniGamesScreen(
                         val has2048Saved = remember(refreshTick) {
                             !prefs.getString(KEY_2048_SAVED_STATE, null).isNullOrBlank()
                         }
+                        val solitaireMeta = remember(refreshTick) {
+                            com.koining.cardpocket.data.SolitaireRoguelikeEngine.decodeMeta(
+                                prefs.getString(KEY_SOLITAIRE_META, null)
+                            )
+                        }
 
                         Text(
                             text = "离线轻脑力 · 碎片时间解压",
@@ -277,6 +304,10 @@ fun MiniGamesScreen(
                                             sudokuDailyDone -> "今日已完成"
                                             sudokuInProgress -> "进行中"
                                             else -> "今日一题"
+                                        }
+                                        MiniGameEntry.SOLITAIRE -> when {
+                                            solitaireMeta.bestStage > 1 -> "横屏 · 最高第${solitaireMeta.bestStage}关"
+                                            else -> "横屏"
                                         }
                                     }
                                     MiniGameHubTile(
@@ -314,6 +345,8 @@ fun MiniGamesScreen(
                     MiniGameEntry.MINES -> MinesGameSection(prefs = prefs)
 
                     MiniGameEntry.SUDOKU -> SudokuGameSection(prefs = prefs)
+
+                    MiniGameEntry.SOLITAIRE -> Unit
                 }
 
                 Spacer(modifier = Modifier.height(36.dp))
