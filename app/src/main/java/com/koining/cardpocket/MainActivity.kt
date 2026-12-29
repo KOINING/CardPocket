@@ -137,6 +137,39 @@ private fun CardPocketAppRoot(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && uiState.isUnlocked) {
+            val alerts = com.koining.cardpocket.security.ExpiryNotificationHelper.findUpcomingExpiryAlerts(
+                subscriptions = uiState.subscriptions,
+                prepaidCards = uiState.prepaidCards,
+                items = uiState.activeItems
+            )
+            com.koining.cardpocket.security.ExpiryNotificationHelper.notifyIfNeeded(context, alerts)
+        }
+    }
+
+    LaunchedEffect(uiState.isUnlocked, uiState.subscriptions.size, uiState.prepaidCards.size, uiState.activeItems.size) {
+        if (!uiState.isUnlocked) return@LaunchedEffect
+        val alerts = com.koining.cardpocket.security.ExpiryNotificationHelper.findUpcomingExpiryAlerts(
+            subscriptions = uiState.subscriptions,
+            prepaidCards = uiState.prepaidCards,
+            items = uiState.activeItems
+        )
+        if (alerts.isEmpty()) return@LaunchedEffect
+        if (com.koining.cardpocket.security.ExpiryNotificationHelper.hasNotificationPermission(context)) {
+            com.koining.cardpocket.security.ExpiryNotificationHelper.notifyIfNeeded(context, alerts)
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            val prefs = context.getSharedPreferences("cardpocket_expiry_notify_prefs", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("notification_prompted", false)) {
+                prefs.edit().putBoolean("notification_prompted", true).apply()
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     BackHandler(enabled = uiState.isUnlocked && uiState.currentScreen != AppScreen.Home) {
         viewModel.navigateBack()
     }

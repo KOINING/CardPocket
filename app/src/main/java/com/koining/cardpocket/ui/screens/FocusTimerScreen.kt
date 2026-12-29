@@ -19,9 +19,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -116,6 +120,7 @@ private const val KEY_FOCUS_MINUTES_PREFIX = "focus_minutes_"
 private const val KEY_STYLE = "focus_style"
 private const val KEY_NIGHT_MODE = "focus_pure_black_night"
 private const val KEY_COUNTDOWN_TOTAL_MS = "focus_countdown_total_ms"
+private const val KEY_USE_12H = "focus_use_12h"
 
 private fun Context.findActivity(): Activity? {
     var ctx: Context? = this
@@ -128,12 +133,13 @@ private fun Context.findActivity(): Activity? {
 
 /**
  * Full-screen desk ornament focus clock supporting:
- * - Real-time wall clock (second-by-second flip)
- * - Countdown timer (presets + custom HH:MM:SS, silent haptic completion)
+ * - Real-time wall clock (second-by-second flip, 12/24h toggle)
+ * - Countdown timer (presets + custom HH:MM:SS, pomodoro break loop, silent haptic completion)
  * - Stopwatch (count-up focus session)
  * Default 3D split-flap flip-clock style with optional minimal digital mode,
- * one-tap landscape/portrait switch, OLED pure black night mode, and ±3dp burn-in shift.
+ * one-tap landscape/portrait switch, OLED pure black low-brightness night mode, touch lock, and ±3dp burn-in shift.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FocusTimerScreen(
     onBack: () -> Unit
@@ -156,6 +162,7 @@ fun FocusTimerScreen(
         val initial = FocusClockStyle.entries.firstOrNull { it.name == saved } ?: FocusClockStyle.FLIP
         mutableStateOf(initial)
     }
+    var use12Hour by remember { mutableStateOf(prefs.getBoolean(KEY_USE_12H, false)) }
     var pureBlackNight by remember {
         val initial = if (prefs.contains(KEY_NIGHT_MODE)) {
             prefs.getBoolean(KEY_NIGHT_MODE, systemDark)
@@ -167,6 +174,9 @@ fun FocusTimerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var touchLocked by remember { mutableStateOf(false) }
+    var lockHintVisible by remember { mutableStateOf(false) }
+    var lastSessionWasBreak by remember { mutableStateOf(false) }
 
     // Real-time wall clock state
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -203,7 +213,10 @@ fun FocusTimerScreen(
         label = "burn_in_y"
     )
 
-    // Keep screen on & enter immersive full-screen; restore orientation and bars on exit
+    // Keep screen on & enter immersive full-screen; restore orientation, bars, and brightness on exit
+    val originalBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    }
     DisposableEffect(activity, view) {
         val originalOrientation = activity?.requestedOrientation
             ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -216,8 +229,29 @@ fun FocusTimerScreen(
 
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window?.let { win ->
+                val lp = win.attributes
+                lp.screenBrightness = originalBrightness
+                win.attributes = lp
+            }
             insetsController?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = originalOrientation
+        }
+    }
+
+    // Automatically dim window brightness in pure black OLED night mode for comfortable bedside use
+    LaunchedEffect(pureBlackNight, activity) {
+        val win = activity?.window ?: return@LaunchedEffect
+        val lp = win.attributes
+        lp.screenBrightness = if (pureBlackNight) 0.08f else originalBrightness
+        win.attributes = lp
+    }
+
+    // Auto-hide touch-lock hint whisper after 1.5s
+    LaunchedEffect(lockHintVisible) {
+        if (lockHintVisible) {
+            delay(1_500L)
+            lockHintVisible = false
         }
     }
 
@@ -327,9 +361,22 @@ fun FocusTimerScreen(
     )
 
     // Compute display HH:MM:SS for active mode
+    val amPmLabel = if (mode == FocusClockMode.CLOCK && use12Hour) {
+        if (now.hour < 12) "AM" else "PM"
+    } else {
+        null
+    }
     val (displayH, displayM, displayS, progress) = when (mode) {
         FocusClockMode.CLOCK -> {
-            val hh = String.format(Locale.US, "%02d", now.hour)
+            val hValue = if (use12Hour) {
+                when (val mod = now.hour % 12) {
+                    0 -> 12
+                    else -> mod
+                }
+            } else {
+                now.hour
+            }
+            val hh = String.format(Locale.US, "%02d", hValue)
             val mm = String.format(Locale.US, "%02d", now.minute)
             val ss = String.format(Locale.US, "%02d", now.second)
             Quadruple(hh, mm, ss, 1f)
@@ -369,8 +416,9 @@ fun FocusTimerScreen(
     val weekdayLabel = remember(now.dayOfWeek) {
         now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.CHINA)
     }
-    val dateSubtitle = remember(now.monthValue, now.dayOfMonth, weekdayLabel) {
-        "${now.monthValue}月${now.dayOfMonth}日  $weekdayLabel"
+    val dateSubtitle = remember(now.monthValue, now.dayOfMonth, weekdayLabel, amPmLabel) {
+        val base = "${now.monthValue}月${now.dayOfMonth}日  $weekdayLabel"
+        if (amPmLabel != null) "$base  ·  $amPmLabel" else base
     }
 
     fun bumpInteraction() {
@@ -392,43 +440,89 @@ fun FocusTimerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (countdownFinished) {
-                    countdownFinished = false
+                indication = null,
+                onClick = {
+                    if (touchLocked) {
+                        lockHintVisible = true
+                        return@combinedClickable
+                    }
+                    if (countdownFinished) {
+                        countdownFinished = false
+                    }
+                    controlsVisible = !controlsVisible
+                    if (controlsVisible) interactionTick += 1
+                },
+                onLongClick = {
+                    if (touchLocked) {
+                        touchLocked = false
+                        lockHintVisible = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        bumpInteraction()
+                    }
                 }
-                controlsVisible = !controlsVisible
-                if (controlsVisible) interactionTick += 1
-            }
+            )
             .safeDrawingPadding()
     ) {
-        // Subtle date / focus status caption
+        // Subtle date / focus status caption + Pomodoro one-tap next cycle button
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = if (isLandscape) 12.dp else 28.dp)
-                .alpha(if (mode == FocusClockMode.CLOCK || controlsVisible) 1f else 0.35f),
+                .alpha(if (mode == FocusClockMode.CLOCK || controlsVisible || countdownFinished || lockHintVisible) 1f else 0.35f),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = when (mode) {
-                    FocusClockMode.CLOCK -> dateSubtitle
-                    FocusClockMode.COUNTDOWN -> if (countdownFinished) "倒计时结束" else "专注倒计时"
-                    FocusClockMode.STOPWATCH -> "正向专注计时"
+                text = when {
+                    lockHintVisible -> "屏幕已锁定 · 长按任意处解锁"
+                    mode == FocusClockMode.CLOCK -> dateSubtitle
+                    mode == FocusClockMode.COUNTDOWN -> if (countdownFinished) {
+                        if (lastSessionWasBreak) "休息结束，准备开始专注" else "专注完成，休息一下吧"
+                    } else {
+                        if (lastSessionWasBreak) "休息倒计时" else "专注倒计时"
+                    }
+                    else -> "正向专注计时"
                 },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
-                color = if (countdownFinished) Color(0xFF0066FF) else subTextColor
+                color = if (countdownFinished || lockHintVisible) Color(0xFF0066FF) else subTextColor
             )
-            if (controlsVisible && todayFocusMinutes > 0) {
+            if (controlsVisible && todayFocusMinutes > 0 && !countdownFinished) {
                 Text(
                     text = "今日已专注 $todayFocusMinutes 分钟",
                     style = MaterialTheme.typography.labelSmall,
                     color = subTextColor.copy(alpha = 0.8f)
                 )
+            }
+            if (mode == FocusClockMode.COUNTDOWN && countdownFinished && !touchLocked) {
+                val nextMinutes = if (lastSessionWasBreak) 25 else 5
+                val nextLabel = if (lastSessionWasBreak) "开始专注 25 分钟" else "休息 5 分钟"
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF0066FF))
+                        .clickable {
+                            val nextMs = nextMinutes * 60L * 1000L
+                            lastSessionWasBreak = !lastSessionWasBreak
+                            countdownTotalMs = nextMs
+                            countdownRemainingMs = nextMs
+                            countdownFinished = false
+                            countdownEndElapsedMs = SystemClock.elapsedRealtime() + nextMs
+                            countdownRunning = true
+                            controlsVisible = false
+                        }
+                        .padding(horizontal = 16.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = nextLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
             }
         }
 
@@ -456,7 +550,16 @@ fun FocusTimerScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
-                    modifier = Modifier.graphicsLayer { alpha = clockAlpha }
+                    modifier = Modifier
+                        .graphicsLayer { alpha = clockAlpha }
+                        .clickable(
+                            enabled = !touchLocked && mode == FocusClockMode.COUNTDOWN && !countdownRunning,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            bumpInteraction()
+                            showTimePicker = true
+                        }
                 ) {
                     FlipDigitCard(
                         value = displayH,
@@ -723,6 +826,28 @@ fun FocusTimerScreen(
                         }
                     }
 
+                    // 12/24 hour format toggle (CLOCK mode)
+                    if (mode == FocusClockMode.CLOCK) {
+                        Text(
+                            text = if (use12Hour) "12H" else "24H",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = digitColor,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    bumpInteraction()
+                                    val next12 = !use12Hour
+                                    use12Hour = next12
+                                    prefs.edit().putBoolean(KEY_USE_12H, next12).apply()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+
                     // Flip / Minimal style toggle
                     Text(
                         text = if (style == FocusClockStyle.FLIP) "极简" else "翻页",
@@ -742,6 +867,24 @@ fun FocusTimerScreen(
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
+
+                    // Touch lock button (long-press anywhere to unlock)
+                    IconButton(
+                        onClick = {
+                            touchLocked = true
+                            controlsVisible = false
+                            lockHintVisible = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = "锁定屏幕防误触",
+                            tint = digitColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
 
                     // One-tap Landscape / Portrait switch
                     IconButton(
