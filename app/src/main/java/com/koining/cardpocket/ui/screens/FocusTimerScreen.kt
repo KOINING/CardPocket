@@ -786,48 +786,6 @@ fun FocusTimerScreen(
             }
         }
 
-        // Transient brightness slider feedback HUD
-        AnimatedVisibility(
-            visible = showBrightnessHud,
-            enter = fadeIn(animationSpec = tween(140)),
-            exit = fadeOut(animationSpec = tween(220)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = if (isLandscape) 54.dp else 88.dp)
-        ) {
-            val hudBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(hudBg)
-                    .luminousContourGlow(
-                        shape = CircleShape,
-                        isDark = isDarkBg,
-                        intensity = 0.7f,
-                        strokeWidth = 0.9.dp
-                    )
-                    .clickable {
-                        manualBrightness = null
-                        showBrightnessHud = false
-                    }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LightMode,
-                    contentDescription = null,
-                    tint = if (clockTheme == FocusClockTheme.AMBER) Color(0xFFE59A3C) else Color(0xFFF59E0B),
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = "亮度 ${(brightnessHudLevel * 100).toInt()}% · 点此自动",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = digitColor
-                )
-            }
-        }
-
         // Subtle date / focus status caption + clickable stats chip + Pomodoro one-tap next cycle button
         Column(
             modifier = Modifier
@@ -1026,6 +984,62 @@ fun FocusTimerScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Transient brightness slider feedback HUD (rendered above clock cards)
+        AnimatedVisibility(
+            visible = showBrightnessHud,
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(220)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isLandscape) 40.dp else 88.dp)
+        ) {
+            val hudBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
+            val hudOuterShadow = if (isDarkBg) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.12f)
+            val hudContactShadow = if (isDarkBg) Color.Black.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.06f)
+            Row(
+                modifier = Modifier
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        ambientColor = hudOuterShadow,
+                        spotColor = hudOuterShadow
+                    )
+                    .shadow(
+                        elevation = 3.dp,
+                        shape = CircleShape,
+                        ambientColor = hudContactShadow,
+                        spotColor = hudContactShadow
+                    )
+                    .clip(CircleShape)
+                    .background(hudBg)
+                    .luminousContourGlow(
+                        shape = CircleShape,
+                        isDark = isDarkBg,
+                        intensity = if (isDarkBg) 0.78f else 0.90f,
+                        strokeWidth = 1.dp
+                    )
+                    .clickable {
+                        manualBrightness = null
+                        showBrightnessHud = false
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LightMode,
+                    contentDescription = null,
+                    tint = if (clockTheme == FocusClockTheme.AMBER) Color(0xFFE59A3C) else Color(0xFFF59E0B),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "亮度 ${(brightnessHudLevel * 100).toInt()}% · 点此自动",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = digitColor
+                )
             }
         }
 
