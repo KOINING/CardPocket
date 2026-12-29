@@ -212,6 +212,11 @@ fun FocusTimerScreen(
     var lockHintVisible by remember { mutableStateOf(false) }
     var lastSessionWasBreak by remember { mutableStateOf(false) }
 
+    // Block system back / edge-swipe gestures while screen is locked against accidental touches
+    androidx.activity.compose.BackHandler(enabled = touchLocked) {
+        lockHintVisible = true
+    }
+
     // Brightness gesture state (null = follow theme default)
     var manualBrightness by remember { mutableStateOf<Float?>(null) }
     var showBrightnessHud by remember { mutableStateOf(false) }
