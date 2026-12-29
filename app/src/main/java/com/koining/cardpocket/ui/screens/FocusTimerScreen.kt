@@ -251,16 +251,21 @@ fun FocusTimerScreen(
         when {
             mode == FocusClockMode.COUNTDOWN && countdownRunning -> {
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()
-                val rem = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                val sec = ((rem + 999L) / 1000L).coerceAtLeast(0L)
-                val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
-                com.koining.cardpocket.security.FocusLiveUpdateHelper.showCountdown(
-                    context = context,
-                    title = if (lastSessionWasBreak) "休息倒计时" else "专注倒计时",
-                    remainingMs = rem,
-                    totalMs = countdownTotalMs,
-                    shortText = shortLabel
-                )
+                while (countdownRunning && !com.koining.cardpocket.security.FocusLiveUpdateHelper.isDismissedForCurrentSession()) {
+                    val rem = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    val sec = ((rem + 999L) / 1000L).coerceAtLeast(0L)
+                    val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
+                    com.koining.cardpocket.security.FocusLiveUpdateHelper.showCountdown(
+                        context = context,
+                        title = if (lastSessionWasBreak) "休息倒计时" else "专注倒计时",
+                        remainingMs = rem,
+                        totalMs = countdownTotalMs,
+                        shortText = shortLabel,
+                        isBreak = lastSessionWasBreak
+                    )
+                    if (rem <= 0L) break
+                    delay(3000L)
+                }
             }
             mode == FocusClockMode.STOPWATCH && stopwatchRunning -> {
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()

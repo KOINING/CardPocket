@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -153,7 +155,8 @@ object FocusLiveUpdateHelper {
         title: String,
         remainingMs: Long,
         totalMs: Long,
-        shortText: String
+        shortText: String,
+        isBreak: Boolean = false
     ) {
         if (!isEnabled(context)) return
         if (dismissedForCurrentSession) return
@@ -163,19 +166,21 @@ object FocusLiveUpdateHelper {
         val safeTotal = totalMs.coerceAtLeast(1L)
         val safeRem = remainingMs.coerceIn(0L, safeTotal)
         val elapsedProgress = (safeTotal - safeRem).coerceIn(0L, safeTotal)
-        val progressPercent = ((elapsedProgress * 100L) / safeTotal).toInt().coerceIn(0, 100)
+        val progressPerMille = ((elapsedProgress * 1000L) / safeTotal).toInt().coerceIn(0, 1000)
         val targetWhenMs = System.currentTimeMillis() + safeRem
         val contentIntent = buildLaunchIntent(context)
         val deleteIntent = buildDeleteIntent(context)
+        val contentLabel = if (isBreak) "休息进行中 · 剩余 $shortText" else "专注进行中 · 剩余 $shortText"
 
         val notification: Notification = if (Build.VERSION.SDK_INT >= 36) {
             buildApi36ProgressNotification(
                 context = context,
                 title = title,
-                contentText = "专注进行中 · 初始 $shortText",
-                progress = progressPercent,
+                contentText = contentLabel,
+                progress = progressPerMille,
                 targetWhenMs = targetWhenMs,
                 isCountdown = true,
+                isBreak = isBreak,
                 contentIntent = contentIntent,
                 deleteIntent = deleteIntent
             )
@@ -183,7 +188,7 @@ object FocusLiveUpdateHelper {
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_focus_clock)
                 .setContentTitle(title)
-                .setContentText("专注进行中 · 初始 $shortText")
+                .setContentText(contentLabel)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
@@ -193,7 +198,7 @@ object FocusLiveUpdateHelper {
                 .setChronometerCountDown(true)
                 .setWhen(targetWhenMs)
                 .setShowWhen(true)
-                .setProgress(100, progressPercent, false)
+                .setProgress(1000, progressPerMille, false)
                 .setContentIntent(contentIntent)
                 .setDeleteIntent(deleteIntent)
                 .build()
@@ -274,12 +279,20 @@ object FocusLiveUpdateHelper {
         progress: Int,
         targetWhenMs: Long,
         isCountdown: Boolean,
+        isBreak: Boolean,
         contentIntent: PendingIntent,
         deleteIntent: PendingIntent
     ): Notification {
+        val segmentColor = if (isBreak) Color.parseColor("#10B981") else Color.parseColor("#3B82F6")
         val style = Notification.ProgressStyle()
             .setStyledByProgress(true)
+            .setProgressSegments(
+                listOf(Notification.ProgressStyle.Segment(1000).setColor(segmentColor))
+            )
             .setProgress(progress)
+            .setProgressTrackerIcon(
+                Icon.createWithResource(context, R.drawable.ic_focus_tracker_dot)
+            )
 
         val extras = Bundle().apply {
             putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
