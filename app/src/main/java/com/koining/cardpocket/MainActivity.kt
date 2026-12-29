@@ -556,7 +556,7 @@ private fun RenderAppScreen(
             com.koining.cardpocket.ui.screens.AiSettingsScreen(
                 initialConfig = uiState.aiConfig,
                 onBack = { viewModel.navigateBack() },
-                onSave = viewModel::saveAiConfig,
+                onSave = { config, toast -> viewModel.saveAiConfig(config, toast) },
                 onToggleEnabled = viewModel::setAiEnabled
             )
         }

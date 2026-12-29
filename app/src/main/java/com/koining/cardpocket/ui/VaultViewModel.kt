@@ -727,7 +727,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val updated = if (current.any { it.id == item.id }) {
             current.map { if (it.id == item.id) item.copy(updatedAt = System.currentTimeMillis()) else it }
         } else {
-            listOf(item.copy(updatedAt = System.currentTimeMillis())) + current
+            com.koining.cardpocket.ui.controllers.ToolsDataController.upsertSubscription(current, item)
         }
         persistToolsData(session, subscriptions = updated, toast = "已保存订阅")
     }
@@ -735,73 +735,52 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSubscription(id: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updated = _uiState.value.subscriptions.filterNot { it.id == id }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.deleteSubscription(
+            _uiState.value.subscriptions,
+            id
+        )
         persistToolsData(session, subscriptions = updated, toast = "已删除订阅")
     }
 
     fun renewSubscription(id: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updated = _uiState.value.subscriptions.map { sub ->
-            if (sub.id == id) {
-                sub.copy(
-                    nextBillingDate = com.koining.cardpocket.security.ToolsCalculator.advanceBillingDate(
-                        sub.nextBillingDate,
-                        sub.cycle
-                    ),
-                    updatedAt = System.currentTimeMillis()
-                )
-            } else {
-                sub
-            }
-        }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.renewSubscription(
+            _uiState.value.subscriptions,
+            id
+        )
         persistToolsData(session, subscriptions = updated, toast = "已顺延至下一计费周期")
     }
 
     fun savePrepaidCard(item: com.koining.cardpocket.data.PrepaidCardItem) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val current = _uiState.value.prepaidCards
-        val updated = if (current.any { it.id == item.id }) {
-            current.map { if (it.id == item.id) item.copy(updatedAt = System.currentTimeMillis()) else it }
-        } else {
-            listOf(item.copy(updatedAt = System.currentTimeMillis())) + current
-        }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.upsertPrepaidCard(
+            _uiState.value.prepaidCards,
+            item
+        )
         persistToolsData(session, prepaidCards = updated, toast = "已保存储值/次卡")
     }
 
     fun deletePrepaidCard(id: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updated = _uiState.value.prepaidCards.filterNot { it.id == id }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.deletePrepaidCard(
+            _uiState.value.prepaidCards,
+            id
+        )
         persistToolsData(session, prepaidCards = updated, toast = "已删除储值/次卡")
     }
 
     fun adjustPrepaidCardBalance(id: String, delta: Double, note: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updated = _uiState.value.prepaidCards.map { card ->
-            if (card.id == id) {
-                val newBalance = (card.balance + delta).coerceAtLeast(0.0)
-                val newInitial = if (delta > 0 && newBalance > card.initialBalance) {
-                    newBalance
-                } else {
-                    card.initialBalance.coerceAtLeast(newBalance)
-                }
-                val record = com.koining.cardpocket.data.PrepaidCardRecord(
-                    delta = delta,
-                    note = note.trim()
-                )
-                card.copy(
-                    balance = newBalance,
-                    initialBalance = newInitial,
-                    records = (listOf(record) + card.records).take(30),
-                    updatedAt = System.currentTimeMillis()
-                )
-            } else {
-                card
-            }
-        }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.adjustPrepaidCardBalance(
+            _uiState.value.prepaidCards,
+            id,
+            delta,
+            note
+        )
         val msg = if (delta < 0) "已记录消费" else "已记录充值"
         persistToolsData(session, prepaidCards = updated, toast = msg)
     }
@@ -809,36 +788,45 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun saveLedgerEntry(entry: com.koining.cardpocket.data.LedgerEntry) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val current = _uiState.value.ledgerEntries
-        val updated = if (current.any { it.id == entry.id }) {
-            current.map { if (it.id == entry.id) entry else it }
-        } else {
-            listOf(entry) + current
-        }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.upsertLedgerEntry(
+            _uiState.value.ledgerEntries,
+            entry
+        )
         persistToolsData(session, ledgerEntries = updated, toast = "已记一笔")
     }
 
     fun deleteLedgerEntry(id: String) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updated = _uiState.value.ledgerEntries.filterNot { it.id == id }
+        val updated = com.koining.cardpocket.ui.controllers.ToolsDataController.deleteLedgerEntry(
+            _uiState.value.ledgerEntries,
+            id
+        )
         persistToolsData(session, ledgerEntries = updated, toast = "已删除账目")
     }
 
-    fun saveAiConfig(config: com.koining.cardpocket.data.AiConfig) {
+    fun saveAiConfig(config: com.koining.cardpocket.data.AiConfig, customToast: String? = null) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        persistToolsData(session, aiConfig = config, toast = "已保存 AI 配置")
+        val (next, toast) = com.koining.cardpocket.ui.controllers.AiConfigController.saveConfig(config, customToast)
+        persistToolsData(session, aiConfig = next, toast = toast)
     }
 
     fun setAiEnabled(enabled: Boolean) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        val updated = _uiState.value.aiConfig.copy(enabled = enabled)
+        val result = com.koining.cardpocket.ui.controllers.AiConfigController.toggleEnabled(
+            _uiState.value.aiConfig,
+            enabled
+        )
+        if (!result.allowed) {
+            _messages.tryEmit(result.toast)
+            return
+        }
         persistToolsData(
             session = session,
-            aiConfig = updated,
-            toast = if (enabled) "已启用 AI 服务" else "已关闭 AI 服务"
+            aiConfig = result.config,
+            toast = result.toast
         )
     }
 

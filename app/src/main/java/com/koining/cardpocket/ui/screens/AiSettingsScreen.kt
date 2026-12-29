@@ -112,7 +112,7 @@ private fun extractHostLabel(url: String): String {
 fun AiSettingsScreen(
     initialConfig: AiConfig,
     onBack: () -> Unit,
-    onSave: (AiConfig) -> Unit,
+    onSave: (AiConfig, String?) -> Unit,
     onToggleEnabled: (Boolean) -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -287,15 +287,23 @@ fun AiSettingsScreen(
                             LuminousSwitch(
                                 checked = enabled,
                                 onCheckedChange = { checked ->
-                                    enabled = checked
-                                    onToggleEnabled(checked)
+                                    if (checked && savedProfiles.isEmpty()) {
+                                        onToggleEnabled(true)
+                                    } else {
+                                        enabled = checked
+                                        onToggleEnabled(checked)
+                                    }
                                 }
                             )
                         },
                         modifier = Modifier.clickable {
                             val next = !enabled
-                            enabled = next
-                            onToggleEnabled(next)
+                            if (next && savedProfiles.isEmpty()) {
+                                onToggleEnabled(true)
+                            } else {
+                                enabled = next
+                                onToggleEnabled(next)
+                            }
                         }
                     )
                 }
@@ -398,7 +406,8 @@ fun AiSettingsScreen(
                                                 temperature = profile.temperature.coerceIn(0f, presetMax),
                                                 activeProfileId = profile.id,
                                                 savedProfiles = savedProfiles
-                                            )
+                                            ),
+                                            "已切换至 ${profile.name.ifBlank { profile.providerName }}"
                                         )
                                     }
                                 )
@@ -493,6 +502,9 @@ fun AiSettingsScreen(
                             onValueChange = {
                                 baseUrl = it
                                 fetchedModels = emptyList()
+                                fetchModelsError = null
+                                connectionTestMessage = null
+                                connectionTestOk = null
                             },
                             label = "API Base URL",
                             onCard = true,
@@ -504,6 +516,9 @@ fun AiSettingsScreen(
                             onValueChange = {
                                 apiKey = it
                                 fetchedModels = emptyList()
+                                fetchModelsError = null
+                                connectionTestMessage = null
+                                connectionTestOk = null
                             },
                             label = "API Key",
                             onCard = true,
@@ -815,7 +830,7 @@ fun AiSettingsScreen(
                                     val cleanKey = apiKey.trim()
                                     val cleanModel = modelName.trim()
                                     val cleanPrompt = systemPrompt.trim()
-                                    val cleanTemp = (temperature * 10f).toInt() / 10f
+                                    val cleanTemp = kotlin.math.round(temperature * 10f) / 10f
 
                                     val existingIdx = savedProfiles.indexOfFirst { p ->
                                         (activeProfileId != null && p.id == activeProfileId) ||
@@ -866,7 +881,8 @@ fun AiSettingsScreen(
                                             temperature = cleanTemp,
                                             activeProfileId = activeProfileId,
                                             savedProfiles = updatedProfiles
-                                        )
+                                        ),
+                                        null
                                     )
                                 }
                             )
@@ -891,24 +907,31 @@ fun AiSettingsScreen(
             confirmText = "删除",
             isDestructive = true,
             onConfirm = {
+                val wasActive = pendingDelete.id == activeProfileId
                 val remaining = savedProfiles.filterNot { it.id == pendingDelete.id }
                 savedProfiles = remaining
-                val nextActive = if (activeProfileId == pendingDelete.id) remaining.firstOrNull() else remaining.find { it.id == activeProfileId }
+                val nextActive = if (wasActive) {
+                    remaining.firstOrNull()
+                } else {
+                    remaining.find { it.id == activeProfileId }
+                }
                 activeProfileId = nextActive?.id
-                if (activeProfileId == null) {
+                if (nextActive == null) {
                     val preset = AI_PROVIDER_PRESETS.find { it.name == providerName }
                     baseUrl = preset?.baseUrl.orEmpty()
                     apiKey = ""
                     modelName = preset?.defaultModel.orEmpty()
                     systemPrompt = ""
                     temperature = 0.7f
-                } else if (nextActive != null && pendingDelete.id == initialConfig.activeProfileId) {
+                } else if (wasActive) {
+                    val presetMax = AI_PROVIDER_PRESETS
+                        .find { it.name == nextActive.providerName }?.maxTemperature ?: 2.0f
                     providerName = nextActive.providerName
                     baseUrl = nextActive.baseUrl
                     apiKey = nextActive.apiKey
                     modelName = nextActive.modelName
                     systemPrompt = nextActive.systemPrompt
-                    temperature = nextActive.temperature
+                    temperature = nextActive.temperature.coerceIn(0f, presetMax)
                 }
                 fetchedModels = emptyList()
                 fetchModelsError = null
@@ -925,7 +948,8 @@ fun AiSettingsScreen(
                         temperature = nextActive?.temperature ?: 0.7f,
                         activeProfileId = activeProfileId,
                         savedProfiles = remaining
-                    )
+                    ),
+                    "已删除「${pendingDelete.name.ifBlank { pendingDelete.providerName }}」"
                 )
                 profileToDelete = null
             },
@@ -935,17 +959,11 @@ fun AiSettingsScreen(
 
     if (showClearConfirm) {
         LuminousConfirmBottomSheet(
-            title = "清空当前配置？",
-            message = "仅清空当前表单与正在使用的配置，其他已保存的服务商配置会保留。",
+            title = "清空当前表单？",
+            message = "仅清空当前输入的表单内容以便新建配置，不会删除「已配置」列表中的记录。",
             confirmText = "清空",
             isDestructive = true,
             onConfirm = {
-                val remaining = if (activeProfileId != null) {
-                    savedProfiles.filterNot { it.id == activeProfileId }
-                } else {
-                    savedProfiles
-                }
-                savedProfiles = remaining
                 activeProfileId = null
                 val preset = AI_PROVIDER_PRESETS.find { it.name == providerName }
                 baseUrl = preset?.baseUrl.orEmpty()
@@ -957,19 +975,6 @@ fun AiSettingsScreen(
                 fetchModelsError = null
                 connectionTestMessage = null
                 connectionTestOk = null
-                onSave(
-                    AiConfig(
-                        enabled = enabled && remaining.isNotEmpty(),
-                        providerName = providerName,
-                        baseUrl = "",
-                        apiKey = "",
-                        modelName = "",
-                        systemPrompt = "",
-                        temperature = 0.7f,
-                        activeProfileId = null,
-                        savedProfiles = remaining
-                    )
-                )
                 showClearConfirm = false
             },
             onDismissRequest = { showClearConfirm = false }
@@ -985,7 +990,6 @@ private fun LuminousTemperatureControl(
     onValueChange: (Float) -> Unit
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
     val clamped = value.coerceIn(0f, maxValue)
     val fraction = if (maxValue > 0f) (clamped / maxValue).coerceIn(0f, 1f) else 0f
 
@@ -998,7 +1002,7 @@ private fun LuminousTemperatureControl(
     val pillBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF5F5F7)
 
     fun updateFromFraction(raw: Float) {
-        val next = (((raw.coerceIn(0f, 1f) * maxValue) * 10f).toInt() / 10f).coerceIn(0f, maxValue)
+        val next = (kotlin.math.round(raw.coerceIn(0f, 1f) * maxValue * 10f) / 10f).coerceIn(0f, maxValue)
         if (kotlin.math.abs(next - clamped) >= 0.09f) {
             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         }
