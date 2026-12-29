@@ -190,13 +190,16 @@ fun VersionInfoScreen(
                             }
                         )
 
-                        Text(
-                            text = if (checkingUpdate) "正在检查 GitHub 最新版本..." else "检查是否有新版本",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (checkingUpdate) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF0066FF),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !checkingUpdate) {
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = !checkingUpdate
+                                ) {
                                     checkingUpdate = true
                                     updateStatus = null
                                     scope.launch {
@@ -224,8 +227,21 @@ fun VersionInfoScreen(
                                         }
                                     }
                                 }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            if (checkingUpdate) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    strokeWidth = 1.6.dp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = if (checkingUpdate) "正在检查最新版本..." else "检查是否有新版本",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (checkingUpdate) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF0066FF)
+                            )
+                        }
 
                         updateStatus?.let { statusText ->
                             Text(

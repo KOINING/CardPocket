@@ -70,13 +70,31 @@ object ReleaseChecker {
                 try {
                     val code = conn.responseCode
                     if (code !in 200..299) {
-                        throw IllegalStateException("检查失败（HTTP $code）")
+                        throw IllegalStateException(friendlyHttpError(code))
                     }
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     parseReleaseJson(body, currentVersion)
                 } finally {
                     conn.disconnect()
                 }
+            }.recoverCatching { err ->
+                throw IllegalStateException(friendlyExceptionMessage(err), err)
             }
         }
+
+    fun friendlyHttpError(code: Int): String = when (code) {
+        403, 429 -> "检查更新过于频繁，请稍后再试或直接点击上方查看"
+        404 -> "暂未获取到版本信息，请点击上方按钮前往查看"
+        in 500..599 -> "更新服务暂时不可用，请稍后再试"
+        else -> "暂时无法检查更新，请点击上方按钮前往查看"
+    }
+
+    fun friendlyExceptionMessage(err: Throwable): String = when (err) {
+        is java.net.SocketTimeoutException -> "检查超时，请检查网络连接后重试"
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is javax.net.ssl.SSLException -> "无法连接更新服务，请检查网络后重试"
+        else -> err.message?.takeIf { it.isNotBlank() && !it.contains("HTTP") }
+            ?: "暂时无法检查更新，请点击上方按钮前往查看"
+    }
 }
