@@ -84,15 +84,16 @@ fun ToolsHubScreen(
         val prefs = context.getSharedPreferences("cardpocket_mini_games_prefs", Context.MODE_PRIVATE)
         val best2048 = prefs.getInt("best_2048_score", 0)
         val bestSchulte5 = prefs.getLong("best_schulte_ms_5", 0L)
-        val bestSchulte4 = prefs.getLong("best_schulte_ms_4", 0L)
+        val bestMinesStd = prefs.getLong("best_mines_ms_STANDARD", 0L)
+        val sudokuDailyDone = prefs.getString("sudoku_daily_done_date", "") ==
+            com.koining.cardpocket.data.SudokuEngine.todayKey()
         val parts = buildList {
-            if (best2048 > 0) add("2048 最高 $best2048")
-            when {
-                bestSchulte5 > 0L -> add("舒尔特 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte5)}")
-                bestSchulte4 > 0L -> add("舒尔特4×4 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte4)}")
-            }
+            if (best2048 > 0) add("2048 $best2048")
+            if (bestSchulte5 > 0L) add("舒尔特 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte5)}")
+            if (bestMinesStd > 0L) add("扫雷 ${MiniGamesEngine.formatElapsedSeconds(bestMinesStd)}")
+            if (sudokuDailyDone) add("今日数独✓")
         }
-        parts.joinToString(" · ").ifBlank { null }
+        parts.take(2).joinToString(" · ").ifBlank { null }
     }
     val currentMonthExpense = remember(ledgerEntries) {
         val monthItems = ToolsCalculator.filterLedgerByMonth(ledgerEntries, YearMonth.now())
@@ -223,7 +224,7 @@ fun ToolsHubScreen(
                     icon = ImageVector.vectorResource(id = R.drawable.ic_mini_games),
                     iconTint = Color(0xFF6366F1),
                     title = "轻松小游戏",
-                    subtitle = "2048 与舒尔特方格",
+                    subtitle = "2048、舒尔特、扫雷与数独",
                     badgeText = miniGamesSummary,
                     onClick = onOpenMiniGames
                 )

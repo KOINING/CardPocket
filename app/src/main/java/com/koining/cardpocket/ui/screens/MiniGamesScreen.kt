@@ -2,6 +2,7 @@ package com.koining.cardpocket.ui.screens
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -10,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,15 +50,20 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.koining.cardpocket.R
 import com.koining.cardpocket.data.MiniGamesEngine
+import com.koining.cardpocket.data.SudokuEngine
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
@@ -71,9 +76,16 @@ import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-private enum class MiniGameTab(val label: String) {
-    GAME_2048("2048"),
-    SCHULTE("舒尔特方格")
+private enum class MiniGameEntry(
+    val title: String,
+    val subtitle: String,
+    val iconRes: Int,
+    val accent: Color
+) {
+    GAME_2048("2048", "滑块合并数字挑战", R.drawable.ic_game_2048, Color(0xFFF59E0B)),
+    SCHULTE("舒尔特方格", "按序快点练专注", R.drawable.ic_game_schulte, Color(0xFF0EA5E9)),
+    MINES("折光扫雷", "首击安全与免死护盾", R.drawable.ic_game_mines, Color(0xFFEF4444)),
+    SUDOKU("极简数独", "含今日一题与草稿", R.drawable.ic_game_sudoku, Color(0xFF6366F1))
 }
 
 private const val MINI_GAMES_PREFS = "cardpocket_mini_games_prefs"
@@ -88,9 +100,18 @@ fun MiniGamesScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(MINI_GAMES_PREFS, Context.MODE_PRIVATE) }
-    var activeTab by remember { mutableStateOf(MiniGameTab.GAME_2048) }
+    var activeGame by remember { mutableStateOf<MiniGameEntry?>(null) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+
+    BackHandler(enabled = activeGame != null) {
+        activeGame = null
+        refreshTick++
+    }
 
     val scrollState = rememberScrollState()
+    LaunchedEffect(activeGame) {
+        scrollState.scrollTo(0)
+    }
     val scrollFraction by remember {
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
     }
@@ -101,9 +122,16 @@ fun MiniGamesScreen(
             scrollSignal = { scrollState.value },
             topBar = {
                 CollapsingBlurTopBar(
-                    title = "轻松小游戏",
+                    title = activeGame?.title ?: "轻松小游戏",
                     scrollFraction = scrollFraction,
-                    onBack = onBack
+                    onBack = {
+                        if (activeGame != null) {
+                            activeGame = null
+                            refreshTick++
+                        } else {
+                            onBack()
+                        }
+                    }
                 )
             }
         ) {
@@ -112,7 +140,7 @@ fun MiniGamesScreen(
                     .fillMaxSize()
                     .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Spacer(
                     modifier = Modifier
@@ -120,14 +148,62 @@ fun MiniGamesScreen(
                         .height(62.dp)
                 )
 
-                // Instant segmented tab bar
-                MiniGameSegmentedBar(
-                    activeTab = activeTab,
-                    onSelect = { activeTab = it }
-                )
+                when (activeGame) {
+                    null -> {
+                        val todayKey = remember { SudokuEngine.todayKey() }
+                        val best2048 = remember(refreshTick) { prefs.getInt(KEY_2048_BEST, 0) }
+                        val bestSchulte5 = remember(refreshTick) { prefs.getLong("${KEY_SCHULTE_BEST_PREFIX}5", 0L) }
+                        val bestMinesStd = remember(refreshTick) { prefs.getLong("${KEY_MINES_BEST_PREFIX}STANDARD", 0L) }
+                        val sudokuDailyDone = remember(refreshTick) {
+                            prefs.getString(KEY_SUDOKU_DAILY_DONE_DATE, "") == todayKey
+                        }
+                        val has2048Saved = remember(refreshTick) {
+                            !prefs.getString(KEY_2048_SAVED_STATE, null).isNullOrBlank()
+                        }
 
-                when (activeTab) {
-                    MiniGameTab.GAME_2048 -> Game2048Section(
+                        Text(
+                            text = "离线轻脑力 · 碎片时间解压",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+
+                        MiniGameEntry.entries.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                rowItems.forEach { entry ->
+                                    val badge = when (entry) {
+                                        MiniGameEntry.GAME_2048 -> when {
+                                            best2048 > 0 -> "最高 $best2048"
+                                            has2048Saved -> "进行中"
+                                            else -> null
+                                        }
+                                        MiniGameEntry.SCHULTE -> if (bestSchulte5 > 0L) {
+                                            "最佳 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte5)}"
+                                        } else null
+                                        MiniGameEntry.MINES -> if (bestMinesStd > 0L) {
+                                            "最佳 ${MiniGamesEngine.formatElapsedSeconds(bestMinesStd)}"
+                                        } else null
+                                        MiniGameEntry.SUDOKU -> if (sudokuDailyDone) "今日已完成" else "今日一题"
+                                    }
+                                    MiniGameHubTile(
+                                        entry = entry,
+                                        badgeText = badge,
+                                        onClick = { activeGame = entry },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    MiniGameEntry.GAME_2048 -> Game2048Section(
                         initialState = remember {
                             MiniGamesEngine.decode2048State(prefs.getString(KEY_2048_SAVED_STATE, null))
                         },
@@ -139,10 +215,15 @@ fun MiniGamesScreen(
                             prefs.edit().putInt(KEY_2048_BEST, score).apply()
                         }
                     )
-                    MiniGameTab.SCHULTE -> SchulteGridSection(
+
+                    MiniGameEntry.SCHULTE -> SchulteGridSection(
                         loadBestMs = { size -> prefs.getLong("$KEY_SCHULTE_BEST_PREFIX$size", 0L) },
                         saveBestMs = { size, ms -> prefs.edit().putLong("$KEY_SCHULTE_BEST_PREFIX$size", ms).apply() }
                     )
+
+                    MiniGameEntry.MINES -> MinesGameSection(prefs = prefs)
+
+                    MiniGameEntry.SUDOKU -> SudokuGameSection(prefs = prefs)
                 }
 
                 Spacer(modifier = Modifier.height(36.dp))
@@ -151,14 +232,74 @@ fun MiniGamesScreen(
     }
 }
 
-private fun Modifier.luminousSurface(
+@Composable
+private fun MiniGameHubTile(
+    entry: MiniGameEntry,
+    badgeText: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LiquidGlassCard(
+        modifier = modifier.aspectRatio(1f),
+        shape = RoundedCornerShape(22.dp),
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(entry.iconRes),
+                contentDescription = entry.title,
+                tint = entry.accent,
+                modifier = Modifier.size(32.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = entry.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = entry.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(entry.accent.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun Modifier.luminousSurface(
     shape: Shape,
     isDark: Boolean,
     backgroundColor: Color,
     intensity: Float = 0.85f
 ): Modifier = this
     .shadow(
-        elevation = if (isDark) 10.dp else 10.dp,
+        elevation = 10.dp,
         shape = shape,
         ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.08f),
         spotColor = Color.Black.copy(alpha = if (isDark) 0.46f else 0.10f)
@@ -172,61 +313,6 @@ private fun Modifier.luminousSurface(
     .background(backgroundColor, shape)
     .luminousContourGlow(shape = shape, isDark = isDark, intensity = intensity)
     .clip(shape)
-
-@Composable
-private fun MiniGameSegmentedBar(
-    activeTab: MiniGameTab,
-    onSelect: (MiniGameTab) -> Unit
-) {
-    val isDark = LocalIsDarkTheme.current
-    val containerBg = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.88f)
-    val selectedBg = if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF18181B)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .luminousSurface(shape = CircleShape, isDark = isDark, backgroundColor = containerBg, intensity = 0.9f)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        MiniGameTab.entries.forEach { tab ->
-            val selected = tab == activeTab
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .then(
-                        if (selected) {
-                            Modifier.luminousSurface(
-                                shape = CircleShape,
-                                isDark = true,
-                                backgroundColor = selectedBg,
-                                intensity = 0.55f
-                            )
-                        } else {
-                            Modifier.clip(CircleShape)
-                        }
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(tab) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = when {
-                        selected -> Color.White
-                        isDark -> Color(0xFFE4E4E7)
-                        else -> Color(0xFF3F3F46)
-                    }
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun Game2048Section(
@@ -769,7 +855,7 @@ private fun SchulteGridSection(
 }
 
 @Composable
-private fun MiniStatCard(
+internal fun MiniStatCard(
     label: String,
     value: String,
     accent: Color? = null,
