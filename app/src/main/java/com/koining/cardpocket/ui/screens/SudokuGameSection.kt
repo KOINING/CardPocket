@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +90,8 @@ internal fun SudokuGameSection(
     var flashCells by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var dailyStreak by remember { mutableIntStateOf(prefs.getInt(KEY_SUDOKU_DAILY_STREAK, 0)) }
     var dailyDoneToday by remember { mutableStateOf(prefs.getString(KEY_SUDOKU_DAILY_DONE_DATE, "") == today) }
+    var pendingMode by remember { mutableStateOf<SudokuEngine.Mode?>(null) }
+    var pendingConfirmNewPuzzle by remember { mutableStateOf(false) }
 
     val startAnchor = remember(sessionId, state.isCompleted, state.isFailed) {
         if (!state.isCompleted && !state.isFailed) {
@@ -210,7 +213,13 @@ internal fun SudokuGameSection(
                             backgroundColor = bg,
                             intensity = if (selected) 0.65f else 0.78f
                         )
-                        .clickable { if (state.mode != mode) startMode(mode) }
+                        .clickable {
+                            if (state.mode != mode) {
+                                val hasProgress = !state.isCompleted && !state.isFailed &&
+                                    (state.values != state.puzzle || state.notes.any { it.isNotEmpty() })
+                                if (hasProgress) pendingMode = mode else startMode(mode)
+                            }
+                        }
                         .padding(vertical = 8.dp, horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -321,6 +330,14 @@ internal fun SudokuGameSection(
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .background(animatedBg)
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(
+                                                    width = 1.5.dp,
+                                                    color = Color(0xFF6366F1).copy(alpha = if (isDark) 0.85f else 0.72f)
+                                                )
+                                            } else Modifier
+                                        )
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
@@ -427,16 +444,30 @@ internal fun SudokuGameSection(
                     range.forEach { digit ->
                         val left = state.remainingCount(digit)
                         val completedDigit = left == 0 && !noteMode
-                        val keyBg = if (isDark) Color(0xFF232328) else Color.White
+                        val keyShape = RoundedCornerShape(12.dp)
+                        val keyBg = when {
+                            noteMode -> if (isDark) Color(0xFF28263A) else Color(0xFFF3F1FF)
+                            isDark -> Color(0xFF232328)
+                            else -> Color.White
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .luminousSurface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = keyShape,
                                     isDark = isDark,
                                     backgroundColor = keyBg,
                                     intensity = if (completedDigit) 0.28f else 0.85f
+                                )
+                                .then(
+                                    if (noteMode) {
+                                        Modifier.border(
+                                            width = 1.dp,
+                                            color = Color(0xFF6366F1).copy(alpha = 0.48f),
+                                            shape = keyShape
+                                        )
+                                    } else Modifier
                                 )
                                 .clickable(enabled = !state.isCompleted && !state.isFailed && (!completedDigit || noteMode)) {
                                     handleDigit(digit)
@@ -446,14 +477,24 @@ internal fun SudokuGameSection(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = digit.toString(),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (noteMode) 16.sp else 18.sp,
+                                    fontWeight = if (noteMode) FontWeight.Medium else FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(
-                                        alpha = if (completedDigit) 0.25f else 0.95f
-                                    )
+                                    color = when {
+                                        noteMode -> Color(0xFF6366F1)
+                                        else -> MaterialTheme.colorScheme.onSurface.copy(
+                                            alpha = if (completedDigit) 0.25f else 0.95f
+                                        )
+                                    }
                                 )
-                                if (!completedDigit && left > 0) {
+                                if (noteMode) {
+                                    Text(
+                                        text = "草稿",
+                                        fontSize = 8.sp,
+                                        color = Color(0xFF6366F1).copy(alpha = 0.72f),
+                                        lineHeight = 9.sp
+                                    )
+                                } else if (left > 0) {
                                     Text(
                                         text = left.toString(),
                                         fontSize = 9.sp,
@@ -496,7 +537,11 @@ internal fun SudokuGameSection(
                 leadingIcon = Icons.Filled.Refresh,
                 height = 40.dp,
                 onClick = {
-                    if (state.mode.isDaily) {
+                    val hasProgress = !state.isCompleted && !state.isFailed &&
+                        (state.values != state.puzzle || state.notes.any { it.isNotEmpty() })
+                    if (hasProgress) {
+                        pendingConfirmNewPuzzle = true
+                    } else if (state.mode.isDaily) {
                         elapsedMs = 0L
                         sessionId++
                         val reset = SudokuEngine.restartCurrentPuzzle(state)
@@ -528,6 +573,39 @@ internal fun SudokuGameSection(
             },
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+
+        val confirmTargetMode = pendingMode
+        if (confirmTargetMode != null) {
+            MiniGameConfirmDialog(
+                title = "切换模式？",
+                message = "当前题目尚未完成，切换到「${confirmTargetMode.label}」将放弃当前进度。",
+                onConfirm = {
+                    pendingMode = null
+                    startMode(confirmTargetMode)
+                },
+                onDismiss = { pendingMode = null }
+            )
+        }
+
+        if (pendingConfirmNewPuzzle) {
+            MiniGameConfirmDialog(
+                title = if (state.mode.isDaily) "重玩今日一题？" else "换一题？",
+                message = "当前填写进度和草稿将被清空，确定继续吗？",
+                onConfirm = {
+                    pendingConfirmNewPuzzle = false
+                    if (state.mode.isDaily) {
+                        elapsedMs = 0L
+                        sessionId++
+                        val reset = SudokuEngine.restartCurrentPuzzle(state)
+                        state = reset
+                        persist(reset, 0L)
+                    } else {
+                        startMode(state.mode)
+                    }
+                },
+                onDismiss = { pendingConfirmNewPuzzle = false }
+            )
+        }
     }
 }
 

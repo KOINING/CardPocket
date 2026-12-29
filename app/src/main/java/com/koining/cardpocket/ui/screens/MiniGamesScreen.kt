@@ -400,6 +400,62 @@ private fun MiniGameRulesDialog(
 }
 
 @Composable
+internal fun MiniGameConfirmDialog(
+    title: String,
+    message: String,
+    confirmText: String = "放弃并继续",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        LiquidGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 19.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onDismiss() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                    LuminousPillButton(
+                        text = confirmText,
+                        height = 38.dp,
+                        onClick = onConfirm
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MiniGameHubTile(
     entry: MiniGameEntry,
     badgeText: String?,
@@ -885,7 +941,9 @@ private fun SchulteGridSection(
     var running by remember(gridSize) { mutableStateOf(false) }
     var finished by remember(gridSize) { mutableStateOf(false) }
     var bestMs by remember(gridSize) { mutableLongStateOf(loadBestMs(gridSize)) }
+    var isNewBest by remember(gridSize) { mutableStateOf(false) }
     var wrongTile by remember { mutableStateOf<Int?>(null) }
+    val shakeOffset = remember { Animatable(0f) }
 
     LaunchedEffect(running) {
         while (running) {
@@ -896,7 +954,11 @@ private fun SchulteGridSection(
 
     LaunchedEffect(wrongTile) {
         if (wrongTile != null) {
-            delay(220L)
+            shakeOffset.snapTo(0f)
+            listOf(-10f, 10f, -7f, 7f, 0f).forEach { target ->
+                shakeOffset.animateTo(target, tween(durationMillis = 36))
+            }
+            delay(80L)
             wrongTile = null
         }
     }
@@ -909,6 +971,7 @@ private fun SchulteGridSection(
         elapsedMs = 0L
         running = false
         finished = false
+        isNewBest = false
         wrongTile = null
         bestMs = loadBestMs(newSize)
     }
@@ -1015,6 +1078,12 @@ private fun SchulteGridSection(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
+                                        .offset {
+                                            IntOffset(
+                                                if (isError) shakeOffset.value.roundToInt() else 0,
+                                                0
+                                            )
+                                        }
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(tileBg)
                                         .clickable(enabled = !finished && !cleared) {
@@ -1032,6 +1101,7 @@ private fun SchulteGridSection(
                                                     nextTarget += 1
                                                     if (bestMs == 0L || finalMs < bestMs) {
                                                         bestMs = finalMs
+                                                        isNewBest = true
                                                         saveBestMs(gridSize, finalMs)
                                                     }
                                                 } else {
@@ -1074,7 +1144,8 @@ private fun SchulteGridSection(
 
         Text(
             text = if (finished) {
-                "完成！用时 ${MiniGamesEngine.formatElapsedSeconds(elapsedMs)}"
+                val bestTag = if (isNewBest) " · 刷新最佳！" else ""
+                "完成！用时 ${MiniGamesEngine.formatElapsedSeconds(elapsedMs)}$bestTag"
             } else {
                 "按顺序从 1 点击到 $totalCells，锻炼专注与视野"
             },

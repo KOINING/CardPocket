@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
@@ -90,6 +91,8 @@ internal fun MinesGameSection(
         mutableLongStateOf(prefs.getLong("$KEY_MINES_BEST_PREFIX${state.difficulty.name}", 0L))
     }
     var shieldToastVisible by remember { mutableStateOf(false) }
+    var isNewBest by remember { mutableStateOf(false) }
+    var pendingDifficulty by remember { mutableStateOf<MinesEngine.Difficulty?>(null) }
 
     val startAnchor = remember(sessionId, state.status) {
         if (state.status == MinesEngine.GameStatus.PLAYING) {
@@ -136,6 +139,7 @@ internal fun MinesGameSection(
         sessionId++
         flagMode = false
         shieldToastVisible = false
+        isNewBest = false
         val fresh = MinesEngine.newGame(difficulty, withShield)
         state = fresh
         bestMs = prefs.getLong("$KEY_MINES_BEST_PREFIX${difficulty.name}", 0L)
@@ -155,6 +159,7 @@ internal fun MinesGameSection(
             val finalMs = elapsedMs.coerceAtLeast(100L)
             if (bestMs == 0L || finalMs < bestMs) {
                 bestMs = finalMs
+                isNewBest = true
                 prefs.edit().putLong("$KEY_MINES_BEST_PREFIX${next.difficulty.name}", finalMs).apply()
             }
         } else {
@@ -194,7 +199,15 @@ internal fun MinesGameSection(
                             backgroundColor = bg,
                             intensity = if (selected) 0.65f else 0.8f
                         )
-                        .clickable { if (state.difficulty != diff) restart(diff) }
+                        .clickable {
+                            if (state.difficulty != diff) {
+                                if (state.status == MinesEngine.GameStatus.PLAYING) {
+                                    pendingDifficulty = diff
+                                } else {
+                                    restart(diff)
+                                }
+                            }
+                        }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -400,7 +413,23 @@ internal fun MinesGameSection(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     when {
-                                        cell.isFlagged && !(state.status == MinesEngine.GameStatus.LOST && !cell.isMine) -> {
+                                        cell.isFlagged && state.status == MinesEngine.GameStatus.LOST && !cell.isMine -> {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = flagIcon,
+                                                    contentDescription = "错旗",
+                                                    tint = Color(0xFFF59E0B).copy(alpha = 0.45f),
+                                                    modifier = Modifier.size(if (state.size >= 10) 14.dp else 18.dp)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "标记错误",
+                                                    tint = Color(0xFFEF4444),
+                                                    modifier = Modifier.size(if (state.size >= 10) 16.dp else 20.dp)
+                                                )
+                                            }
+                                        }
+                                        cell.isFlagged -> {
                                             Icon(
                                                 imageVector = flagIcon,
                                                 contentDescription = "旗帜",
@@ -454,8 +483,11 @@ internal fun MinesGameSection(
         Text(
             text = when {
                 shieldToastVisible -> "护盾已为你挡下一颗地雷，并自动插旗标记"
-                state.status == MinesEngine.GameStatus.WON -> "全部排雷完成！用时 ${MiniGamesEngine.formatElapsedSeconds(elapsedMs)}"
-                state.status == MinesEngine.GameStatus.LOST -> "踩到地雷了，点击下方按钮重新开始"
+                state.status == MinesEngine.GameStatus.WON -> {
+                    val bestTag = if (isNewBest) " · 刷新最佳！" else ""
+                    "全部排雷完成！用时 ${MiniGamesEngine.formatElapsedSeconds(elapsedMs)}$bestTag"
+                }
+                state.status == MinesEngine.GameStatus.LOST -> "踩到地雷了（红叉为误插旗帜），点击上方按钮重新开始"
                 else -> "首击必安全 · 长按插旗 · 点已开数字可智能排雷"
             },
             style = MaterialTheme.typography.bodySmall,
@@ -466,6 +498,19 @@ internal fun MinesGameSection(
             },
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+
+        val confirmDiff = pendingDifficulty
+        if (confirmDiff != null) {
+            MiniGameConfirmDialog(
+                title = "切换难度？",
+                message = "当前对局仍在进行中，切换到「${confirmDiff.label}」将放弃当前进度。",
+                onConfirm = {
+                    pendingDifficulty = null
+                    restart(confirmDiff)
+                },
+                onDismiss = { pendingDifficulty = null }
+            )
+        }
     }
 }
 
