@@ -112,7 +112,8 @@ private fun extractHostLabel(url: String): String {
 fun AiSettingsScreen(
     initialConfig: AiConfig,
     onBack: () -> Unit,
-    onSave: (AiConfig) -> Unit
+    onSave: (AiConfig) -> Unit,
+    onToggleEnabled: (Boolean) -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
@@ -264,15 +265,15 @@ fun AiSettingsScreen(
                         .height(62.dp)
                 )
 
-                // Enable switch card (custom frameless AI icon)
+                // Master AI service switch (takes effect immediately, decoupled from config form)
                 LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
                     ListItem(
                         colors = transparentListColors,
                         headlineContent = {
-                            Text("启用 AI 能力预配置", fontWeight = FontWeight.SemiBold)
+                            Text("启用 AI 服务", fontWeight = FontWeight.SemiBold)
                         },
                         supportingContent = {
-                            Text("保存 API Key、接口地址与模型参数，供后续 AI 功能调用")
+                            Text("开启后将使用当前选中的已保存配置")
                         },
                         leadingContent = {
                             Icon(
@@ -285,34 +286,18 @@ fun AiSettingsScreen(
                         trailingContent = {
                             LuminousSwitch(
                                 checked = enabled,
-                                onCheckedChange = { enabled = it }
+                                onCheckedChange = { checked ->
+                                    enabled = checked
+                                    onToggleEnabled(checked)
+                                }
                             )
                         },
-                        modifier = Modifier.clickable { enabled = !enabled }
+                        modifier = Modifier.clickable {
+                            val next = !enabled
+                            enabled = next
+                            onToggleEnabled(next)
+                        }
                     )
-                }
-
-                // Encryption notice (frameless icon)
-                LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = Color(0xFF10B981),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "API Key 与接口配置将使用 AES-256-GCM 加密保存在本地卡包中；仅在点击选择模型时向您填写的接口查询可用模型列表。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
 
                 if (savedProfiles.isNotEmpty()) {
@@ -804,89 +789,89 @@ fun AiSettingsScreen(
                                 )
                             }
                         }
-                    }
-                }
-
-                val hasAnyConfig = baseUrl.isNotBlank() || apiKey.isNotBlank() || modelName.isNotBlank() || systemPrompt.isNotBlank()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (hasAnyConfig) {
-                        LuminousPillButton(
-                            text = "清空配置",
-                            textColor = Color(0xFFEF4444),
-                            height = 48.dp,
-                            onClick = { showClearConfirm = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    LiquidGlassPrimaryButton(
-                        text = "保存配置",
-                        height = 48.dp,
-                        modifier = Modifier.weight(if (hasAnyConfig) 1.4f else 1f),
-                        onClick = {
-                            val cleanProvider = providerName.trim().ifBlank { "自定义" }
-                            val cleanUrl = baseUrl.trim()
-                            val cleanKey = apiKey.trim()
-                            val cleanModel = modelName.trim()
-                            val cleanPrompt = systemPrompt.trim()
-                            val cleanTemp = (temperature * 10f).toInt() / 10f
-
-                            val existingIdx = savedProfiles.indexOfFirst { p ->
-                                (activeProfileId != null && p.id == activeProfileId) ||
-                                    (p.providerName == cleanProvider && p.baseUrl.equals(cleanUrl, ignoreCase = true))
-                            }
-                            val shouldSaveProfile = cleanUrl.isNotBlank() || cleanKey.isNotBlank()
-                            val updatedProfiles = if (!shouldSaveProfile) {
-                                savedProfiles
-                            } else if (existingIdx >= 0) {
-                                val existing = savedProfiles[existingIdx]
-                                val updated = existing.copy(
-                                    name = if (cleanProvider == "自定义") extractHostLabel(cleanUrl).ifBlank { "自定义" } else cleanProvider,
-                                    providerName = cleanProvider,
-                                    baseUrl = cleanUrl,
-                                    apiKey = cleanKey,
-                                    modelName = cleanModel,
-                                    systemPrompt = cleanPrompt,
-                                    temperature = cleanTemp,
-                                    updatedAt = System.currentTimeMillis()
+                        val hasAnyConfig = baseUrl.isNotBlank() || apiKey.isNotBlank() || modelName.isNotBlank() || systemPrompt.isNotBlank()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (hasAnyConfig) {
+                                LuminousPillButton(
+                                    text = "清空配置",
+                                    textColor = Color(0xFFEF4444),
+                                    height = 46.dp,
+                                    showSubtleBorder = true,
+                                    onClick = { showClearConfirm = true },
+                                    modifier = Modifier.weight(1f)
                                 )
-                                activeProfileId = updated.id
-                                savedProfiles.toMutableList().apply { set(existingIdx, updated) }
-                            } else {
-                                val newProfile = AiProviderProfile(
-                                    id = UUID.randomUUID().toString(),
-                                    name = if (cleanProvider == "自定义") extractHostLabel(cleanUrl).ifBlank { "自定义" } else cleanProvider,
-                                    providerName = cleanProvider,
-                                    baseUrl = cleanUrl,
-                                    apiKey = cleanKey,
-                                    modelName = cleanModel,
-                                    systemPrompt = cleanPrompt,
-                                    temperature = cleanTemp,
-                                    updatedAt = System.currentTimeMillis()
-                                )
-                                activeProfileId = newProfile.id
-                                listOf(newProfile) + savedProfiles
                             }
-                            savedProfiles = updatedProfiles
+                            LiquidGlassPrimaryButton(
+                                text = "保存配置",
+                                height = 46.dp,
+                                modifier = Modifier.weight(if (hasAnyConfig) 1.4f else 1f),
+                                onClick = {
+                                    val cleanProvider = providerName.trim().ifBlank { "自定义" }
+                                    val cleanUrl = baseUrl.trim()
+                                    val cleanKey = apiKey.trim()
+                                    val cleanModel = modelName.trim()
+                                    val cleanPrompt = systemPrompt.trim()
+                                    val cleanTemp = (temperature * 10f).toInt() / 10f
 
-                            onSave(
-                                AiConfig(
-                                    enabled = enabled,
-                                    providerName = cleanProvider,
-                                    baseUrl = cleanUrl,
-                                    apiKey = cleanKey,
-                                    modelName = cleanModel,
-                                    systemPrompt = cleanPrompt,
-                                    temperature = cleanTemp,
-                                    activeProfileId = activeProfileId,
+                                    val existingIdx = savedProfiles.indexOfFirst { p ->
+                                        (activeProfileId != null && p.id == activeProfileId) ||
+                                            (p.providerName == cleanProvider && p.baseUrl.equals(cleanUrl, ignoreCase = true))
+                                    }
+                                    val shouldSaveProfile = cleanUrl.isNotBlank() || cleanKey.isNotBlank()
+                                    val updatedProfiles = if (!shouldSaveProfile) {
+                                        savedProfiles
+                                    } else if (existingIdx >= 0) {
+                                        val existing = savedProfiles[existingIdx]
+                                        val updated = existing.copy(
+                                            name = if (cleanProvider == "自定义") extractHostLabel(cleanUrl).ifBlank { "自定义" } else cleanProvider,
+                                            providerName = cleanProvider,
+                                            baseUrl = cleanUrl,
+                                            apiKey = cleanKey,
+                                            modelName = cleanModel,
+                                            systemPrompt = cleanPrompt,
+                                            temperature = cleanTemp,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                        activeProfileId = updated.id
+                                        savedProfiles.toMutableList().apply { set(existingIdx, updated) }
+                                    } else {
+                                        val newProfile = AiProviderProfile(
+                                            id = UUID.randomUUID().toString(),
+                                            name = if (cleanProvider == "自定义") extractHostLabel(cleanUrl).ifBlank { "自定义" } else cleanProvider,
+                                            providerName = cleanProvider,
+                                            baseUrl = cleanUrl,
+                                            apiKey = cleanKey,
+                                            modelName = cleanModel,
+                                            systemPrompt = cleanPrompt,
+                                            temperature = cleanTemp,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                        activeProfileId = newProfile.id
+                                        listOf(newProfile) + savedProfiles
+                                    }
                                     savedProfiles = updatedProfiles
-                                )
+
+                                    onSave(
+                                        AiConfig(
+                                            enabled = enabled,
+                                            providerName = cleanProvider,
+                                            baseUrl = cleanUrl,
+                                            apiKey = cleanKey,
+                                            modelName = cleanModel,
+                                            systemPrompt = cleanPrompt,
+                                            temperature = cleanTemp,
+                                            activeProfileId = activeProfileId,
+                                            savedProfiles = updatedProfiles
+                                        )
+                                    )
+                                }
                             )
                         }
-                    )
+                    }
                 }
 
                 Spacer(

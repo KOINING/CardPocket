@@ -486,7 +486,9 @@ private fun RenderAppScreen(
                 onOpenUnlockHistory = { viewModel.navigateTo(AppScreen.UnlockHistory) },
                 onOpenSecurityProtection = { viewModel.navigateTo(AppScreen.SecurityProtection) },
                 onOpenAiSettings = { viewModel.navigateTo(AppScreen.AiSettings) },
-                aiConfigured = uiState.aiConfig.apiKey.isNotBlank() && uiState.aiConfig.baseUrl.isNotBlank(),
+                aiEnabled = uiState.aiConfig.enabled,
+                aiConfigured = (uiState.aiConfig.apiKey.isNotBlank() && uiState.aiConfig.baseUrl.isNotBlank()) ||
+                    uiState.aiConfig.savedProfiles.isNotEmpty(),
                 onOpenOnboarding = viewModel::openOnboarding,
                 onChangeMasterPassword = viewModel::changeMasterPassword,
                 onBuildBackup = viewModel::buildEncryptedBackup,
@@ -554,7 +556,8 @@ private fun RenderAppScreen(
             com.koining.cardpocket.ui.screens.AiSettingsScreen(
                 initialConfig = uiState.aiConfig,
                 onBack = { viewModel.navigateBack() },
-                onSave = viewModel::saveAiConfig
+                onSave = viewModel::saveAiConfig,
+                onToggleEnabled = viewModel::setAiEnabled
             )
         }
 

@@ -828,7 +828,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAiConfig(config: com.koining.cardpocket.data.AiConfig) {
         recordUserActivity()
         val session = unlockedSession ?: return
-        persistToolsData(session, aiConfig = config, toast = "已保存 AI 设置")
+        persistToolsData(session, aiConfig = config, toast = "已保存 AI 配置")
+    }
+
+    fun setAiEnabled(enabled: Boolean) {
+        recordUserActivity()
+        val session = unlockedSession ?: return
+        val updated = _uiState.value.aiConfig.copy(enabled = enabled)
+        persistToolsData(
+            session = session,
+            aiConfig = updated,
+            toast = if (enabled) "已启用 AI 服务" else "已关闭 AI 服务"
+        )
     }
 
     private fun persistToolsData(

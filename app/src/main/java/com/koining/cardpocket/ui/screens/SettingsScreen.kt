@@ -95,6 +95,7 @@ fun SettingsScreen(
     onOpenUnlockHistory: () -> Unit = {},
     onOpenSecurityProtection: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
+    aiEnabled: Boolean = false,
     aiConfigured: Boolean = false,
     onOpenOnboarding: () -> Unit = {},
     onBackupExported: () -> Unit = {},
@@ -189,6 +190,127 @@ fun SettingsScreen(
                         .statusBarsPadding()
                         .height(62.dp)
                 )
+
+                Text(
+                    text = "外观与扩展",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val themeModeLabel = when (settings.themeMode) {
+                            ThemeMode.SYSTEM -> "跟随系统"
+                            ThemeMode.LIGHT -> "浅色模式"
+                            ThemeMode.DARK -> "深色模式"
+                        }
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("外观模式") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.DarkMode,
+                                    tint = Color(0xFF0066FF)
+                                )
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = themeModeLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showThemeModeDialog = true }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("凝光视效") },
+                            leadingContent = {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.BlurOn,
+                                    tint = Color(0xFF6366F1)
+                                )
+                            },
+                            trailingContent = {
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
+                                    checked = settings.luminousEffectEnabled,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(luminousEffectEnabled = checked) }
+                                    }
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                onUpdateSettings { it.copy(luminousEffectEnabled = !settings.luminousEffectEnabled) }
+                            }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        val aiStatusText = when {
+                            aiEnabled && aiConfigured -> "已启用"
+                            aiConfigured -> "未启用"
+                            else -> "未配置"
+                        }
+                        val aiStatusColor = if (aiEnabled && aiConfigured) {
+                            Color(0xFF10B981)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("AI 设置") },
+                            leadingContent = {
+                                Box(
+                                    modifier = Modifier.size(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = androidx.compose.ui.res.painterResource(
+                                            id = com.koining.cardpocket.R.drawable.ic_ai_settings
+                                        ),
+                                        contentDescription = null,
+                                        tint = Color(0xFF8B5CF6),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = aiStatusText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = aiStatusColor
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { onOpenAiSettings() }
+                        )
+                    }
+                }
 
                 Text(
                     text = "安全与隐私",
@@ -373,116 +495,6 @@ fun SettingsScreen(
                                 }
                             },
                             modifier = Modifier.clickable { showBackupDialog = true }
-                        )
-                    }
-                }
-
-                Text(
-                    text = "外观与扩展",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val themeModeLabel = when (settings.themeMode) {
-                            ThemeMode.SYSTEM -> "跟随系统"
-                            ThemeMode.LIGHT -> "浅色模式"
-                            ThemeMode.DARK -> "深色模式"
-                        }
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("外观模式") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.DarkMode,
-                                    tint = Color(0xFF0066FF)
-                                )
-                            },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = themeModeLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable { showThemeModeDialog = true }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("凝光视效") },
-                            leadingContent = {
-                                SettingsIconBadge(
-                                    icon = Icons.Filled.BlurOn,
-                                    tint = Color(0xFF6366F1)
-                                )
-                            },
-                            trailingContent = {
-                                com.koining.cardpocket.ui.components.LuminousSwitch(
-                                    checked = settings.luminousEffectEnabled,
-                                    onCheckedChange = { checked ->
-                                        onUpdateSettings { it.copy(luminousEffectEnabled = checked) }
-                                    }
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                onUpdateSettings { it.copy(luminousEffectEnabled = !settings.luminousEffectEnabled) }
-                            }
-                        )
-
-                        com.koining.cardpocket.ui.components.LuminousDivider()
-
-                        ListItem(
-                            colors = transparentListColors,
-                            headlineContent = { Text("AI 设置") },
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier.size(28.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = androidx.compose.ui.res.painterResource(
-                                            id = com.koining.cardpocket.R.drawable.ic_ai_settings
-                                        ),
-                                        contentDescription = null,
-                                        tint = Color(0xFF8B5CF6),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = if (aiConfigured) "已配置" else "未配置",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (aiConfigured) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable { onOpenAiSettings() }
                         )
                     }
                 }
