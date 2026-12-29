@@ -1,6 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -406,16 +407,49 @@ fun LedgerScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        LuminousTextField(
+                                    val quickFieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF3F4F8)
+                                    val quickFieldBorder = if (isDark) {
+                                        Color.White.copy(alpha = 0.08f)
+                                    } else {
+                                        Color.Black.copy(alpha = 0.06f)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .clip(RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Inner))
+                                            .background(quickFieldBg)
+                                            .then(
+                                                Modifier.border(
+                                                    width = 0.8.dp,
+                                                    color = quickFieldBorder,
+                                                    shape = RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Inner)
+                                                )
+                                            )
+                                            .padding(horizontal = 14.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (aiQuickInput.isEmpty()) {
+                                            Text(
+                                                text = "例：午饭牛肉面 28 微信",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        androidx.compose.foundation.text.BasicTextField(
                                             value = aiQuickInput,
                                             onValueChange = {
                                                 aiQuickInput = it
                                                 aiQuickError = null
                                             },
-                                            label = "例：午饭牛肉面 28 微信",
                                             singleLine = true,
-                                            onCard = isDark
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF0066FF)),
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
                                     LuminousPillButton(
