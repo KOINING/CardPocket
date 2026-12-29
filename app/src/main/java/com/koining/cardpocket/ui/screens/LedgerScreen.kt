@@ -35,8 +35,9 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.ui.res.vectorResource
+import com.koining.cardpocket.R
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -769,10 +770,10 @@ fun LedgerScreen(
                                                     modifier = Modifier.size(28.dp)
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        imageVector = ImageVector.vectorResource(id = R.drawable.ic_remove_circle),
                                                         contentDescription = "删除",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                                        modifier = Modifier.size(18.dp)
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                        modifier = Modifier.size(19.dp)
                                                     )
                                                 }
                                             }

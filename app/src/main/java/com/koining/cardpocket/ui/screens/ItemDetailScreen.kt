@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.koining.cardpocket.R
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Share
@@ -169,7 +171,7 @@ fun ItemDetailScreen(
                                 onClick = onEdit
                             )
                             com.koining.cardpocket.ui.components.FloatingPillActionIcon(
-                                icon = Icons.Filled.Delete,
+                                icon = ImageVector.vectorResource(id = R.drawable.ic_remove_circle),
                                 contentDescription = "删除",
                                 tint = MaterialTheme.colorScheme.error,
                                 onClick = { showDeleteConfirm = true }

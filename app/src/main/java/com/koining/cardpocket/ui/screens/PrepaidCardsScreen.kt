@@ -26,7 +26,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.koining.cardpocket.R
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Remove
@@ -323,7 +325,7 @@ fun PrepaidCardsScreen(
                                     )
                                     LuminousPillButton(
                                         text = "删除",
-                                        leadingIcon = Icons.Filled.DeleteOutline,
+                                        leadingIcon = ImageVector.vectorResource(id = R.drawable.ic_remove_circle),
                                         textColor = MaterialTheme.colorScheme.error,
                                         height = 36.dp,
                                         modifier = Modifier.weight(1f),

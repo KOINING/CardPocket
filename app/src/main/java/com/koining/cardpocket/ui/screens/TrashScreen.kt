@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.koining.cardpocket.R
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -153,7 +155,7 @@ fun TrashScreen(
                                     )
                                     com.koining.cardpocket.ui.components.LuminousPillButton(
                                         text = "彻底删除",
-                                        leadingIcon = Icons.Filled.DeleteForever,
+                                        leadingIcon = ImageVector.vectorResource(id = R.drawable.ic_remove_circle),
                                         textColor = MaterialTheme.colorScheme.error,
                                         isPrimaryBold = true,
                                         showSubtleBorder = true,
