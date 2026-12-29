@@ -611,13 +611,16 @@ private fun RenderAppScreen(
                 onSave = viewModel::saveLedgerEntry,
                 onDelete = viewModel::deleteLedgerEntry,
                 onOpenSubscriptions = { viewModel.navigateTo(AppScreen.Subscriptions) },
-                onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) }
+                onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) },
+                aiConfig = uiState.aiConfig,
+                onOpenAiSettings = { viewModel.navigateTo(AppScreen.AiSettings) }
             )
         }
 
         AppScreen.StressToy -> {
             com.koining.cardpocket.ui.screens.StressToyScreen(
-                onBack = { viewModel.navigateBack() }
+                onBack = { viewModel.navigateBack() },
+                aiConfig = uiState.aiConfig
             )
         }
 

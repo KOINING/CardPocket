@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -98,7 +99,8 @@ private const val KEY_FISH_COUNT = "wooden_fish_count"
 
 @Composable
 fun StressToyScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    aiConfig: com.koining.cardpocket.data.AiConfig = com.koining.cardpocket.data.AiConfig()
 ) {
     val isDark = LocalIsDarkTheme.current
     val scrollState = rememberScrollState()
@@ -172,7 +174,7 @@ fun StressToyScreen(
                 }
 
                 when (mode) {
-                    ToyMode.WOODEN_FISH -> WoodenFishSection(isDark = isDark)
+                    ToyMode.WOODEN_FISH -> WoodenFishSection(isDark = isDark, aiConfig = aiConfig)
                     ToyMode.DICE -> DiceRollerSection(isDark = isDark)
                     ToyMode.COIN -> CoinFlipSection(isDark = isDark)
                 }
@@ -184,6 +186,8 @@ fun StressToyScreen(
 }
 
 private const val KEY_FISH_DAILY_PREFIX = "wooden_fish_daily_"
+private const val KEY_FISH_ZEN_QUOTE = "wooden_fish_zen_quote"
+private const val KEY_FISH_ZEN_DATE = "wooden_fish_zen_date"
 
 private fun loadMonthMeritCounts(
     prefs: android.content.SharedPreferences,
@@ -199,14 +203,19 @@ private fun loadMonthMeritCounts(
 }
 
 @Composable
-private fun WoodenFishSection(isDark: Boolean) {
+private fun WoodenFishSection(
+    isDark: Boolean,
+    aiConfig: com.koining.cardpocket.data.AiConfig = com.koining.cardpocket.data.AiConfig()
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences(TOY_PREFS, Context.MODE_PRIVATE) }
 
     val today = remember { java.time.LocalDate.now() }
-    val todayKey = remember(today) { KEY_FISH_DAILY_PREFIX + today.toString() }
+    val todayStr = remember(today) { today.toString() }
+    val todayKey = remember(today) { KEY_FISH_DAILY_PREFIX + todayStr }
+    val aiReady = remember(aiConfig) { com.koining.cardpocket.data.ToolsAiHelper.isAiReady(aiConfig) }
 
     var count by remember { mutableIntStateOf(prefs.getInt(KEY_FISH_COUNT, 0)) }
     var todayCount by remember { mutableIntStateOf(prefs.getInt(todayKey, 0)) }
@@ -214,6 +223,44 @@ private fun WoodenFishSection(isDark: Boolean) {
     var selectedDate by remember { mutableStateOf(today) }
     var monthCounts by remember(displayedMonth, todayCount) {
         mutableStateOf(loadMonthMeritCounts(prefs, displayedMonth))
+    }
+
+    var zenQuote by remember {
+        val savedDate = prefs.getString(KEY_FISH_ZEN_DATE, null)
+        val savedQuote = if (savedDate == todayStr) prefs.getString(KEY_FISH_ZEN_QUOTE, null) else null
+        mutableStateOf(savedQuote.orEmpty())
+    }
+    var zenLoading by remember { mutableStateOf(false) }
+
+    val fetchZenQuote: (Int, Int) -> Unit = { tCount, total ->
+        if (!zenLoading) {
+            if (aiReady) {
+                zenLoading = true
+                scope.launch {
+                    val res = com.koining.cardpocket.data.ToolsAiHelper.generateWoodenFishZenQuote(
+                        config = aiConfig,
+                        todayCount = tCount,
+                        totalCount = total
+                    )
+                    zenLoading = false
+                    val next = res.getOrElse {
+                        com.koining.cardpocket.data.ToolsAiHelper.pickLocalZenQuote(tCount + total)
+                    }
+                    zenQuote = next
+                    prefs.edit()
+                        .putString(KEY_FISH_ZEN_QUOTE, next)
+                        .putString(KEY_FISH_ZEN_DATE, todayStr)
+                        .apply()
+                }
+            } else {
+                val next = com.koining.cardpocket.data.ToolsAiHelper.pickLocalZenQuote(tCount + total)
+                zenQuote = next
+                prefs.edit()
+                    .putString(KEY_FISH_ZEN_QUOTE, next)
+                    .putString(KEY_FISH_ZEN_DATE, todayStr)
+                    .apply()
+            }
+        }
     }
 
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -293,6 +340,9 @@ private fun WoodenFishSection(isDark: Boolean) {
                                 .apply()
                             if (displayedMonth == java.time.YearMonth.from(today)) {
                                 monthCounts = loadMonthMeritCounts(prefs, displayedMonth)
+                            }
+                            if (todayCount == 36 || todayCount % 108 == 0) {
+                                fetchZenQuote(todayCount, count)
                             }
 
                             val phrase = meritPhrases[Random.nextInt(meritPhrases.size)]
@@ -411,6 +461,58 @@ private fun WoodenFishSection(isDark: Boolean) {
                     leadingIcon = Icons.Filled.Refresh,
                     height = 40.dp,
                     onClick = { showResetConfirm = true }
+                )
+            }
+        }
+
+        // Daily Zen Quote / De-stress whisper card (AI when enabled, silent local fallback)
+        LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFFE7C896) else Color(0xFF9C6B32),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (aiReady) "今日禅语 · AI" else "今日禅语",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = if (zenLoading) "生成中..." else if (zenQuote.isBlank()) "求一句" else "换一句",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDark) Color(0xFFE7C896) else Color(0xFF8C5F2C),
+                        modifier = Modifier.clickable(enabled = !zenLoading) {
+                            fetchZenQuote(todayCount.coerceAtLeast(1), count.coerceAtLeast(1))
+                        }
+                    )
+                }
+                Text(
+                    text = zenQuote.ifBlank { "今日每满 36 / 108 次敲击自动生成一句寄语，也可轻点右上角「求一句」。" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (zenQuote.isBlank()) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
                 )
             }
         }
