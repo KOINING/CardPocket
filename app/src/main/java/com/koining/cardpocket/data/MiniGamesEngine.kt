@@ -13,19 +13,37 @@ object MiniGamesEngine {
         LEFT, RIGHT, UP, DOWN
     }
 
+    data class TileMove(
+        val fromRow: Int,
+        val fromCol: Int,
+        val toRow: Int,
+        val toCol: Int,
+        val merged: Boolean = false
+    )
+
     data class Game2048State(
         val board: List<List<Int>>,
         val score: Int = 0,
         val hasWon: Boolean = false,
         val isGameOver: Boolean = false,
-        val lastMerged: Boolean = false
+        val lastMerged: Boolean = false,
+        val lastMoveId: Int = 0,
+        val lastTileMoves: List<TileMove> = emptyList(),
+        val lastSpawnedCell: Pair<Int, Int>? = null
     )
 
     fun new2048Game(random: Random = Random.Default): Game2048State {
         var board = List(4) { List(4) { 0 } }
-        board = spawnRandomTile(board, random)
-        board = spawnRandomTile(board, random)
-        return Game2048State(board = board, score = 0, hasWon = false, isGameOver = false)
+        board = spawnRandomTile(board, random).first
+        val (finalBoard, spawned) = spawnRandomTile(board, random)
+        return Game2048State(
+            board = finalBoard,
+            score = 0,
+            hasWon = false,
+            isGameOver = false,
+            lastMoveId = 0,
+            lastSpawnedCell = spawned
+        )
     }
 
     fun move2048(
@@ -39,54 +57,53 @@ object MiniGamesEngine {
         var totalGain = 0
         var anyMerged = false
         val newBoard = Array(size) { IntArray(size) }
+        val moves = mutableListOf<TileMove>()
 
-        fun processLine(line: List<Int>): List<Int> {
-            val nonZero = line.filter { it != 0 }.toMutableList()
-            val merged = mutableListOf<Int>()
+        fun processLineWithCoords(coords: List<Pair<Int, Int>>) {
+            val nonZero = coords.mapNotNull { (r, c) ->
+                val v = state.board[r][c]
+                if (v != 0) Triple(r, c, v) else null
+            }
+            var targetPos = 0
             var i = 0
             while (i < nonZero.size) {
-                if (i + 1 < nonZero.size && nonZero[i] == nonZero[i + 1]) {
-                    val value = nonZero[i] * 2
-                    merged.add(value)
+                val (r1, c1, v1) = nonZero[i]
+                val (tr, tc) = coords[targetPos]
+                if (i + 1 < nonZero.size && nonZero[i + 1].third == v1) {
+                    val value = v1 * 2
+                    newBoard[tr][tc] = value
                     totalGain += value
                     anyMerged = true
+                    moves.add(TileMove(r1, c1, tr, tc, merged = true))
                     i += 2
                 } else {
-                    merged.add(nonZero[i])
+                    newBoard[tr][tc] = v1
+                    moves.add(TileMove(r1, c1, tr, tc, merged = false))
                     i += 1
                 }
+                targetPos += 1
             }
-            while (merged.size < size) {
-                merged.add(0)
-            }
-            return merged
         }
 
         when (direction) {
             MoveDirection.LEFT -> {
                 for (r in 0 until size) {
-                    val out = processLine(state.board[r])
-                    for (c in 0 until size) newBoard[r][c] = out[c]
+                    processLineWithCoords((0 until size).map { c -> r to c })
                 }
             }
             MoveDirection.RIGHT -> {
                 for (r in 0 until size) {
-                    val out = processLine(state.board[r].reversed()).reversed()
-                    for (c in 0 until size) newBoard[r][c] = out[c]
+                    processLineWithCoords((size - 1 downTo 0).map { c -> r to c })
                 }
             }
             MoveDirection.UP -> {
                 for (c in 0 until size) {
-                    val col = (0 until size).map { r -> state.board[r][c] }
-                    val out = processLine(col)
-                    for (r in 0 until size) newBoard[r][c] = out[r]
+                    processLineWithCoords((0 until size).map { r -> r to c })
                 }
             }
             MoveDirection.DOWN -> {
                 for (c in 0 until size) {
-                    val col = (0 until size).map { r -> state.board[r][c] }.reversed()
-                    val out = processLine(col).reversed()
-                    for (r in 0 until size) newBoard[r][c] = out[r]
+                    processLineWithCoords((size - 1 downTo 0).map { r -> r to c })
                 }
             }
         }
@@ -96,7 +113,7 @@ object MiniGamesEngine {
             return state.copy(lastMerged = false)
         }
 
-        val withNewTile = spawnRandomTile(movedBoard, random)
+        val (withNewTile, spawnedCell) = spawnRandomTile(movedBoard, random)
         val wonNow = state.hasWon || withNewTile.any { row -> row.any { it >= 2048 } }
         val gameOver = !canMove2048(withNewTile)
 
@@ -105,24 +122,31 @@ object MiniGamesEngine {
             score = state.score + totalGain,
             hasWon = wonNow,
             isGameOver = gameOver,
-            lastMerged = anyMerged
+            lastMerged = anyMerged,
+            lastMoveId = state.lastMoveId + 1,
+            lastTileMoves = moves,
+            lastSpawnedCell = spawnedCell
         )
     }
 
-    fun spawnRandomTile(board: List<List<Int>>, random: Random = Random.Default): List<List<Int>> {
+    fun spawnRandomTile(
+        board: List<List<Int>>,
+        random: Random = Random.Default
+    ): Pair<List<List<Int>>, Pair<Int, Int>?> {
         val emptyCells = mutableListOf<Pair<Int, Int>>()
         for (r in board.indices) {
             for (c in board[r].indices) {
                 if (board[r][c] == 0) emptyCells.add(r to c)
             }
         }
-        if (emptyCells.isEmpty()) return board
+        if (emptyCells.isEmpty()) return board to null
         val (tr, tc) = emptyCells[random.nextInt(emptyCells.size)]
         val value = if (random.nextFloat() < 0.9f) 2 else 4
-        return board.mapIndexed { r, row ->
+        val next = board.mapIndexed { r, row ->
             if (r == tr) row.mapIndexed { c, cell -> if (c == tc) value else cell }
             else row
         }
+        return next to (tr to tc)
     }
 
     fun canMove2048(board: List<List<Int>>): Boolean {

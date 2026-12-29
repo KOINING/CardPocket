@@ -113,4 +113,25 @@ class MiniGamesEngineTest {
         assertEquals(null, MiniGamesEngine.decode2048State(null))
         assertEquals(null, MiniGamesEngine.decode2048State("corrupt|data"))
     }
+
+    @Test
+    fun move2048_tracksTileOriginsMergesAndSpawnedCell() {
+        val initial = MiniGamesEngine.Game2048State(
+            board = listOf(
+                listOf(0, 2, 0, 2),
+                listOf(0, 0, 0, 4),
+                listOf(0, 0, 0, 0),
+                listOf(0, 0, 0, 0)
+            )
+        )
+        val after = MiniGamesEngine.move2048(initial, MiniGamesEngine.MoveDirection.LEFT, Random(11))
+        assertEquals(1, after.lastMoveId)
+        val row0Move = after.lastTileMoves.firstOrNull { it.toRow == 0 && it.toCol == 0 }
+        val row1Move = after.lastTileMoves.firstOrNull { it.toRow == 1 && it.toCol == 0 }
+        assertTrue(row0Move != null && row0Move.fromCol == 1 && row0Move.merged)
+        assertTrue(row1Move != null && row1Move.fromCol == 3 && !row1Move.merged)
+        assertTrue(after.lastSpawnedCell != null)
+        val (sr, sc) = after.lastSpawnedCell!!
+        assertTrue(after.board[sr][sc] == 2 || after.board[sr][sc] == 4)
+    }
 }

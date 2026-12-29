@@ -3,8 +3,8 @@ package com.koining.cardpocket.ui.screens
 import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,8 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,13 +58,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.koining.cardpocket.R
 import com.koining.cardpocket.data.MiniGamesEngine
 import com.koining.cardpocket.data.SudokuEngine
@@ -74,18 +82,62 @@ import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private enum class MiniGameEntry(
     val title: String,
     val subtitle: String,
     val iconRes: Int,
-    val accent: Color
+    val accent: Color,
+    val rules: List<String>
 ) {
-    GAME_2048("2048", "滑块合并数字挑战", R.drawable.ic_game_2048, Color(0xFFF59E0B)),
-    SCHULTE("舒尔特方格", "按序快点练专注", R.drawable.ic_game_schulte, Color(0xFF0EA5E9)),
-    MINES("折光扫雷", "首击安全与免死护盾", R.drawable.ic_game_mines, Color(0xFFEF4444)),
-    SUDOKU("极简数独", "含今日一题与草稿", R.drawable.ic_game_sudoku, Color(0xFF6366F1))
+    GAME_2048(
+        title = "2048",
+        subtitle = "滑块合并数字挑战",
+        iconRes = R.drawable.ic_game_2048,
+        accent = Color(0xFFF59E0B),
+        rules = listOf(
+            "在棋盘内上下左右滑动，所有方块会同时朝该方向滑到底并合并相同数字。",
+            "每次有效移动后，会在空位随机生成一个新的 2 或 4；凑出 2048 即通关，也可继续挑战更高分。",
+            "支持最多 3 步撤销；退出页面会自动保存当前棋局。"
+        )
+    ),
+    SCHULTE(
+        title = "舒尔特方格",
+        subtitle = "按序快点练专注",
+        iconRes = R.drawable.ic_game_schulte,
+        accent = Color(0xFF0EA5E9),
+        rules = listOf(
+            "从数字 1 开始，按从小到大的顺序依次点击到最大数字（4×4 为 16，5×5 为 25）。",
+            "尽量将视线停留在方格中央，用余光搜索目标数字，可有效锻炼专注力与视觉广度。",
+            "点击数字 1 时自动开始计时，全部点完自动记录当前难度的最佳用时。"
+        )
+    ),
+    MINES(
+        title = "折光扫雷",
+        subtitle = "首击安全与免死护盾",
+        iconRes = R.drawable.ic_game_mines,
+        accent = Color(0xFFEF4444),
+        rules = listOf(
+            "首次点击必然安全（排除点击格及周围 8 格），数字表示其周围 8 格内隐藏的地雷数。",
+            "可通过上方胶囊切换「翻开 / 插旗」模式，或在翻开模式下长按格子插旗。",
+            "点击已翻开的数字格时，若周围已插旗数等于该数字，会自动翻开其余未插旗邻居（智能排雷）。",
+            "默认开启 1 次「免死护盾」，首次误踩地雷会自动挡下并插旗标记；退出自动存档。"
+        )
+    ),
+    SUDOKU(
+        title = "极简数独",
+        subtitle = "含今日一题与草稿",
+        iconRes = R.drawable.ic_game_sudoku,
+        accent = Color(0xFF6366F1),
+        rules = listOf(
+            "每行、每列以及每个粗线宫格内，数字 1~9（6×6 为 1~6）都必须恰好出现一次。",
+            "开启「草稿」可在空格内标记候选数字；填入正确正式数字时会自动清理同行同列同宫对应草稿。",
+            "每局提供 3 次容错与 3 次提示；「今日一题」每日按日期生成固定题，可累计连续打卡天数。"
+        )
+    )
 }
 
 private const val MINI_GAMES_PREFS = "cardpocket_mini_games_prefs"
@@ -102,14 +154,17 @@ fun MiniGamesScreen(
     val prefs = remember { context.getSharedPreferences(MINI_GAMES_PREFS, Context.MODE_PRIVATE) }
     var activeGame by remember { mutableStateOf<MiniGameEntry?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var showRulesDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeGame != null) {
+        showRulesDialog = false
         activeGame = null
         refreshTick++
     }
 
     val scrollState = rememberScrollState()
     LaunchedEffect(activeGame) {
+        showRulesDialog = false
         scrollState.scrollTo(0)
     }
     val scrollFraction by remember {
@@ -126,12 +181,25 @@ fun MiniGamesScreen(
                     scrollFraction = scrollFraction,
                     onBack = {
                         if (activeGame != null) {
+                            showRulesDialog = false
                             activeGame = null
                             refreshTick++
                         } else {
                             onBack()
                         }
-                    }
+                    },
+                    actions = if (activeGame != null) {
+                        {
+                            IconButton(onClick = { showRulesDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                    contentDescription = "游戏规则",
+                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    } else null
                 )
             }
         ) {
@@ -227,6 +295,83 @@ fun MiniGamesScreen(
                 }
 
                 Spacer(modifier = Modifier.height(36.dp))
+            }
+        }
+
+        val currentGame = activeGame
+        if (showRulesDialog && currentGame != null) {
+            MiniGameRulesDialog(
+                entry = currentGame,
+                onDismiss = { showRulesDialog = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniGameRulesDialog(
+    entry: MiniGameEntry,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        LiquidGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(entry.iconRes),
+                        contentDescription = entry.title,
+                        tint = entry.accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Text(
+                        text = "${entry.title} · 游戏规则",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    entry.rules.forEachIndexed { idx, line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "${idx + 1}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = entry.accent
+                            )
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                lineHeight = 19.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    LuminousPillButton(
+                        text = "知道了",
+                        height = 38.dp,
+                        onClick = onDismiss
+                    )
+                }
             }
         }
     }
@@ -488,25 +633,64 @@ private fun Game2048Section(
                     }
                     .padding(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val gap: Dp = 8.dp
+                    val cellSize: Dp = (maxWidth - gap * 3) / 4
+                    val stepPx = with(LocalDensity.current) { (cellSize + gap).toPx() }
+                    val emptyBg = if (isDark) Color(0xFF25252B) else Color(0xFFDCE0EA)
+
+                    // Base static 4x4 empty slots
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        for (r in 0 until 4) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(gap)
+                            ) {
+                                for (c in 0 until 4) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(emptyBg)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Moving tile layer (keyed per move & target slot so untouched tiles never jitter)
+                    val moveMap = remember(gameState.lastMoveId, gameState.lastTileMoves) {
+                        gameState.lastTileMoves.associateBy { it.toRow to it.toCol }
+                    }
                     for (r in 0 until 4) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            for (c in 0 until 4) {
-                                val value = gameState.board[r][c]
+                        for (c in 0 until 4) {
+                            val value = gameState.board[r][c]
+                            if (value > 0) {
+                                val move = moveMap[r to c]
+                                val isSpawned = gameState.lastSpawnedCell == (r to c)
+                                val dxPx = if (move != null) (move.fromCol - move.toCol) * stepPx else 0f
+                                val dyPx = if (move != null) (move.fromRow - move.toRow) * stepPx else 0f
+                                val merged = move?.merged == true
+                                val baseX = (cellSize + gap) * c
+                                val baseY = (cellSize + gap) * r
+
                                 Game2048Tile(
                                     value = value,
                                     isDark = isDark,
+                                    moveId = gameState.lastMoveId,
+                                    startOffsetX = dxPx,
+                                    startOffsetY = dyPx,
+                                    isMerged = merged,
+                                    isSpawned = isSpawned,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
+                                        .offset(x = baseX, y = baseY)
+                                        .size(cellSize)
                                 )
                             }
                         }
@@ -574,29 +758,55 @@ private fun Game2048Section(
 private fun Game2048Tile(
     value: Int,
     isDark: Boolean,
+    moveId: Int,
+    startOffsetX: Float,
+    startOffsetY: Float,
+    isMerged: Boolean,
+    isSpawned: Boolean,
     modifier: Modifier = Modifier
 ) {
     val (bgColor, textColor) = tileColors(value, isDark)
-    val animatedBg by animateColorAsState(
-        targetValue = bgColor,
-        animationSpec = tween(durationMillis = 120),
-        label = "tile_bg"
-    )
-    val popScale = remember { Animatable(if (value > 0) 1f else 0.96f) }
-    LaunchedEffect(value) {
-        if (value > 0) {
-            popScale.snapTo(0.86f)
-            popScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.55f,
-                    stiffness = Spring.StiffnessMedium
-                )
-            )
+    val offsetX = remember { Animatable(0f) }
+    val offsetY = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+
+    LaunchedEffect(moveId, value, startOffsetX, startOffsetY, isMerged, isSpawned) {
+        val hasSlide = startOffsetX != 0f || startOffsetY != 0f
+        if (hasSlide) {
+            offsetX.snapTo(startOffsetX)
+            offsetY.snapTo(startOffsetY)
+            launch {
+                offsetX.animateTo(0f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+            }
+            launch {
+                offsetY.animateTo(0f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+            }
         } else {
-            popScale.snapTo(0.96f)
+            offsetX.snapTo(0f)
+            offsetY.snapTo(0f)
+        }
+
+        when {
+            isSpawned -> {
+                scale.snapTo(0.25f)
+                delay(if (moveId > 0) 65L else 0L)
+                scale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+                )
+            }
+            isMerged -> {
+                delay(if (hasSlide) 70L else 0L)
+                scale.snapTo(1.13f)
+                scale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+                )
+            }
+            else -> scale.snapTo(1f)
         }
     }
+
     val fontSize = when {
         value >= 1024 -> 18.sp
         value >= 128 -> 22.sp
@@ -605,21 +815,20 @@ private fun Game2048Tile(
 
     Box(
         modifier = modifier
-            .scale(popScale.value)
+            .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
+            .scale(scale.value)
             .clip(RoundedCornerShape(12.dp))
-            .background(animatedBg),
+            .background(bgColor),
         contentAlignment = Alignment.Center
     ) {
-        if (value > 0) {
-            Text(
-                text = value.toString(),
-                fontSize = fontSize,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                color = textColor,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = value.toString(),
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            color = textColor,
+            maxLines = 1
+        )
     }
 }
 
