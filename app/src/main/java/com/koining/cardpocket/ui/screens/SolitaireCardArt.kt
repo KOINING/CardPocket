@@ -708,18 +708,6 @@ internal fun SolitairePerkArtCard(
                     }
                     drawPath(outerDiamond, color = lockedTint.second.copy(alpha = 0.72f))
                     drawPath(outerDiamond, color = accentFaint, style = Stroke(width = 1.2f))
-
-                    drawCircle(
-                        color = Color(0xFFF5F2EB).copy(alpha = 0.14f),
-                        radius = mr * 0.78f,
-                        center = Offset(cx, cy)
-                    )
-                    drawCircle(
-                        color = Color(0xFFF5F2EB).copy(alpha = 0.40f),
-                        radius = mr * 0.78f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.1f)
-                    )
                 }
 
                 // Crisp geometric question mark centered in medallion

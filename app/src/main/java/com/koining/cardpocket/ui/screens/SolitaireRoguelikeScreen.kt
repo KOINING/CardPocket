@@ -3,12 +3,18 @@ package com.koining.cardpocket.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,6 +32,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -146,6 +154,8 @@ internal const val KEY_SOLITAIRE_CARD_BACK = "solitaire_roguelike_card_back"
 internal const val KEY_SOLITAIRE_GUIDE_DONE = "solitaire_roguelike_guide_done"
 internal const val KEY_SOLITAIRE_BGM_TRACK = "solitaire_roguelike_bgm_track"
 internal const val KEY_SOLITAIRE_BGM_VOLUME = "solitaire_roguelike_bgm_volume"
+internal const val KEY_SOLITAIRE_CUSTOM_BGM_URI = "solitaire_roguelike_custom_bgm_uri"
+internal const val KEY_SOLITAIRE_CUSTOM_BGM_NAME = "solitaire_roguelike_custom_bgm_name"
 internal const val KEY_SOLITAIRE_SFX_ENABLED = "solitaire_roguelike_sfx_enabled"
 internal const val KEY_SOLITAIRE_LIMIT_RESHUFFLE = "solitaire_roguelike_limit_reshuffle"
 
@@ -248,14 +258,46 @@ internal fun SolitaireRoguelikeScreen(
     var bgmVolume by remember {
         mutableStateOf(prefs.getFloat(KEY_SOLITAIRE_BGM_VOLUME, 0.50f).coerceIn(0f, 1f))
     }
+    var customBgmUri by remember {
+        mutableStateOf(prefs.getString(KEY_SOLITAIRE_CUSTOM_BGM_URI, null)?.let { runCatching { Uri.parse(it) }.getOrNull() })
+    }
+    var customBgmName by remember {
+        mutableStateOf(prefs.getString(KEY_SOLITAIRE_CUSTOM_BGM_NAME, null))
+    }
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val displayName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "已导入音频"
+            customBgmUri = uri
+            customBgmName = displayName
+            bgmTrack = SolitaireBgmTrack.CUSTOM
+            lastActiveBgmTrack = SolitaireBgmTrack.CUSTOM
+            prefs.edit()
+                .putString(KEY_SOLITAIRE_CUSTOM_BGM_URI, uri.toString())
+                .putString(KEY_SOLITAIRE_CUSTOM_BGM_NAME, displayName)
+                .putString(KEY_SOLITAIRE_BGM_TRACK, SolitaireBgmTrack.CUSTOM.name)
+                .apply()
+        }
+    }
     val bgmPlayer = remember { SolitaireBgmPlayer() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(bgmTrack, bgmVolume) {
+    LaunchedEffect(bgmTrack, bgmVolume, customBgmUri) {
         if (bgmTrack != SolitaireBgmTrack.OFF) {
             lastActiveBgmTrack = bgmTrack
         }
         bgmPlayer.setVolume(bgmVolume)
-        bgmPlayer.play(bgmTrack)
+        bgmPlayer.play(bgmTrack, context = context, customUri = customBgmUri)
     }
     val toggleQuickMute: () -> Unit = {
         val next = if (bgmTrack == SolitaireBgmTrack.OFF) lastActiveBgmTrack else SolitaireBgmTrack.OFF
@@ -421,6 +463,10 @@ internal fun SolitaireRoguelikeScreen(
                     SolitaireRoute.SETUP -> SolitaireSetupScene(
                         meta = meta,
                         cardBackColor = resolvedBackColor,
+                        feltTopColor = tableTheme.resolveForStage(run.stage).top.let { c ->
+                            val dim = if (isDark) 0.78f else 1f
+                            Color(c.red * dim, c.green * dim, c.blue * dim, 1f)
+                        },
                         selectedDeck = selectedDeck,
                         limitReshuffles = limitReshuffles,
                         onToggleLimitReshuffles = {
@@ -1006,36 +1052,39 @@ internal fun SolitaireRoguelikeScreen(
             SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.88f)) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "背景音乐",
+                        text = "音频设置",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = SolitaireInkDark
                     )
-                    Text(
-                        text = "原创合成轻音乐 · 营造《solitaire(ish)》同款松弛牌桌氛围",
-                        fontSize = 11.sp,
-                        color = SolitaireMutedInk
-                    )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SolitaireBgmTrack.entries.forEach { t ->
                             val selected = bgmTrack == t
+                            val isCustom = t == SolitaireBgmTrack.CUSTOM
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (selected) SolitaireInkDark else SolitaireChipSoft.copy(alpha = 0.72f))
                                     .clickable {
-                                        bgmTrack = t
-                                        prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, t.name).apply()
+                                        if (isCustom && customBgmUri == null) {
+                                            audioPickerLauncher.launch(arrayOf("audio/*"))
+                                        } else {
+                                            bgmTrack = t
+                                            prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, t.name).apply()
+                                        }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
                                     Text(
                                         text = t.title,
                                         fontSize = 13.sp,
@@ -1043,12 +1092,30 @@ internal fun SolitaireRoguelikeScreen(
                                         color = if (selected) SolitaireGlowYellow else SolitaireInkDark
                                     )
                                     Text(
-                                        text = t.subtitle,
+                                        text = if (isCustom) (customBgmName ?: "点击导入本地音频") else t.subtitle,
                                         fontSize = 10.sp,
-                                        color = if (selected) Color.White.copy(alpha = 0.76f) else SolitaireMutedInk
+                                        color = if (selected) Color.White.copy(alpha = 0.76f) else SolitaireMutedInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (selected) {
+                                if (isCustom) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) SolitaireGlowYellow else SolitaireInkDark)
+                                            .clickable { audioPickerLauncher.launch(arrayOf("audio/*")) }
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (customBgmUri == null) "导入" else "更换",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) SolitaireInkDark else SolitaireGlowYellow
+                                        )
+                                    }
+                                } else if (selected) {
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = null,
@@ -1059,60 +1126,93 @@ internal fun SolitaireRoguelikeScreen(
                             }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("音量", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
-                            Text("${(bgmVolume * 100).roundToInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireMutedInk)
-                        }
-                        Slider(
-                            value = bgmVolume,
-                            onValueChange = { v ->
-                                bgmVolume = v
-                                prefs.edit().putFloat(KEY_SOLITAIRE_BGM_VOLUME, v).apply()
-                            },
-                            enabled = bgmTrack != SolitaireBgmTrack.OFF,
-                            colors = SliderDefaults.colors(
-                                thumbColor = SolitaireInkDark,
-                                activeTrackColor = SolitaireInkDark,
-                                inactiveTrackColor = SolitaireChipSoft
-                            )
-                        )
-                    }
-                    Row(
+
+                    // Audio Controls Section: Custom Tactile Volume Slider + SFX Toggle grouped together
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SolitaireChipSoft.copy(alpha = 0.72f))
-                            .clickable {
-                                sfxEnabled = !sfxEnabled
-                                prefs.edit().putBoolean(KEY_SOLITAIRE_SFX_ENABLED, sfxEnabled).apply()
-                                if (sfxEnabled) sfxPlayer.play(SolitaireSfx.STACK)
-                            }
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SolitaireChipSoft.copy(alpha = 0.56f))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("操作音效（SFX）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
-                            Text("发牌、叠牌、重洗、出售与计分音效", fontSize = 10.sp, color = SolitaireMutedInk)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (sfxEnabled) SolitaireInkDark else Color(0xFFD6CEC0))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (sfxEnabled) "已开启" else "已关闭",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (sfxEnabled) SolitaireGlowYellow else SolitaireMutedInk
+                        val sliderEnabled = bgmTrack != SolitaireBgmTrack.OFF
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "音乐音量",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (sliderEnabled) SolitaireInkDark else SolitaireMutedInk
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (sliderEnabled) SolitaireInkDark else Color(0xFFD6CEC0))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${(bgmVolume * 100).roundToInt()}%",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = if (sliderEnabled) SolitaireGlowYellow else SolitaireMutedInk
+                                    )
+                                }
+                            }
+                            SolitaireVolumeSlider(
+                                value = bgmVolume,
+                                enabled = sliderEnabled,
+                                onValueChange = { v ->
+                                    val clamped = v.coerceIn(0f, 1f)
+                                    bgmVolume = clamped
+                                    prefs.edit().putFloat(KEY_SOLITAIRE_BGM_VOLUME, clamped).apply()
+                                }
                             )
                         }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.8.dp)
+                                .background(Color.Black.copy(alpha = 0.08f))
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    sfxEnabled = !sfxEnabled
+                                    prefs.edit().putBoolean(KEY_SOLITAIRE_SFX_ENABLED, sfxEnabled).apply()
+                                    if (sfxEnabled) sfxPlayer.play(SolitaireSfx.STACK)
+                                },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("操作音效", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                                Text("发牌、叠牌、重洗、出售与计分音效", fontSize = 10.sp, color = SolitaireMutedInk)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (sfxEnabled) SolitaireInkDark else Color(0xFFD6CEC0))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (sfxEnabled) "已开启" else "已关闭",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (sfxEnabled) SolitaireGlowYellow else SolitaireMutedInk
+                                )
+                            }
+                        }
                     }
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         SolitaireDialogButton(text = "完成", onClick = { showMusicDialog = false })
                     }
@@ -1307,18 +1407,18 @@ private fun SolitaireLobbyScene(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top minimal bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onExit)
+        // Top bar: Back (left), Stats pill (center), vertical action buttons (right)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.align(Alignment.TopStart)) {
+                LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onExit)
+            }
             Row(
                 modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .height(40.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.24f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1337,10 +1437,14 @@ private fun SolitaireLobbyScene(
                 Text("·", color = Color.White.copy(alpha = 0.5f))
                 Text("徽记 ${meta.metaCoins}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireGlowYellow)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.align(Alignment.TopEnd),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 LobbyIconPill(
                     icon = if (bgmMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
-                    desc = "背景音乐",
+                    desc = "音频设置",
                     onClick = onOpenMusic
                 )
                 LobbyIconPill(icon = Icons.Filled.Palette, desc = "外观主题", onClick = onOpenTheme)
@@ -1485,6 +1589,88 @@ internal fun LobbyIconPill(icon: ImageVector, desc: String, onClick: () -> Unit)
 }
 
 @Composable
+private fun SolitaireVolumeSlider(
+    value: Float,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val clamped = value.coerceIn(0f, 1f)
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    onValueChange((offset.x / w).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    onValueChange((change.position.x / w).coerceIn(0f, 1f))
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val trackHeight = 10.dp
+        val thumbSize = 22.dp
+        val maxOffset = (maxWidth - thumbSize).coerceAtLeast(0.dp)
+        // Recessed pill track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(if (enabled) Color(0xFFD6CEC0) else Color(0xFFDFD9CD).copy(alpha = 0.65f))
+                .border(0.6.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+        )
+        // Active fill track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(clamped)
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(
+                    if (enabled) {
+                        Brush.horizontalGradient(listOf(SolitaireInkDark, Color(0xFF343D39)))
+                    } else {
+                        Brush.horizontalGradient(listOf(Color(0xFFA8A29E), Color(0xFFA8A29E)))
+                    }
+                )
+        )
+        // Tactile circular thumb with golden accent center
+        Box(
+            modifier = Modifier
+                .offset(x = maxOffset * clamped)
+                .size(thumbSize)
+                .shadow(elevation = if (enabled) 2.dp else 0.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(if (enabled) SolitaireInkDark else Color(0xFFA8A29E))
+                .border(
+                    width = 2.dp,
+                    color = if (enabled) SolitaireGlowYellow else SolitairePaperSurface,
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (enabled) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(SolitaireGlowYellow)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LobbyPrimaryButton(
     title: String,
     subtitle: String,
@@ -1580,6 +1766,7 @@ private fun LobbySecondaryTile(
 private fun SolitaireSetupScene(
     meta: SolitaireRoguelikeEngine.MetaProgress,
     cardBackColor: Color,
+    feltTopColor: Color,
     selectedDeck: SolitaireRoguelikeEngine.StarterDeck,
     limitReshuffles: Boolean,
     onToggleLimitReshuffles: () -> Unit,
@@ -1587,27 +1774,25 @@ private fun SolitaireSetupScene(
     onStart: () -> Unit,
     onBack: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .stableStatusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
-            Text("选择起始牌组", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        }
+    val listScroll = rememberScrollState()
+    val scrollFraction by remember {
+        derivedStateOf { (listScroll.value / 72f).coerceIn(0f, 1f) }
+    }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Scrollable full-bleed deck list
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(listScroll)
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Spacer(
+                modifier = Modifier
+                    .stableStatusBarsPadding()
+                    .height(66.dp)
+            )
             SolitaireRoguelikeEngine.StarterDeck.entries.forEach { deck ->
                 val active = selectedDeck == deck
                 Row(
@@ -1692,15 +1877,58 @@ private fun SolitaireSetupScene(
                 Text("初始变色 ${meta.starterFlips}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("初始金币 ${meta.starterCoins}", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.SemiBold)
             }
+
+            Spacer(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .height(104.dp)
+            )
         }
 
-        LobbyPrimaryButton(
-            title = "发牌开局",
-            subtitle = "使用「${selectedDeck.title}」挑战第 1 关",
-            bg = Color(0xFF1F2422),
-            accent = SolitaireGlowYellow,
-            onClick = onStart
-        )
+        // Smooth 6-stop eased frosted header overlay on scroll (no hard cut line)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to feltTopColor.copy(alpha = 0.96f * scrollFraction + 0.10f * (1f - scrollFraction)),
+                        0.48f to feltTopColor.copy(alpha = 0.92f * scrollFraction),
+                        0.68f to feltTopColor.copy(alpha = 0.68f * scrollFraction),
+                        0.82f to feltTopColor.copy(alpha = 0.36f * scrollFraction),
+                        0.93f to feltTopColor.copy(alpha = 0.12f * scrollFraction),
+                        1.0f to Color.Transparent
+                    )
+                )
+                .stableStatusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
+                Text("选择起始牌组", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+
+        // Floating bottom Start button
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            LobbyPrimaryButton(
+                title = "发牌开局",
+                subtitle = "使用「${selectedDeck.title}」挑战第 1 关",
+                bg = Color(0xFF1F2422),
+                accent = SolitaireGlowYellow,
+                onClick = onStart
+            )
+        }
     }
 }
 
@@ -1754,6 +1982,8 @@ private fun SolitaireTableScene(
     var tableauWidthPx by remember { mutableStateOf(0f) }
     var wasteLeftPx by remember { mutableStateOf(0f) }
     var wasteWidthPx by remember { mutableStateOf(0f) }
+    var isAnyWasteDragging by remember { mutableStateOf(false) }
+    var activeDragCol by remember { mutableStateOf<Int?>(null) }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -1967,7 +2197,8 @@ private fun SolitaireTableScene(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(82.dp),
+                .height(82.dp)
+                .zIndex(if (isAnyWasteDragging) 25f else 6f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2155,7 +2386,10 @@ private fun SolitaireTableScene(
                             }
                             .pointerInput(wasteTop.id, tableauLeftPx, tableauWidthPx, wasteLeftPx, wasteWidthPx) {
                                 detectDragGestures(
-                                    onDragStart = { isDraggingWaste = true },
+                                    onDragStart = {
+                                        isDraggingWaste = true
+                                        isAnyWasteDragging = true
+                                    },
                                     onDrag = { change, dragAmount ->
                                         change.consume()
                                         wasteDragX += dragAmount.x
@@ -2165,6 +2399,7 @@ private fun SolitaireTableScene(
                                         val dx = wasteDragX
                                         val dy = wasteDragY
                                         isDraggingWaste = false
+                                        isAnyWasteDragging = false
                                         wasteDragX = 0f
                                         wasteDragY = 0f
                                         if (dy > 28f && tableauWidthPx > 0f) {
@@ -2175,6 +2410,7 @@ private fun SolitaireTableScene(
                                     },
                                     onDragCancel = {
                                         isDraggingWaste = false
+                                        isAnyWasteDragging = false
                                         wasteDragX = 0f
                                         wasteDragY = 0f
                                     }
@@ -2232,6 +2468,7 @@ private fun SolitaireTableScene(
                         run.perks.forEach { perk ->
                             val isTriggered = perk in preview.triggeredPerks
                             val isBeingDragged = draggedPerk == perk
+                            val isSlotHidden = isBeingDragged || returningPerk == perk
                             var cardOriginInTable by remember(perk) { mutableStateOf(Offset.Zero) }
                             val refund = (perk.cost / 2).coerceAtLeast(2)
                             val liftDp by androidx.compose.animation.core.animateDpAsState(
@@ -2239,6 +2476,8 @@ private fun SolitaireTableScene(
                                 animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
                                 label = "perk_slot_lift"
                             )
+                            val topPadPx = with(density) { 11.dp.toPx() }
+                            val liftPx = with(density) { liftDp.toPx() }
                             Box(
                                 modifier = Modifier
                                     .width(44.dp)
@@ -2246,7 +2485,8 @@ private fun SolitaireTableScene(
                                     .padding(top = 11.dp)
                                     .zIndex(if (isTriggered) 3f else 0f)
                                     .onGloballyPositioned { coords ->
-                                        cardOriginInTable = coords.positionInRoot() - tableOriginInRoot
+                                        val p = coords.positionInRoot() - tableOriginInRoot
+                                        cardOriginInTable = Offset(p.x, p.y + topPadPx + liftPx)
                                     }
                                     .pointerInput(perk, run.perks.size) {
                                         detectDragGestures(
@@ -2291,9 +2531,9 @@ private fun SolitaireTableScene(
                                                             returnProgress.snapTo(0f)
                                                             returnProgress.animateTo(
                                                                 targetValue = 1f,
-                                                                animationSpec = spring(
-                                                                    dampingRatio = 0.68f,
-                                                                    stiffness = if (fastMode) 760f else 420f
+                                                                animationSpec = tween(
+                                                                    durationMillis = if (fastMode) 140 else 220,
+                                                                    easing = FastOutSlowInEasing
                                                                 )
                                                             )
                                                             returningPerk = null
@@ -2308,13 +2548,14 @@ private fun SolitaireTableScene(
                                             }
                                         )
                                     }
-                                    .clickable(enabled = !isBeingDragged) { onInspectPerk(perk) }
+                                    .clickable(enabled = !isSlotHidden) { onInspectPerk(perk) }
                             ) {
-                                if (isBeingDragged) {
-                                    // Subtle ghost outline left behind while dragging
+                                if (isSlotHidden) {
+                                    // Subtle ghost outline left behind while dragging / returning
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
+                                            .offset(y = liftDp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(Color.Black.copy(alpha = 0.22f))
                                             .border(
@@ -2392,6 +2633,7 @@ private fun SolitaireTableScene(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .zIndex(if (activeDragCol != null) 25f else 2f)
                 .onGloballyPositioned { coords ->
                     tableauLeftPx = coords.positionInRoot().x
                     tableauWidthPx = coords.size.width.toFloat()
@@ -2464,13 +2706,14 @@ private fun SolitaireTableScene(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(9.dp))
+                            .zIndex(if (activeDragCol == c) 20f else 0f)
                             .background(
-                                when {
+                                color = when {
                                     isLockedCol -> Color(0xFFEF4444).copy(alpha = 0.16f)
                                     canDropHere -> SolitaireGlowYellow.copy(alpha = 0.16f)
                                     else -> Color.Black.copy(alpha = 0.10f)
-                                }
+                                },
+                                shape = RoundedCornerShape(9.dp)
                             )
                             .border(if (canDropHere || isLockedCol) 1.5.dp else 0.dp, colGlow, RoundedCornerShape(9.dp))
                             .clickable(
@@ -2618,7 +2861,10 @@ private fun SolitaireTableScene(
                                                 if (canDragCard) {
                                                     Modifier.pointerInput(card.id, c, r, colPitchPx, run.perks) {
                                                         detectDragGestures(
-                                                            onDragStart = { isDraggingCard = true },
+                                                            onDragStart = {
+                                                                isDraggingCard = true
+                                                                activeDragCol = c
+                                                            },
                                                             onDrag = { change, dragAmount ->
                                                                 change.consume()
                                                                 cardDragX += dragAmount.x
@@ -2627,6 +2873,7 @@ private fun SolitaireTableScene(
                                                             onDragEnd = {
                                                                 val dx = cardDragX
                                                                 isDraggingCard = false
+                                                                if (activeDragCol == c) activeDragCol = null
                                                                 cardDragX = 0f
                                                                 cardDragY = 0f
                                                                 if (colPitchPx > 0f) {
@@ -2645,6 +2892,7 @@ private fun SolitaireTableScene(
                                                             },
                                                             onDragCancel = {
                                                                 isDraggingCard = false
+                                                                if (activeDragCol == c) activeDragCol = null
                                                                 cardDragX = 0f
                                                                 cardDragY = 0f
                                                             }
@@ -2962,15 +3210,15 @@ private fun SolitaireTableScene(
                     .background(
                         Brush.horizontalGradient(
                             colors = if (isOverSellZone) {
-                                listOf(Color(0xFFDC2626), Color(0xFFB91C1C))
+                                listOf(Color(0xFFA44A4D), Color(0xFF84373B))
                             } else {
                                 listOf(Color(0xFF1F2422).copy(alpha = 0.88f), Color(0xFF2B2523).copy(alpha = 0.88f))
                             }
                         )
                     )
                     .border(
-                        width = if (isOverSellZone) 2.dp else 1.2.dp,
-                        color = if (isOverSellZone) SolitaireGlowYellow else Color.White.copy(alpha = 0.38f),
+                        width = if (isOverSellZone) 1.6.dp else 1.2.dp,
+                        color = if (isOverSellZone) SolitaireGlowYellow.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.34f),
                         shape = RoundedCornerShape(16.dp)
                     ),
                 contentAlignment = Alignment.Center
