@@ -220,4 +220,133 @@ class SolitaireRoguelikeEngineTest {
         assertEquals(1, redrawn.handsLeft)
         assertTrue(redrawn.tableau.any { it.isNotEmpty() })
     }
+
+    @Test
+    fun shopLock_escalatesCostPersistsAcrossRerollAndClearsOnBuy() {
+        val offers = listOf(
+            SolitaireRoguelikeEngine.ShopOffer(id = "o1", perk = SolitaireRoguelikeEngine.PerkId.RED_BOOST, cost = 4),
+            SolitaireRoguelikeEngine.ShopOffer(id = "o2", perk = SolitaireRoguelikeEngine.PerkId.BLACK_BOOST, cost = 4),
+            SolitaireRoguelikeEngine.ShopOffer(id = "o3", item = SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP, cost = 2),
+            SolitaireRoguelikeEngine.ShopOffer(id = "o4", item = SolitaireRoguelikeEngine.PowerItemType.RANK_UP, cost = 2)
+        )
+        var state = SolitaireRoguelikeEngine.RunState(
+            stage = 1,
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 10,
+            rerollCost = 2,
+            shopOffers = offers
+        )
+        assertEquals(1, SolitaireRoguelikeEngine.lockCostFor(state))
+
+        // First lock costs 1 coin -> 9 left, next lock costs 2
+        state = SolitaireRoguelikeEngine.toggleLockOffer(state, "o1")!!
+        assertEquals(9, state.coins)
+        assertTrue(state.shopOffers.first { it.id == "o1" }.locked)
+        assertEquals(2, SolitaireRoguelikeEngine.lockCostFor(state))
+
+        // Second lock costs 2 coins -> 7 left, next lock costs 3
+        state = SolitaireRoguelikeEngine.toggleLockOffer(state, "o2")!!
+        assertEquals(7, state.coins)
+        assertTrue(state.shopOffers.first { it.id == "o2" }.locked)
+        assertEquals(3, SolitaireRoguelikeEngine.lockCostFor(state))
+
+        // Insufficient coins blocks locking
+        val broke = state.copy(coins = 2)
+        assertNull(SolitaireRoguelikeEngine.toggleLockOffer(broke, "o3"))
+
+        // Unlock is free and does not refund coins
+        val unlocked = SolitaireRoguelikeEngine.toggleLockOffer(state, "o2")!!
+        assertEquals(7, unlocked.coins)
+        assertFalse(unlocked.shopOffers.first { it.id == "o2" }.locked)
+        assertEquals(2, SolitaireRoguelikeEngine.lockCostFor(unlocked))
+
+        // Locked unpurchased offer survives rerollShop
+        val rerolled = SolitaireRoguelikeEngine.rerollShop(unlocked, Random(11))!!
+        assertTrue(rerolled.shopOffers.any { it.id == "o1" && it.locked })
+
+        // Buying a locked offer clears locked = false
+        val bought = SolitaireRoguelikeEngine.buyOffer(rerolled, "o1")!!
+        assertTrue(SolitaireRoguelikeEngine.PerkId.RED_BOOST in bought.perks)
+        assertFalse(bought.shopOffers.first { it.id == "o1" }.locked)
+    }
+
+    @Test
+    fun hasAnyValidMove_detectsDeadlockAndAvailableMoves() {
+        val stuck = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(1, 2, SolitaireRoguelikeEngine.Suit.SPADES)),
+                listOf(SolitaireRoguelikeEngine.Card(2, 2, SolitaireRoguelikeEngine.Suit.HEARTS)),
+                listOf(SolitaireRoguelikeEngine.Card(3, 5, SolitaireRoguelikeEngine.Suit.CLUBS)),
+                listOf(SolitaireRoguelikeEngine.Card(4, 5, SolitaireRoguelikeEngine.Suit.DIAMONDS)),
+                listOf(SolitaireRoguelikeEngine.Card(5, 9, SolitaireRoguelikeEngine.Suit.SPADES)),
+                listOf(SolitaireRoguelikeEngine.Card(6, 9, SolitaireRoguelikeEngine.Suit.HEARTS))
+            ),
+            stock = emptyList(),
+            waste = emptyList()
+        )
+        assertFalse(SolitaireRoguelikeEngine.hasAnyValidMove(stuck))
+
+        val withStock = stuck.copy(
+            stock = listOf(SolitaireRoguelikeEngine.Card(99, 7, SolitaireRoguelikeEngine.Suit.SPADES))
+        )
+        assertTrue(SolitaireRoguelikeEngine.hasAnyValidMove(withStock))
+
+        val withMove = stuck.copy(
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
+                listOf(SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.SPADES)),
+                listOf(SolitaireRoguelikeEngine.Card(3, 5, SolitaireRoguelikeEngine.Suit.CLUBS)),
+                listOf(SolitaireRoguelikeEngine.Card(4, 5, SolitaireRoguelikeEngine.Suit.DIAMONDS)),
+                listOf(SolitaireRoguelikeEngine.Card(5, 9, SolitaireRoguelikeEngine.Suit.SPADES)),
+                listOf(SolitaireRoguelikeEngine.Card(6, 9, SolitaireRoguelikeEngine.Suit.HEARTS))
+            )
+        )
+        assertTrue(SolitaireRoguelikeEngine.hasAnyValidMove(withMove))
+    }
+
+    @Test
+    fun newStarterDecksAndAchievements_workCorrectly() {
+        val gambler = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.GAMBLER, random = Random(3))
+        assertTrue(gambler.maxHands >= 4)
+        val royal = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.ROYAL, random = Random(3))
+        assertTrue(SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN in royal.perks)
+        val echo = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.ECHO, random = Random(3))
+        assertTrue((echo.items[SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO] ?: 0) >= 1)
+
+        val highRun = SolitaireRoguelikeEngine.RunState(
+            stage = 5,
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 30,
+            bestChainLength = 10,
+            bestSingleHandScore = 3200.0,
+            bossesDefeated = 3,
+            perks = SolitaireRoguelikeEngine.PerkId.entries.take(10),
+            shopOffers = listOf(
+                SolitaireRoguelikeEngine.ShopOffer("a", perk = SolitaireRoguelikeEngine.PerkId.RED_BOOST, cost = 4, locked = true),
+                SolitaireRoguelikeEngine.ShopOffer("b", perk = SolitaireRoguelikeEngine.PerkId.BLACK_BOOST, cost = 4, locked = true)
+            )
+        )
+        val unlocked = SolitaireRoguelikeEngine.evaluateAchievements(highRun, SolitaireRoguelikeEngine.MetaProgress())
+        assertTrue("FIRST_STAGE" in unlocked)
+        assertTrue("STAGE_5" in unlocked)
+        assertTrue("CHAIN_6" in unlocked)
+        assertTrue("CHAIN_8" in unlocked)
+        assertTrue("CHAIN_10" in unlocked)
+        assertTrue("SCORE_1000" in unlocked)
+        assertTrue("SCORE_3000" in unlocked)
+        assertTrue("BOSS_1" in unlocked)
+        assertTrue("BOSS_3" in unlocked)
+        assertTrue("PERKS_10" in unlocked)
+        assertTrue("RICH_25" in unlocked)
+        assertTrue("FULL_LOCK" in unlocked)
+
+        var meta = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 100)
+        meta = SolitaireRoguelikeEngine.upgradeMeta(meta, "hand")!!
+        meta = SolitaireRoguelikeEngine.upgradeMeta(meta, "reroll")!!
+        meta = SolitaireRoguelikeEngine.upgradeMeta(meta, "rankup")!!
+        val upgradedRun = SolitaireRoguelikeEngine.newRun(meta = meta, random = Random(7))
+        assertEquals(4, upgradedRun.maxHands)
+        assertEquals(1, upgradedRun.rerollCost)
+        assertEquals(2, upgradedRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP])
+    }
 }

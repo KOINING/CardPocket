@@ -313,6 +313,9 @@ object SolitaireRoguelikeEngine {
         val extraPerkSlotLevel: Int = 0, // max 2
         val starterFlipLevel: Int = 0,   // max 2
         val starterCoinLevel: Int = 0,   // max 3
+        val starterHandLevel: Int = 0,   // max 2
+        val starterRerollDiscountLevel: Int = 0, // max 2
+        val starterRankUpLevel: Int = 0, // max 2
         val discoveredPerks: Set<PerkId> = emptySet(),
         val dailyCompletedDate: String = "",
         val dailyBestScore: Double = 0.0,
@@ -321,6 +324,9 @@ object SolitaireRoguelikeEngine {
         val maxPerkSlots: Int get() = 5 + extraPerkSlotLevel.coerceIn(0, 2)
         val starterFlips: Int get() = 1 + starterFlipLevel.coerceIn(0, 2)
         val starterCoins: Int get() = 6 + starterCoinLevel.coerceIn(0, 3) * 3
+        val starterExtraHands: Int get() = starterHandLevel.coerceIn(0, 2)
+        val starterRerollDiscount: Int get() = starterRerollDiscountLevel.coerceIn(0, 2)
+        val starterRankUps: Int get() = 1 + starterRankUpLevel.coerceIn(0, 2)
     }
 
     @Serializable
@@ -406,7 +412,7 @@ object SolitaireRoguelikeEngine {
 
         val initialItems = mutableMapOf(
             PowerItemType.COLOR_FLIP to (meta.starterFlips + if (deck == StarterDeck.TRICKSTER) 2 else 0),
-            PowerItemType.RANK_UP to (1 + if (deck == StarterDeck.TRICKSTER || deck == StarterDeck.ROYAL) 1 else 0),
+            PowerItemType.RANK_UP to (meta.starterRankUps + if (deck == StarterDeck.TRICKSTER || deck == StarterDeck.ROYAL) 1 else 0),
             PowerItemType.RESHUFFLE to 1
         )
         if (deck == StarterDeck.ECHO) {
@@ -424,7 +430,8 @@ object SolitaireRoguelikeEngine {
             StarterDeck.GAMBLER -> -2
             else -> 0
         }).coerceAtLeast(2)
-        val initialHands = 3 + if (deck == StarterDeck.GAMBLER) 1 else 0
+        val initialHands = 3 + meta.starterExtraHands + if (deck == StarterDeck.GAMBLER) 1 else 0
+        val initialRerollCost = (2 - meta.starterRerollDiscount).coerceAtLeast(1)
 
         val base = RunState(
             stage = 1,
@@ -436,6 +443,7 @@ object SolitaireRoguelikeEngine {
             perks = initialPerks,
             maxPerkSlots = meta.maxPerkSlots,
             items = initialItems,
+            rerollCost = initialRerollCost,
             starterDeck = deck,
             isDaily = isDaily,
             dailySeedKey = seedKey,
@@ -1343,11 +1351,20 @@ object SolitaireRoguelikeEngine {
     fun evaluateAchievements(state: RunState, meta: MetaProgress): Set<String> {
         val set = meta.unlockedAchievements.toMutableSet()
         if (state.stage >= 1 && state.phase == Phase.SHOP) set.add("FIRST_STAGE")
-        if (state.bestChainLength >= 6) set.add("CHAIN_6")
-        if (state.bestChainLength >= 8) set.add("CHAIN_8")
-        if (state.bestSingleHandScore >= 1000.0) set.add("SCORE_1000")
+        if (state.stage >= 5 || meta.bestStage >= 5) set.add("STAGE_5")
+        if (state.stage >= 10 || meta.bestStage >= 10) set.add("STAGE_10")
+        if (state.bestChainLength >= 6 || meta.bestChainLength >= 6) set.add("CHAIN_6")
+        if (state.bestChainLength >= 8 || meta.bestChainLength >= 8) set.add("CHAIN_8")
+        if (state.bestChainLength >= 10 || meta.bestChainLength >= 10) set.add("CHAIN_10")
+        if (state.bestSingleHandScore >= 1000.0 || meta.bestSingleScore >= 1000.0) set.add("SCORE_1000")
+        if (state.bestSingleHandScore >= 3000.0 || meta.bestSingleScore >= 3000.0) set.add("SCORE_3000")
         if (state.bossesDefeated >= 1) set.add("BOSS_1")
-        if ((meta.discoveredPerks + state.perks).size >= 10) set.add("PERKS_10")
+        if (state.bossesDefeated >= 3) set.add("BOSS_3")
+        val totalDiscovered = (meta.discoveredPerks + state.perks).size
+        if (totalDiscovered >= 10) set.add("PERKS_10")
+        if (totalDiscovered >= 30) set.add("PERKS_30")
+        if (state.coins >= 25) set.add("RICH_25")
+        if (state.shopOffers.count { it.locked && !it.purchased } >= 2) set.add("FULL_LOCK")
         return set
     }
 
@@ -1367,6 +1384,21 @@ object SolitaireRoguelikeEngine {
                 val cost = 12 + meta.starterCoinLevel * 12
                 if (meta.starterCoinLevel >= 3 || meta.metaCoins < cost) null
                 else meta.copy(metaCoins = meta.metaCoins - cost, starterCoinLevel = meta.starterCoinLevel + 1)
+            }
+            "hand" -> {
+                val cost = 14 + meta.starterHandLevel * 16
+                if (meta.starterHandLevel >= 2 || meta.metaCoins < cost) null
+                else meta.copy(metaCoins = meta.metaCoins - cost, starterHandLevel = meta.starterHandLevel + 1)
+            }
+            "reroll" -> {
+                val cost = 10 + meta.starterRerollDiscountLevel * 12
+                if (meta.starterRerollDiscountLevel >= 2 || meta.metaCoins < cost) null
+                else meta.copy(metaCoins = meta.metaCoins - cost, starterRerollDiscountLevel = meta.starterRerollDiscountLevel + 1)
+            }
+            "rankup" -> {
+                val cost = 8 + meta.starterRankUpLevel * 10
+                if (meta.starterRankUpLevel >= 2 || meta.metaCoins < cost) null
+                else meta.copy(metaCoins = meta.metaCoins - cost, starterRankUpLevel = meta.starterRankUpLevel + 1)
             }
             else -> null
         }

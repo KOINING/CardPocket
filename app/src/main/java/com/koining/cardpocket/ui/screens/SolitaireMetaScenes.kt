@@ -50,16 +50,25 @@ import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 private data class SolitaireAchievementDef(
     val id: String,
     val title: String,
-    val desc: String
+    val desc: String,
+    val category: String
 )
 
 private val SolitaireAchievementCatalog = listOf(
-    SolitaireAchievementDef("FIRST_STAGE", "初战告捷", "通关第 1 关"),
-    SolitaireAchievementDef("CHAIN_6", "六连高手", "达成 6 连牌链"),
-    SolitaireAchievementDef("CHAIN_8", "八连神迹", "达成 8 连牌链"),
-    SolitaireAchievementDef("SCORE_1000", "千分破局", "单轮得分 ≥ 1000"),
-    SolitaireAchievementDef("BOSS_1", "弑王勇士", "击败 1 位国王"),
-    SolitaireAchievementDef("PERKS_10", "收藏新秀", "解锁 10 张技能卡")
+    SolitaireAchievementDef("FIRST_STAGE", "初战告捷", "通关第 1 关", "闯关"),
+    SolitaireAchievementDef("STAGE_5", "牌桌老手", "突破第 5 关", "闯关"),
+    SolitaireAchievementDef("STAGE_10", "传奇接龙", "突破第 10 关", "闯关"),
+    SolitaireAchievementDef("BOSS_1", "弑王勇士", "击败 1 位国王", "闯关"),
+    SolitaireAchievementDef("BOSS_3", "屠龙宗师", "单局击败 3 位国王", "闯关"),
+    SolitaireAchievementDef("CHAIN_6", "六连高手", "达成 6 连牌链", "连链"),
+    SolitaireAchievementDef("CHAIN_8", "八连神迹", "达成 8 连牌链", "连链"),
+    SolitaireAchievementDef("CHAIN_10", "通天长龙", "达成 10 连牌链", "连链"),
+    SolitaireAchievementDef("SCORE_1000", "千分破局", "单轮得分 ≥ 1000", "高分"),
+    SolitaireAchievementDef("SCORE_3000", "爆分大师", "单轮得分 ≥ 3000", "高分"),
+    SolitaireAchievementDef("PERKS_10", "初窥门径", "累计发现 10 张技能卡", "收集"),
+    SolitaireAchievementDef("PERKS_30", "战术收藏家", "累计发现 30 张技能卡", "收集"),
+    SolitaireAchievementDef("RICH_25", "小有积蓄", "单局持有 ≥ 25 金币", "经济"),
+    SolitaireAchievementDef("FULL_LOCK", "精打细算", "同时锁定 ≥ 2 张商店商品", "经济")
 )
 
 /**
@@ -75,8 +84,8 @@ internal fun SolitaireSolidexScene(
     val allPerks = SolitaireRoguelikeEngine.PerkId.entries
     val categories = listOf("全部", "筹码", "倍率", "乘区", "成长", "复触", "规则", "经济")
     val unlockFilters = listOf("全部", "已解锁", "未发现")
-    var selectedCat by remember { mutableStateOf("全部") }
-    var selectedUnlockFilter by remember { mutableStateOf("全部") }
+    var selectedCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
+    var selectedUnlockFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
 
     val catCounts = remember(discovered) {
         categories.associateWith { cat ->
@@ -294,7 +303,7 @@ internal fun SolitaireSolidexScene(
 }
 
 /**
- * Full-screen Royal Upgrades & Local Achievements scene.
+ * Full-screen Royal Upgrades scene with 6 permanent meta upgrades.
  */
 @Composable
 internal fun SolitaireUpgradesScene(
@@ -303,7 +312,6 @@ internal fun SolitaireUpgradesScene(
     onUpgrade: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    val achievedCount = SolitaireAchievementCatalog.count { it.id in meta.unlockedAchievements }
     val listScroll = rememberScrollState()
     val scrollFraction by remember {
         derivedStateOf { (listScroll.value / 72f).coerceIn(0f, 1f) }
@@ -343,7 +351,7 @@ internal fun SolitaireUpgradesScene(
                 .fillMaxSize()
                 .verticalScroll(listScroll)
                 .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Spacer(
                 modifier = Modifier
@@ -351,92 +359,296 @@ internal fun SolitaireUpgradesScene(
                     .height(66.dp)
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                UpgradeCardRow(
-                    title = "特权卡槽扩容",
-                    desc = "开局可同时装备更多特权卡（当前上限 ${meta.maxPerkSlots} 张）",
-                    level = "${meta.extraPerkSlotLevel}/2",
-                    cost = if (meta.extraPerkSlotLevel >= 2) null else 10 + meta.extraPerkSlotLevel * 12,
-                    metaCoins = meta.metaCoins,
-                    onClick = { onUpgrade("slot") }
-                )
-                UpgradeCardRow(
-                    title = "初始变色刷",
-                    desc = "每局开局自带的变色刷道具数量（当前 ${meta.starterFlips} 个）",
-                    level = "${meta.starterFlipLevel}/2",
-                    cost = if (meta.starterFlipLevel >= 2) null else 8 + meta.starterFlipLevel * 10,
-                    metaCoins = meta.metaCoins,
-                    onClick = { onUpgrade("flip") }
-                )
-                UpgradeCardRow(
-                    title = "初始启动金币",
-                    desc = "每局开局自带的金币数量（当前 ${meta.starterCoins} 金币）",
-                    level = "${meta.starterCoinLevel}/3",
-                    cost = if (meta.starterCoinLevel >= 3) null else 6 + meta.starterCoinLevel * 8,
-                    metaCoins = meta.metaCoins,
-                    onClick = { onUpgrade("coin") }
-                )
-            }
+            UpgradeCardRow(
+                title = "特权卡槽扩容",
+                desc = "开局可同时装备更多特权卡（当前上限 ${meta.maxPerkSlots} 张）",
+                level = "${meta.extraPerkSlotLevel}/2",
+                cost = if (meta.extraPerkSlotLevel >= 2) null else 20 + meta.extraPerkSlotLevel * 20,
+                metaCoins = meta.metaCoins,
+                onClick = { onUpgrade("slot") }
+            )
+            UpgradeCardRow(
+                title = "额外结算次数",
+                desc = "每局开局自带更多结算机会（当前 +${meta.starterExtraHands} 次）",
+                level = "${meta.starterHandLevel}/2",
+                cost = if (meta.starterHandLevel >= 2) null else 14 + meta.starterHandLevel * 16,
+                metaCoins = meta.metaCoins,
+                onClick = { onUpgrade("hand") }
+            )
+            UpgradeCardRow(
+                title = "商店贵宾折扣",
+                desc = "每局商店初始刷新费用降低（当前省 ${meta.starterRerollDiscount} 金币，最低 1）",
+                level = "${meta.starterRerollDiscountLevel}/2",
+                cost = if (meta.starterRerollDiscountLevel >= 2) null else 10 + meta.starterRerollDiscountLevel * 12,
+                metaCoins = meta.metaCoins,
+                onClick = { onUpgrade("reroll") }
+            )
+            UpgradeCardRow(
+                title = "初始变色刷",
+                desc = "每局开局自带的变色刷道具数量（当前 ${meta.starterFlips} 个）",
+                level = "${meta.starterFlipLevel}/2",
+                cost = if (meta.starterFlipLevel >= 2) null else 15 + meta.starterFlipLevel * 15,
+                metaCoins = meta.metaCoins,
+                onClick = { onUpgrade("flip") }
+            )
+            UpgradeCardRow(
+                title = "初始升点卡",
+                desc = "每局开局自带的升点道具数量（当前 ${meta.starterRankUps} 个）",
+                level = "${meta.starterRankUpLevel}/2",
+                cost = if (meta.starterRankUpLevel >= 2) null else 8 + meta.starterRankUpLevel * 10,
+                metaCoins = meta.metaCoins,
+                onClick = { onUpgrade("rankup") }
+            )
+            UpgradeCardRow(
+                title = "初始启动金币",
+                desc = "每局开局自带的金币数量（当前 ${meta.starterCoins} 金币）",
+                level = "${meta.starterCoinLevel}/3",
+                cost = if (meta.starterCoinLevel >= 3) null else 12 + meta.starterCoinLevel * 12,
+                metaCoins = meta.metaCoins,
+                onClick = { onUpgrade("coin") }
+            )
 
-            // Local achievements badges section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .height(28.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated full-screen Achievements scene with real ProgressiveBlurTopContainer
+ * and unlock / category filtering.
+ */
+@Composable
+internal fun SolitaireAchievementsScene(
+    meta: SolitaireRoguelikeEngine.MetaProgress,
+    feltTopColor: Color,
+    onBack: () -> Unit
+) {
+    val filters = listOf("全部", "已解锁", "未解锁")
+    val categories = listOf("全部", "闯关", "连链", "高分", "收集", "经济")
+    var selectedFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
+    var selectedCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
+
+    val achievedCount = SolitaireAchievementCatalog.count { it.id in meta.unlockedAchievements }
+    val filtered = remember(selectedFilter, selectedCat, meta.unlockedAchievements) {
+        SolitaireAchievementCatalog.filter { ach ->
+            val unlocked = ach.id in meta.unlockedAchievements
+            val filterOk = when (selectedFilter) {
+                "已解锁" -> unlocked
+                "未解锁" -> !unlocked
+                else -> true
+            }
+            val catOk = selectedCat == "全部" || ach.category == selectedCat
+            filterOk && catOk
+        }
+    }
+
+    val listScroll = rememberScrollState()
+    val scrollFraction by remember {
+        derivedStateOf { (listScroll.value / 72f).coerceIn(0f, 1f) }
+    }
+
+    ProgressiveBlurTopContainer(
+        blurStrength = scrollFraction,
+        scrollSignal = { listScroll.value },
+        tintColor = feltTopColor,
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .stableStatusBarsPadding()
+                    .padding(top = 12.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("成就徽章", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White)
-                    Text("$achievedCount/${SolitaireAchievementCatalog.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireGlowYellow)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
+                        Text("成就徽章", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.28f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "已达成 $achievedCount/${SolitaireAchievementCatalog.size}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireGlowYellow
+                        )
+                    }
                 }
-                SolitaireAchievementCatalog.chunked(2).forEach { pair ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { ach ->
-                            val unlocked = ach.id in meta.unlockedAchievements
+
+                // Category filter row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categories.forEach { cat ->
+                        val active = selectedCat == cat
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) SolitaireGlowYellow else Color.Black.copy(alpha = 0.24f))
+                                .clickable { selectedCat = cat }
+                                .padding(horizontal = 11.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = cat,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                    }
+                }
+
+                // Unlock state filter row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    filters.forEach { f ->
+                        val active = selectedFilter == f
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color.White else Color.White.copy(alpha = 0.16f))
+                                .clickable { selectedFilter = f }
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = f,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(listScroll)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Spacer(
+                modifier = Modifier
+                    .stableStatusBarsPadding()
+                    .height(136.dp)
+            )
+
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 64.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (selectedFilter == "已解锁") "该分类暂无已解锁成就" else "该分类成就已全部达成！",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.82f)
+                    )
+                }
+            } else {
+                filtered.forEach { ach ->
+                    val unlocked = ach.id in meta.unlockedAchievements
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (unlocked) SolitaireDialogPaperSurface else Color.Black.copy(alpha = 0.24f))
+                            .border(
+                                width = if (unlocked) 1.2.dp else 0.8.dp,
+                                color = if (unlocked) SolitaireGlowYellow else Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (unlocked) {
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(18.dp))
+                            } else {
+                                Text(
+                                    text = ach.category.take(1),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.56f)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (unlocked) SolitaireDialogPaperSurface else Color.Black.copy(alpha = 0.22f))
-                                    .border(
-                                        width = if (unlocked) 1.dp else 0.8.dp,
-                                        color = if (unlocked) SolitaireGlowYellow.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                Text(
+                                    text = ach.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.85f)
+                                )
                                 Box(
                                     modifier = Modifier
-                                        .size(22.dp)
                                         .clip(CircleShape)
-                                        .background(if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
+                                        .background(if (unlocked) Color(0xFFE7DFCF) else Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
                                 ) {
-                                    if (unlocked) {
-                                        Icon(Icons.Filled.Check, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(13.dp))
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(
-                                        text = ach.title,
-                                        fontSize = 12.sp,
+                                        text = ach.category,
+                                        fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.72f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = ach.desc,
-                                        fontSize = 9.5.sp,
-                                        color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.50f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.65f)
                                     )
                                 }
                             }
+                            Text(
+                                text = ach.desc,
+                                fontSize = 11.sp,
+                                color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.60f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = if (unlocked) "已达成" else "未解锁",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (unlocked) Color(0xFF047857) else Color.White.copy(alpha = 0.45f)
+                        )
                     }
                 }
             }
@@ -444,7 +656,7 @@ internal fun SolitaireUpgradesScene(
             Spacer(
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .height(24.dp)
+                    .height(28.dp)
             )
         }
     }
