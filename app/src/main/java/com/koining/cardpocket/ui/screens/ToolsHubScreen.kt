@@ -57,7 +57,8 @@ fun ToolsHubScreen(
     onOpenPrepaidCards: () -> Unit,
     onOpenLedger: () -> Unit = {},
     onOpenStressToy: () -> Unit = {},
-    onOpenDailyFortune: () -> Unit = {}
+    onOpenDailyFortune: () -> Unit = {},
+    onOpenFocusTimer: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
@@ -187,7 +188,15 @@ fun ToolsHubScreen(
                         modifier = Modifier.weight(1f)
                     )
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    ToolGridTile(
+                        icon = ImageVector.vectorResource(id = R.drawable.ic_focus_clock),
+                        iconTint = Color(0xFF0EA5E9),
+                        title = "专注时钟",
+                        subtitle = "翻页时钟与专注计时",
+                        badgeText = null,
+                        onClick = onOpenFocusTimer,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(104.dp))

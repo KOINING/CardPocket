@@ -570,7 +570,8 @@ private fun RenderAppScreen(
                 onOpenPrepaidCards = { viewModel.navigateTo(AppScreen.PrepaidCards) },
                 onOpenLedger = { viewModel.navigateTo(AppScreen.Ledger) },
                 onOpenStressToy = { viewModel.navigateTo(AppScreen.StressToy) },
-                onOpenDailyFortune = { viewModel.navigateTo(AppScreen.DailyFortune) }
+                onOpenDailyFortune = { viewModel.navigateTo(AppScreen.DailyFortune) },
+                onOpenFocusTimer = { viewModel.navigateTo(AppScreen.FocusTimer) }
             )
         }
 
@@ -629,6 +630,12 @@ private fun RenderAppScreen(
                 onBack = { viewModel.navigateBack() },
                 aiConfig = uiState.aiConfig,
                 onOpenAiSettings = { viewModel.navigateTo(AppScreen.AiSettings) }
+            )
+        }
+
+        AppScreen.FocusTimer -> {
+            com.koining.cardpocket.ui.screens.FocusTimerScreen(
+                onBack = { viewModel.navigateBack() }
             )
         }
     }

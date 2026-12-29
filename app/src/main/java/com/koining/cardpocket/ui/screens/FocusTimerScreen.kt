@@ -1,0 +1,1071 @@
+package com.koining.cardpocket.ui.screens
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.koining.cardpocket.ui.components.LiquidGlassChip
+import com.koining.cardpocket.ui.components.LuminousDialog
+import com.koining.cardpocket.ui.components.LuminousRadius
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.TextStyle
+import java.util.Locale
+
+private enum class FocusClockMode(val label: String) {
+    CLOCK("时钟"),
+    COUNTDOWN("倒计时"),
+    STOPWATCH("正计时")
+}
+
+private enum class FocusClockStyle(val label: String) {
+    FLIP("翻页"),
+    MINIMAL("极简")
+}
+
+private const val FOCUS_PREFS = "cardpocket_focus_timer_prefs"
+private const val KEY_FOCUS_MINUTES_PREFIX = "focus_minutes_"
+
+private fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
+/**
+ * Full-screen desk ornament focus clock supporting:
+ * - Real-time wall clock (second-by-second flip)
+ * - Countdown timer (presets + custom HH:MM:SS, silent haptic completion)
+ * - Stopwatch (count-up focus session)
+ * Default 3D split-flap flip-clock style with optional minimal digital mode,
+ * one-tap landscape/portrait switch, OLED pure black night mode, and ±3dp burn-in shift.
+ */
+@Composable
+fun FocusTimerScreen(
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val systemDark = LocalIsDarkTheme.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    val prefs = remember { context.getSharedPreferences(FOCUS_PREFS, Context.MODE_PRIVATE) }
+    val todayKey = remember { KEY_FOCUS_MINUTES_PREFIX + LocalDate.now().toString() }
+    var todayFocusMinutes by remember { mutableIntStateOf(prefs.getInt(todayKey, 0)) }
+
+    var mode by remember { mutableStateOf(FocusClockMode.CLOCK) }
+    var style by remember { mutableStateOf(FocusClockStyle.FLIP) }
+    var pureBlackNight by remember { mutableStateOf(systemDark) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    // Real-time wall clock state
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+
+    // Countdown state (elapsedRealtime-anchored for drift-free accuracy)
+    var countdownTotalMs by remember { mutableLongStateOf(25L * 60L * 1000L) }
+    var countdownRemainingMs by remember { mutableLongStateOf(25L * 60L * 1000L) }
+    var countdownEndElapsedMs by remember { mutableLongStateOf(0L) }
+    var countdownRunning by remember { mutableStateOf(false) }
+    var countdownFinished by remember { mutableStateOf(false) }
+
+    // Stopwatch state (elapsedRealtime-anchored)
+    var stopwatchAccumulatedMs by remember { mutableLongStateOf(0L) }
+    var stopwatchStartElapsedMs by remember { mutableLongStateOf(0L) }
+    var stopwatchRunning by remember { mutableStateOf(false) }
+    var lastRecordedStopwatchMin by remember { mutableIntStateOf(0) }
+
+    // Anti-burn-in subtle pixel micro-shift every 60 seconds
+    var shiftStep by remember { mutableIntStateOf(0) }
+    val shiftTargets = remember {
+        listOf(0 to 0, 3 to -2, -2 to 3, 2 to 2, -3 to -2)
+    }
+    val offsetX by animateDpAsState(
+        targetValue = shiftTargets[shiftStep % shiftTargets.size].first.dp,
+        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        label = "burn_in_x"
+    )
+    val offsetY by animateDpAsState(
+        targetValue = shiftTargets[shiftStep % shiftTargets.size].second.dp,
+        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        label = "burn_in_y"
+    )
+
+    // Keep screen on & enter immersive full-screen; restore orientation and bars on exit
+    DisposableEffect(activity, view) {
+        val originalOrientation = activity?.requestedOrientation
+            ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val window = activity?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        insetsController?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController?.hide(WindowInsetsCompat.Type.systemBars())
+
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = originalOrientation
+        }
+    }
+
+    // Auto-hide controls after 3s of inactivity (keep visible while time picker dialog is open)
+    LaunchedEffect(controlsVisible, interactionTick, showTimePicker) {
+        if (controlsVisible && !showTimePicker) {
+            delay(3_000L)
+            controlsVisible = false
+        }
+    }
+
+    // Helper to persist earned focus minutes locally
+    fun addFocusMinutes(mins: Int) {
+        if (mins <= 0) return
+        todayFocusMinutes += mins
+        prefs.edit().putInt(todayKey, todayFocusMinutes).apply()
+    }
+
+    // Unified accurate tick loop + 60s anti-burn-in shift
+    LaunchedEffect(mode, countdownRunning, stopwatchRunning) {
+        var lastShiftMinute = -1
+        while (true) {
+            val currentNow = LocalDateTime.now()
+            now = currentNow
+            if (currentNow.minute != lastShiftMinute) {
+                lastShiftMinute = currentNow.minute
+                shiftStep += 1
+            }
+
+            if (countdownRunning) {
+                val rem = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                countdownRemainingMs = rem
+                if (rem <= 0L) {
+                    countdownRunning = false
+                    countdownFinished = true
+                    controlsVisible = true
+                    interactionTick += 1
+                    addFocusMinutes((countdownTotalMs / 60_000L).toInt().coerceAtLeast(1))
+                    // Silent gentle multi-pulse vibration (no sound)
+                    repeat(3) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        delay(220L)
+                    }
+                }
+            }
+
+            if (stopwatchRunning) {
+                val elapsed = stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs)
+                val fullMinutes = (elapsed / 60_000L).toInt()
+                if (fullMinutes > lastRecordedStopwatchMin) {
+                    addFocusMinutes(fullMinutes - lastRecordedStopwatchMin)
+                    lastRecordedStopwatchMin = fullMinutes
+                }
+            }
+
+            // Align tick neatly near next wall-clock second boundary for crisp flip timing
+            val sleepMs = if (countdownRunning || stopwatchRunning) 120L else (1000L - (System.currentTimeMillis() % 1000L)).coerceIn(80L, 1000L)
+            delay(sleepMs)
+        }
+    }
+
+    val isDarkBg = pureBlackNight || systemDark
+    val bgColor = when {
+        pureBlackNight -> Color.Black
+        systemDark -> Color(0xFF0A0A0C)
+        else -> Color(0xFFF3F4F8)
+    }
+    val cardTopColor = when {
+        pureBlackNight -> Color(0xFF17171A)
+        systemDark -> Color(0xFF202024)
+        else -> Color.White
+    }
+    val cardBottomColor = when {
+        pureBlackNight -> Color(0xFF121215)
+        systemDark -> Color(0xFF1A1A1E)
+        else -> Color(0xFFF6F7FB)
+    }
+    val digitColor = when {
+        pureBlackNight -> Color(0xFFE4E4E7)
+        systemDark -> Color(0xFFF4F4F5)
+        else -> Color(0xFF18181B)
+    }
+    val subTextColor = when {
+        pureBlackNight -> Color(0xFF71717A)
+        systemDark -> Color(0xFFA1A1AA)
+        else -> Color(0xFF6B7280)
+    }
+    val creaseColor = when {
+        isDarkBg -> Color.Black.copy(alpha = 0.72f)
+        else -> Color(0xFFDDE2EC)
+    }
+    val cardBorderColor = when {
+        pureBlackNight -> Color.White.copy(alpha = 0.06f)
+        isDarkBg -> Color.White.copy(alpha = 0.09f)
+        else -> Color.Black.copy(alpha = 0.05f)
+    }
+
+    // Subtle breathing glow when countdown finishes
+    val finishPulse by rememberInfiniteTransition(label = "finish_pulse").animateFloat(
+        initialValue = 1f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "finish_pulse_alpha"
+    )
+
+    // Compute display HH:MM:SS for active mode
+    val (displayH, displayM, displayS, progress) = when (mode) {
+        FocusClockMode.CLOCK -> {
+            val hh = String.format(Locale.US, "%02d", now.hour)
+            val mm = String.format(Locale.US, "%02d", now.minute)
+            val ss = String.format(Locale.US, "%02d", now.second)
+            Quadruple(hh, mm, ss, 1f)
+        }
+        FocusClockMode.COUNTDOWN -> {
+            val totalSec = ((countdownRemainingMs + 999L) / 1000L).coerceAtLeast(0L)
+            val h = totalSec / 3600L
+            val m = (totalSec % 3600L) / 60L
+            val s = totalSec % 60L
+            val p = if (countdownTotalMs > 0L) (countdownRemainingMs.toFloat() / countdownTotalMs.toFloat()).coerceIn(0f, 1f) else 0f
+            Quadruple(
+                String.format(Locale.US, "%02d", h),
+                String.format(Locale.US, "%02d", m),
+                String.format(Locale.US, "%02d", s),
+                p
+            )
+        }
+        FocusClockMode.STOPWATCH -> {
+            val elapsedMs = if (stopwatchRunning) {
+                stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs)
+            } else {
+                stopwatchAccumulatedMs
+            }
+            val totalSec = (elapsedMs / 1000L).coerceAtLeast(0L)
+            val h = (totalSec / 3600L).coerceAtMost(99L)
+            val m = (totalSec % 3600L) / 60L
+            val s = totalSec % 60L
+            Quadruple(
+                String.format(Locale.US, "%02d", h),
+                String.format(Locale.US, "%02d", m),
+                String.format(Locale.US, "%02d", s),
+                1f
+            )
+        }
+    }
+
+    val weekdayLabel = remember(now.dayOfWeek) {
+        now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.CHINA)
+    }
+    val dateSubtitle = remember(now.monthValue, now.dayOfMonth, weekdayLabel) {
+        "${now.monthValue}月${now.dayOfMonth}日  $weekdayLabel"
+    }
+
+    fun bumpInteraction() {
+        controlsVisible = true
+        interactionTick += 1
+    }
+
+    fun toggleOrientation() {
+        bumpInteraction()
+        val act = activity ?: return
+        act.requestedOrientation = if (isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (countdownFinished) {
+                    countdownFinished = false
+                }
+                controlsVisible = !controlsVisible
+                if (controlsVisible) interactionTick += 1
+            }
+            .safeDrawingPadding()
+    ) {
+        // Subtle date / focus status caption
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isLandscape) 12.dp else 28.dp)
+                .alpha(if (mode == FocusClockMode.CLOCK || controlsVisible) 1f else 0.35f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = when (mode) {
+                    FocusClockMode.CLOCK -> dateSubtitle
+                    FocusClockMode.COUNTDOWN -> if (countdownFinished) "倒计时结束" else "专注倒计时"
+                    FocusClockMode.STOPWATCH -> "正向专注计时"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (countdownFinished) Color(0xFF0066FF) else subTextColor
+            )
+            if (controlsVisible && todayFocusMinutes > 0) {
+                Text(
+                    text = "今日已专注 $todayFocusMinutes 分钟",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subTextColor.copy(alpha = 0.8f)
+                )
+            }
+        }
+
+        // Main ornament display (with ±3dp anti-burn-in micro-shift)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (isLandscape) 24.dp else 18.dp)
+                .offset(x = offsetX, y = offsetY),
+            contentAlignment = Alignment.Center
+        ) {
+            val availW = maxWidth
+            val availH = maxHeight
+            val clockAlpha = if (countdownFinished) finishPulse else 1f
+
+            if (style == FocusClockStyle.FLIP) {
+                val cardGap = if (isLandscape) 12.dp else 8.dp
+                val colonW = if (isLandscape) 18.dp else 10.dp
+                val maxCardW = ((availW - cardGap * 2 - colonW * 2) / 3f).coerceAtMost(if (isLandscape) 220.dp else 120.dp)
+                val maxCardH = (availH * (if (isLandscape) 0.62f else 0.24f)).coerceIn(84.dp, 240.dp)
+                val cardW = maxCardW.coerceAtLeast(64.dp)
+                val cardH = minOf(maxCardH, cardW * 1.18f)
+                val fontSize = with(LocalDensity.current) { (cardH.toPx() * 0.58f).toSp() }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(cardGap),
+                    modifier = Modifier.graphicsLayer { alpha = clockAlpha }
+                ) {
+                    FlipDigitCard(
+                        value = displayH,
+                        width = cardW,
+                        height = cardH,
+                        fontSize = fontSize,
+                        topColor = cardTopColor,
+                        bottomColor = cardBottomColor,
+                        digitColor = digitColor,
+                        creaseColor = creaseColor,
+                        borderColor = cardBorderColor
+                    )
+                    ClockColon(
+                        color = subTextColor.copy(alpha = 0.55f),
+                        size = (cardH * 0.08f).coerceIn(5.dp, 12.dp),
+                        width = colonW
+                    )
+                    FlipDigitCard(
+                        value = displayM,
+                        width = cardW,
+                        height = cardH,
+                        fontSize = fontSize,
+                        topColor = cardTopColor,
+                        bottomColor = cardBottomColor,
+                        digitColor = digitColor,
+                        creaseColor = creaseColor,
+                        borderColor = cardBorderColor
+                    )
+                    ClockColon(
+                        color = subTextColor.copy(alpha = 0.55f),
+                        size = (cardH * 0.08f).coerceIn(5.dp, 12.dp),
+                        width = colonW
+                    )
+                    FlipDigitCard(
+                        value = displayS,
+                        width = cardW,
+                        height = cardH,
+                        fontSize = fontSize,
+                        topColor = cardTopColor,
+                        bottomColor = cardBottomColor,
+                        digitColor = digitColor,
+                        creaseColor = creaseColor,
+                        borderColor = cardBorderColor
+                    )
+                }
+            } else {
+                val targetFontPx = with(LocalDensity.current) {
+                    minOf(availW.toPx() * 0.19f, availH.toPx() * (if (isLandscape) 0.44f else 0.22f))
+                }
+                val minimalFontSize = with(LocalDensity.current) { targetFontPx.toSp() }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.graphicsLayer { alpha = clockAlpha }
+                ) {
+                    Text(
+                        text = "$displayH:$displayM:$displayS",
+                        fontSize = minimalFontSize,
+                        fontWeight = FontWeight.Light,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 2.sp,
+                        color = digitColor,
+                        modifier = Modifier.clickable(
+                            enabled = mode == FocusClockMode.COUNTDOWN && !countdownRunning,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            bumpInteraction()
+                            showTimePicker = true
+                        }
+                    )
+                    if (mode == FocusClockMode.COUNTDOWN) {
+                        Box(
+                            modifier = Modifier
+                                .width((availW * 0.62f).coerceIn(180.dp, 460.dp))
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(subTextColor.copy(alpha = 0.20f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progress)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFF06B6D4))
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Translucent floating control capsule (auto-hides after 3s)
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(animationSpec = tween(220)),
+            exit = fadeOut(animationSpec = tween(320)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (isLandscape) 14.dp else 26.dp, start = 12.dp, end = 12.dp)
+        ) {
+            val capsuleBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+            val capsuleBorder = if (isDarkBg) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Mode switcher pill
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(capsuleBg)
+                        .border(0.8.dp, capsuleBorder, CircleShape)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    FocusClockMode.entries.forEach { option ->
+                        val selected = mode == option
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) {
+                                        if (isDarkBg) Color.White.copy(alpha = 0.16f) else Color(0xFF18181B)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    bumpInteraction()
+                                    mode = option
+                                    countdownFinished = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) Color.White else if (isDarkBg) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
+                            )
+                        }
+                    }
+                }
+
+                // Action controls capsule
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(capsuleBg)
+                        .border(0.8.dp, capsuleBorder, CircleShape)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                            tint = digitColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    if (mode == FocusClockMode.COUNTDOWN) {
+                        IconButton(
+                            onClick = {
+                                bumpInteraction()
+                                showTimePicker = true
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Timer,
+                                contentDescription = "设置时间",
+                                tint = digitColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                bumpInteraction()
+                                countdownFinished = false
+                                if (countdownRunning) {
+                                    countdownRemainingMs = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                                    countdownRunning = false
+                                } else {
+                                    if (countdownRemainingMs <= 0L) countdownRemainingMs = countdownTotalMs
+                                    countdownEndElapsedMs = SystemClock.elapsedRealtime() + countdownRemainingMs
+                                    countdownRunning = true
+                                }
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (countdownRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (countdownRunning) "暂停" else "开始",
+                                tint = Color(0xFF0066FF),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                bumpInteraction()
+                                countdownRunning = false
+                                countdownFinished = false
+                                countdownRemainingMs = countdownTotalMs
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "重置",
+                                tint = digitColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else if (mode == FocusClockMode.STOPWATCH) {
+                        IconButton(
+                            onClick = {
+                                bumpInteraction()
+                                if (stopwatchRunning) {
+                                    stopwatchAccumulatedMs += SystemClock.elapsedRealtime() - stopwatchStartElapsedMs
+                                    stopwatchRunning = false
+                                } else {
+                                    stopwatchStartElapsedMs = SystemClock.elapsedRealtime()
+                                    stopwatchRunning = true
+                                }
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (stopwatchRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (stopwatchRunning) "暂停" else "开始",
+                                tint = Color(0xFF0066FF),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                bumpInteraction()
+                                stopwatchRunning = false
+                                stopwatchAccumulatedMs = 0L
+                                lastRecordedStopwatchMin = 0
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "重置",
+                                tint = digitColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Flip / Minimal style toggle
+                    Text(
+                        text = if (style == FocusClockStyle.FLIP) "极简" else "翻页",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = digitColor,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                bumpInteraction()
+                                style = if (style == FocusClockStyle.FLIP) FocusClockStyle.MINIMAL else FocusClockStyle.FLIP
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+
+                    // One-tap Landscape / Portrait switch
+                    IconButton(
+                        onClick = { toggleOrientation() },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ScreenRotation,
+                            contentDescription = "切换横竖屏",
+                            tint = digitColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Pure black OLED night mode toggle
+                    IconButton(
+                        onClick = {
+                            bumpInteraction()
+                            pureBlackNight = !pureBlackNight
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (pureBlackNight) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                            contentDescription = "切换纯黑夜览",
+                            tint = if (pureBlackNight) Color(0xFFF59E0B) else digitColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTimePicker) {
+        CountdownTimePickerDialog(
+            initialTotalSeconds = (countdownTotalMs / 1000L).toInt(),
+            onDismiss = {
+                showTimePicker = false
+                bumpInteraction()
+            },
+            onConfirm = { totalSeconds ->
+                val ms = totalSeconds.toLong().coerceAtLeast(10L) * 1000L
+                countdownRunning = false
+                countdownFinished = false
+                countdownTotalMs = ms
+                countdownRemainingMs = ms
+                showTimePicker = false
+                bumpInteraction()
+            }
+        )
+    }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun ClockColon(
+    color: Color,
+    size: Dp,
+    width: Dp
+) {
+    Column(
+        modifier = Modifier.width(width),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(size * 1.4f)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(color)
+        )
+    }
+}
+
+@Composable
+private fun FlipDigitCard(
+    value: String,
+    width: Dp,
+    height: Dp,
+    fontSize: TextUnit,
+    topColor: Color,
+    bottomColor: Color,
+    digitColor: Color,
+    creaseColor: Color,
+    borderColor: Color
+) {
+    var previousValue by remember { mutableStateOf(value) }
+    var activeFlipValue by remember { mutableStateOf(value) }
+    val flipProgress = remember { Animatable(1f) } // 0f -> 1f
+
+    LaunchedEffect(value) {
+        if (value != activeFlipValue) {
+            previousValue = activeFlipValue
+            activeFlipValue = value
+            flipProgress.snapTo(0f)
+            flipProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+            previousValue = value
+        }
+    }
+
+    val progress = flipProgress.value
+    val isFlipping = progress < 0.999f
+    val cornerRadius = (height * 0.14f).coerceIn(12.dp, 26.dp)
+    val shape = RoundedCornerShape(cornerRadius)
+    val density = LocalDensity.current.density
+
+    Box(
+        modifier = Modifier
+            .size(width = width, height = height)
+            .clip(shape)
+            .border(1.dp, borderColor, shape)
+    ) {
+        // Static base: top half shows NEW value, bottom half shows OLD value during flip
+        HalfDigitPanel(
+            text = activeFlipValue,
+            fontSize = fontSize,
+            isTop = true,
+            bgColor = topColor,
+            digitColor = digitColor,
+            height = height,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+        HalfDigitPanel(
+            text = if (isFlipping && progress < 0.5f) previousValue else activeFlipValue,
+            fontSize = fontSize,
+            isTop = false,
+            bgColor = bottomColor,
+            digitColor = digitColor,
+            height = height,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        // Animated upper flap folding down (0f -> 0.5f)
+        if (isFlipping && progress < 0.5f) {
+            val angle = -(progress / 0.5f) * 90f
+            HalfDigitPanel(
+                text = previousValue,
+                fontSize = fontSize,
+                isTop = true,
+                bgColor = topColor,
+                digitColor = digitColor,
+                height = height,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        rotationX = angle
+                        cameraDistance = 12f * density
+                    }
+            )
+        }
+
+        // Animated lower flap unfolding down (0.5f -> 1f)
+        if (isFlipping && progress >= 0.5f) {
+            val angle = (1f - (progress - 0.5f) / 0.5f) * 90f
+            HalfDigitPanel(
+                text = activeFlipValue,
+                fontSize = fontSize,
+                isTop = false,
+                bgColor = bottomColor,
+                digitColor = digitColor,
+                height = height,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                        rotationX = angle
+                        cameraDistance = 12f * density
+                    }
+            )
+        }
+
+        // Center split-flap hinge crease
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.8.dp)
+                .align(Alignment.Center)
+                .background(creaseColor)
+        )
+    }
+}
+
+@Composable
+private fun HalfDigitPanel(
+    text: String,
+    fontSize: TextUnit,
+    isTop: Boolean,
+    bgColor: Color,
+    digitColor: Color,
+    height: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height / 2)
+            .clipToBounds()
+            .background(bgColor),
+        contentAlignment = if (isTop) Alignment.TopCenter else Alignment.BottomCenter
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = digitColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun CountdownTimePickerDialog(
+    initialTotalSeconds: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var hours by remember { mutableIntStateOf((initialTotalSeconds / 3600).coerceIn(0, 23)) }
+    var minutes by remember { mutableIntStateOf(((initialTotalSeconds % 3600) / 60).coerceIn(0, 59)) }
+    var seconds by remember { mutableIntStateOf((initialTotalSeconds % 60).coerceIn(0, 59)) }
+
+    val presets = listOf(5 to "5分", 15 to "15分", 25 to "25分", 45 to "45分", 60 to "60分")
+
+    LuminousDialog(
+        title = "设置倒计时",
+        onDismissRequest = onDismiss,
+        confirmText = "确定",
+        confirmEnabled = (hours * 3600 + minutes * 60 + seconds) >= 10,
+        dismissText = "取消",
+        onConfirm = {
+            onConfirm(hours * 3600 + minutes * 60 + seconds)
+        }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presets.forEach { (mins, label) ->
+                    val selected = hours == mins / 60 && minutes == mins % 60 && seconds == 0
+                    LiquidGlassChip(
+                        label = label,
+                        selected = selected,
+                        onClick = {
+                            hours = mins / 60
+                            minutes = mins % 60
+                            seconds = 0
+                        }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TimeUnitStepper("时", hours, 0, 23) { hours = it }
+                TimeUnitStepper("分", minutes, 0, 59) { minutes = it }
+                TimeUnitStepper("秒", seconds, 0, 59) { seconds = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeUnitStepper(
+    label: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    onChange: (Int) -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        IconButton(
+            onClick = { onChange(if (value >= max) min else value + 1) },
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = "增加$label",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .width(56.dp)
+                .clip(RoundedCornerShape(LuminousRadius.Inner))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = String.format(Locale.US, "%02d", value),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        IconButton(
+            onClick = { onChange(if (value <= min) max else value - 1) },
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Remove,
+                contentDescription = "减少$label",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}

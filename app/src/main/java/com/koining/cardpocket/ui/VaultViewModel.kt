@@ -58,6 +58,7 @@ sealed interface AppScreen {
     data object Ledger : AppScreen
     data object StressToy : AppScreen
     data object DailyFortune : AppScreen
+    data object FocusTimer : AppScreen
 }
 
 data class VaultUiState(
