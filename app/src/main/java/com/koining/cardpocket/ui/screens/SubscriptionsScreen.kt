@@ -378,12 +378,12 @@ private fun SubscriptionEditorDialog(
         confirmEnabled = canSave,
         dismissText = "取消",
         onConfirm = {
-            if (canSave && validAmount != null) {
+            if (canSave) {
                 onSave(
                     SubscriptionItem(
                         id = initial?.id ?: java.util.UUID.randomUUID().toString(),
                         name = name.trim(),
-                        amount = validAmount,
+                        amount = validAmount!!,
                         cycle = cycle,
                         nextBillingDate = nextBillingDate.trim(),
                         linkedCardTitle = linkedCard.trim(),

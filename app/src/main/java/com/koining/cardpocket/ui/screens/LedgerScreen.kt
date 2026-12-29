@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -39,10 +41,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -106,6 +106,7 @@ fun LedgerScreen(
     onOpenAiSettings: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
+    val isDark = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
     val aiReady = remember(aiConfig) { ToolsAiHelper.isAiReady(aiConfig) }
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
@@ -353,7 +354,10 @@ fun LedgerScreen(
                                     text = if (aiReady) "已连接 AI" else "去开启 AI",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (aiReady) Color(0xFF10B981) else Color(0xFF0066FF),
-                                    modifier = Modifier.clickable(enabled = !aiReady) { onOpenAiSettings() }
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !aiReady) { onOpenAiSettings() }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
 
@@ -371,7 +375,7 @@ fun LedgerScreen(
                                         },
                                         label = "例：午饭牛肉面 28 微信",
                                         singleLine = true,
-                                        onCard = true
+                                        onCard = isDark
                                     )
                                 }
                                 LuminousPillButton(
@@ -477,30 +481,33 @@ fun LedgerScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Color(0xFF0066FF),
-                                            modifier = Modifier.clickable {
-                                                if (!aiReady) {
-                                                    onOpenAiSettings()
-                                                    return@clickable
-                                                }
-                                                aiAnalysisError = null
-                                                aiAnalyzing = true
-                                                scope.launch {
-                                                    val res = ToolsAiHelper.analyzeMonthlyLedger(
-                                                        config = aiConfig,
-                                                        yearMonth = currentMonth,
-                                                        incomeTotal = incomeTotal,
-                                                        expenseTotal = expenseTotal,
-                                                        subMonthlyTotal = subMonthlyTotal,
-                                                        categoryStats = categoryStats
-                                                    )
-                                                    aiAnalyzing = false
-                                                    res.onSuccess { text ->
-                                                        aiAnalysisMap = aiAnalysisMap + (currentMonth to text)
-                                                    }.onFailure { err ->
-                                                        aiAnalysisError = err.message ?: "分析失败，请稍后重试"
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    if (!aiReady) {
+                                                        onOpenAiSettings()
+                                                        return@clickable
+                                                    }
+                                                    aiAnalysisError = null
+                                                    aiAnalyzing = true
+                                                    scope.launch {
+                                                        val res = ToolsAiHelper.analyzeMonthlyLedger(
+                                                            config = aiConfig,
+                                                            yearMonth = currentMonth,
+                                                            incomeTotal = incomeTotal,
+                                                            expenseTotal = expenseTotal,
+                                                            subMonthlyTotal = subMonthlyTotal,
+                                                            categoryStats = categoryStats
+                                                        )
+                                                        aiAnalyzing = false
+                                                        res.onSuccess { text ->
+                                                            aiAnalysisMap = aiAnalysisMap + (currentMonth to text)
+                                                        }.onFailure { err ->
+                                                            aiAnalysisError = err.message ?: "分析失败，请稍后重试"
+                                                        }
                                                     }
                                                 }
-                                            }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -609,7 +616,7 @@ fun LedgerScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ReceiptLong,
+                                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                     modifier = Modifier.size(44.dp)
@@ -831,12 +838,12 @@ private fun LedgerEditorDialog(
         confirmEnabled = canSave,
         dismissText = "取消",
         onConfirm = {
-            if (canSave && parsedAmount != null) {
+            if (canSave) {
                 onSave(
                     LedgerEntry(
                         id = initial?.id ?: java.util.UUID.randomUUID().toString(),
                         type = type,
-                        amount = parsedAmount,
+                        amount = parsedAmount!!,
                         category = category,
                         date = date.trim().ifBlank { LocalDate.now().toString() },
                         note = note.trim(),
@@ -943,6 +950,35 @@ private fun LedgerEditorDialog(
                 label = "备注（可选）",
                 onCard = isDark
             )
+
+            if (bankCardTitles.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "关联银行卡（可选）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LiquidGlassChip(
+                            label = "不关联",
+                            selected = linkedCard.isBlank(),
+                            onClick = { linkedCard = "" }
+                        )
+                        bankCardTitles.forEach { cardTitle ->
+                            LiquidGlassChip(
+                                label = cardTitle,
+                                selected = linkedCard == cardTitle,
+                                onClick = { linkedCard = cardTitle }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -952,7 +988,7 @@ private fun categoryIconAndColor(category: String, type: LedgerType): Pair<Image
         return when (category) {
             "工资" -> Icons.Filled.Work to Color(0xFF10B981)
             "兼职" -> Icons.Filled.AccountBalanceWallet to Color(0xFF0EA5E9)
-            "理财" -> Icons.Filled.TrendingUp to Color(0xFF0066FF)
+            "理财" -> Icons.AutoMirrored.Filled.TrendingUp to Color(0xFF0066FF)
             "红包" -> Icons.Filled.CardGiftcard to Color(0xFFEF4444)
             else -> Icons.Filled.MoreHoriz to Color(0xFF64748B)
         }
@@ -961,7 +997,7 @@ private fun categoryIconAndColor(category: String, type: LedgerType): Pair<Image
         "餐饮" -> Icons.Filled.Restaurant to Color(0xFFF59E0B)
         "购物" -> Icons.Filled.ShoppingBag to Color(0xFFEC4899)
         "交通" -> Icons.Filled.DirectionsBus to Color(0xFF0EA5E9)
-        "日用" -> Icons.Filled.ReceiptLong to Color(0xFF6366F1)
+        "日用" -> Icons.AutoMirrored.Filled.ReceiptLong to Color(0xFF6366F1)
         "娱乐" -> Icons.Filled.Movie to Color(0xFF8B5CF6)
         "医疗" -> Icons.Filled.LocalHospital to Color(0xFFEF4444)
         "住房" -> Icons.Filled.Home to Color(0xFF10B981)

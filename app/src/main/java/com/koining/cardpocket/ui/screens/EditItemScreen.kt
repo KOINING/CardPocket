@@ -1399,7 +1399,6 @@ private fun PasswordGeneratorDialog(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF0066FF).copy(alpha = 0.12f))
                             .clickable { preview = regenerate() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1407,7 +1406,7 @@ private fun PasswordGeneratorDialog(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = "重新生成",
                             tint = Color(0xFF0066FF),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

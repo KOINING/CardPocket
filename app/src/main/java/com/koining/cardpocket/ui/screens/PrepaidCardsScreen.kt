@@ -499,11 +499,11 @@ private fun PrepaidCardEditorDialog(
         confirmEnabled = canSave,
         dismissText = "取消",
         onConfirm = {
-            if (canSave && parsedBalance != null) {
+            if (canSave) {
                 val initBal = if (initial == null) {
-                    parsedBalance
+                    parsedBalance!!
                 } else {
-                    maxOf(initial.initialBalance, parsedBalance)
+                    maxOf(initial.initialBalance, parsedBalance!!)
                 }
                 onSave(
                     PrepaidCardItem(
@@ -511,7 +511,7 @@ private fun PrepaidCardEditorDialog(
                         name = name.trim(),
                         merchant = merchant.trim(),
                         mode = mode,
-                        balance = parsedBalance,
+                        balance = parsedBalance!!,
                         initialBalance = initBal,
                         expiryDate = expiryDate.trim(),
                         notes = notes.trim(),
@@ -633,8 +633,8 @@ private fun AdjustBalanceDialog(
         confirmEnabled = canConfirm,
         dismissText = "取消",
         onConfirm = {
-            if (canConfirm && amount != null) {
-                onConfirm(amount, note)
+            if (canConfirm) {
+                onConfirm(amount!!, note)
             }
         }
     ) {
