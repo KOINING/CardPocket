@@ -57,7 +57,8 @@ fun ToolsHubScreen(
     onOpenLedger: () -> Unit = {},
     onOpenStressToy: () -> Unit = {},
     onOpenDailyFortune: () -> Unit = {},
-    onOpenFocusTimer: () -> Unit = {}
+    onOpenFocusTimer: () -> Unit = {},
+    onOpenMiniGames: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
@@ -196,6 +197,23 @@ fun ToolsHubScreen(
                         onClick = onOpenFocusTimer,
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ToolGridTile(
+                        icon = ImageVector.vectorResource(id = R.drawable.ic_mini_games),
+                        iconTint = Color(0xFF6366F1),
+                        title = "轻松小游戏",
+                        subtitle = "2048 与舒尔特方格",
+                        badgeText = null,
+                        onClick = onOpenMiniGames,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
                 }
 
                 Spacer(modifier = Modifier.height(104.dp))

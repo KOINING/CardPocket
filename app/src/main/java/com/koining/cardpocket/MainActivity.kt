@@ -657,7 +657,8 @@ private fun RenderAppScreen(
                 onOpenLedger = { viewModel.navigateTo(AppScreen.Ledger) },
                 onOpenStressToy = { viewModel.navigateTo(AppScreen.StressToy) },
                 onOpenDailyFortune = { viewModel.navigateTo(AppScreen.DailyFortune) },
-                onOpenFocusTimer = { viewModel.navigateTo(AppScreen.FocusTimer) }
+                onOpenFocusTimer = { viewModel.navigateTo(AppScreen.FocusTimer) },
+                onOpenMiniGames = { viewModel.navigateTo(AppScreen.MiniGames) }
             )
         }
 
@@ -721,6 +722,12 @@ private fun RenderAppScreen(
 
         AppScreen.FocusTimer -> {
             com.koining.cardpocket.ui.screens.FocusTimerScreen(
+                onBack = { viewModel.navigateBack() }
+            )
+        }
+
+        AppScreen.MiniGames -> {
+            com.koining.cardpocket.ui.screens.MiniGamesScreen(
                 onBack = { viewModel.navigateBack() }
             )
         }
