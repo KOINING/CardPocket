@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -180,6 +183,21 @@ fun StressToyScreen(
     }
 }
 
+private const val KEY_FISH_DAILY_PREFIX = "wooden_fish_daily_"
+
+private fun loadMonthMeritCounts(
+    prefs: android.content.SharedPreferences,
+    yearMonth: java.time.YearMonth
+): Map<java.time.LocalDate, Int> {
+    val map = mutableMapOf<java.time.LocalDate, Int>()
+    for (day in 1..yearMonth.lengthOfMonth()) {
+        val date = yearMonth.atDay(day)
+        val c = prefs.getInt(KEY_FISH_DAILY_PREFIX + date.toString(), 0)
+        if (c > 0) map[date] = c
+    }
+    return map
+}
+
 @Composable
 private fun WoodenFishSection(isDark: Boolean) {
     val context = LocalContext.current
@@ -187,9 +205,21 @@ private fun WoodenFishSection(isDark: Boolean) {
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences(TOY_PREFS, Context.MODE_PRIVATE) }
 
+    val today = remember { java.time.LocalDate.now() }
+    val todayKey = remember(today) { KEY_FISH_DAILY_PREFIX + today.toString() }
+
     var count by remember { mutableIntStateOf(prefs.getInt(KEY_FISH_COUNT, 0)) }
+    var todayCount by remember { mutableIntStateOf(prefs.getInt(todayKey, 0)) }
+    var displayedMonth by remember { mutableStateOf(java.time.YearMonth.from(today)) }
+    var selectedDate by remember { mutableStateOf(today) }
+    var monthCounts by remember(displayedMonth, todayCount) {
+        mutableStateOf(loadMonthMeritCounts(prefs, displayedMonth))
+    }
+
     var showResetConfirm by remember { mutableStateOf(false) }
-    val scaleAnim = remember { Animatable(1f) }
+    val bodySquash = remember { Animatable(0f) }       // 0 = rest, 1 = struck compression
+    val malletSwing = remember { Animatable(0f) }      // 0 = raised, 1 = touching crown
+    val rippleAnim = remember { Animatable(0f) }       // 0..1 expanding sound ring
     val pops = remember { mutableStateListOf<FloatingPop>() }
     var popSeq by remember { mutableIntStateOf(0) }
 
@@ -201,150 +231,598 @@ private fun WoodenFishSection(isDark: Boolean) {
         onDispose { soundPlayer.release() }
     }
 
-    LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Text(
-                text = "累计功德",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "$count",
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Box(
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        soundPlayer.play()
-                        count += 1
-                        prefs.edit().putInt(KEY_FISH_COUNT, count).apply()
-                        val phrase = meritPhrases[Random.nextInt(meritPhrases.size)]
-                        val popId = System.nanoTime() + (popSeq++)
-                        val xOff = (Random.nextFloat() - 0.5f) * 90f
-                        pops.add(FloatingPop(popId, phrase, xOff))
-                        scope.launch {
-                            scaleAnim.snapTo(0.88f)
-                            scaleAnim.animateTo(
-                                1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "累计功德",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "$count",
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "今日敲击",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "$todayCount",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFB48148)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(250.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            soundPlayer.play()
+                            count += 1
+                            todayCount += 1
+                            prefs.edit()
+                                .putInt(KEY_FISH_COUNT, count)
+                                .putInt(todayKey, todayCount)
+                                .apply()
+                            if (displayedMonth == java.time.YearMonth.from(today)) {
+                                monthCounts = loadMonthMeritCounts(prefs, displayedMonth)
+                            }
+
+                            val phrase = meritPhrases[Random.nextInt(meritPhrases.size)]
+                            val popId = System.nanoTime() + (popSeq++)
+                            val xOff = (Random.nextFloat() - 0.5f) * 64f
+                            pops.add(FloatingPop(popId, phrase, xOff))
+
+                            // Realistic mallet strike down -> body compression -> rebound
+                            scope.launch {
+                                malletSwing.animateTo(
+                                    1f,
+                                    animationSpec = tween(durationMillis = 68, easing = FastOutSlowInEasing)
                                 )
+                                launch {
+                                    bodySquash.snapTo(1f)
+                                    bodySquash.animateTo(
+                                        0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+                                }
+                                launch {
+                                    rippleAnim.snapTo(0f)
+                                    rippleAnim.animateTo(
+                                        1f,
+                                        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+                                    )
+                                }
+                                malletSwing.animateTo(
+                                    0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                            scope.launch {
+                                delay(760L)
+                                pops.removeAll { it.id == popId }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Expanding sound ripple ring emitted from strike crown
+                    val rProgress = rippleAnim.value
+                    if (rProgress > 0.01f && rProgress < 0.99f) {
+                        Canvas(
+                            modifier = Modifier
+                                .size(220.dp)
+                                .offset(x = (-10).dp, y = (-26).dp)
+                        ) {
+                            drawCircle(
+                                color = Color(0xFFD6AD72).copy(alpha = (1f - rProgress) * 0.42f),
+                                radius = (26.dp.toPx() + rProgress * 66.dp.toPx()),
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                style = Stroke(width = (2.5f * (1f - rProgress)).dp.toPx().coerceAtLeast(0.5f))
                             )
                         }
-                        scope.launch {
-                            delay(720L)
-                            pops.removeAll { it.id == popId }
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                pops.forEach { pop ->
-                    val rise = remember(pop.id) { Animatable(0f) }
-                    androidx.compose.runtime.LaunchedEffect(pop.id) {
-                        rise.animateTo(1f, animationSpec = tween(700, easing = FastOutSlowInEasing))
                     }
-                    Text(
-                        text = pop.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF8B5CF6),
+
+                    // Non-flat 3D wood-grain wooden fish body
+                    val squash = bodySquash.value
+                    RealisticWoodenFishCanvas(
+                        isDark = isDark,
                         modifier = Modifier
-                            .offset(x = pop.xOffset.dp, y = (-58 - rise.value * 56).dp)
-                            .alpha(1f - rise.value)
+                            .size(width = 228.dp, height = 166.dp)
+                            .offset(y = (22 + squash * 4.5f).dp)
+                            .graphicsLayer {
+                                scaleX = 1f + squash * 0.032f
+                                scaleY = 1f - squash * 0.055f
+                            }
                     )
-                }
 
-                Canvas(
-                    modifier = Modifier
-                        .size(168.dp)
-                        .scale(scaleAnim.value)
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val bodyBrush = if (isDark) {
-                        Brush.verticalGradient(listOf(Color(0xFF474257), Color(0xFF2B2738)))
-                    } else {
-                        Brush.verticalGradient(listOf(Color(0xFFDCC7A7), Color(0xFFB39169)))
+                    // 3D wooden mallet ("棒棒糖槌") swinging from upper-right pivot to strike crown
+                    val swingAngle = -24f + malletSwing.value * 31f // raised (-24°) -> impact (+7°)
+                    WoodenMalletCanvas(
+                        isDark = isDark,
+                        modifier = Modifier
+                            .size(width = 162.dp, height = 66.dp)
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-2).dp, y = 26.dp)
+                            .graphicsLayer {
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.92f, 0.58f)
+                                rotationZ = swingAngle
+                            }
+                    )
+
+                    // Floating merit text rising from the crown strike point
+                    pops.forEach { pop ->
+                        val rise = remember(pop.id) { Animatable(0f) }
+                        androidx.compose.runtime.LaunchedEffect(pop.id) {
+                            rise.animateTo(1f, animationSpec = tween(720, easing = FastOutSlowInEasing))
+                        }
+                        Text(
+                            text = pop.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDark) Color(0xFFE7C896) else Color(0xFF8C5F2C),
+                            modifier = Modifier
+                                .offset(x = pop.xOffset.dp, y = (-52 - rise.value * 58).dp)
+                                .alpha(1f - rise.value)
+                        )
                     }
-                    val rimColor = if (isDark) Color(0xFF6B6285) else Color(0xFF8D6B44)
-
-                    // Outer rounded wooden fish silhouette
-                    drawRoundRect(
-                        brush = bodyBrush,
-                        topLeft = Offset(w * 0.08f, h * 0.24f),
-                        size = Size(w * 0.84f, h * 0.56f),
-                        cornerRadius = CornerRadius(w * 0.34f, w * 0.34f)
-                    )
-                    // Sound slit groove
-                    drawLine(
-                        color = rimColor,
-                        start = Offset(w * 0.22f, h * 0.55f),
-                        end = Offset(w * 0.68f, h * 0.55f),
-                        strokeWidth = 7.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    // Acoustic hole
-                    drawCircle(
-                        color = rimColor,
-                        radius = w * 0.065f,
-                        center = Offset(w * 0.72f, h * 0.55f)
-                    )
-                    // Top subtle highlight arc
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = if (isDark) 0.14f else 0.32f),
-                        topLeft = Offset(w * 0.26f, h * 0.31f),
-                        size = Size(w * 0.36f, h * 0.06f),
-                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                    )
                 }
+
+                Text(
+                    text = "轻点木鱼敲击 · 数据仅保存在本机",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                LuminousPillButton(
+                    text = "重置计数",
+                    leadingIcon = Icons.Filled.Refresh,
+                    height = 40.dp,
+                    onClick = { showResetConfirm = true }
+                )
             }
-
-            Text(
-                text = "轻点木鱼敲击 · 数据仅保存在本机",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            LuminousPillButton(
-                text = "重置计数",
-                leadingIcon = Icons.Filled.Refresh,
-                height = 40.dp,
-                onClick = { showResetConfirm = true }
-            )
         }
+
+        // Daily merit calendar card
+        MeritCalendarCard(
+            yearMonth = displayedMonth,
+            today = today,
+            selectedDate = selectedDate,
+            counts = monthCounts,
+            isDark = isDark,
+            onPrevMonth = {
+                val prev = displayedMonth.minusMonths(1)
+                displayedMonth = prev
+                monthCounts = loadMonthMeritCounts(prefs, prev)
+            },
+            onNextMonth = {
+                val next = displayedMonth.plusMonths(1)
+                displayedMonth = next
+                monthCounts = loadMonthMeritCounts(prefs, next)
+            },
+            onSelectDate = { d -> selectedDate = d }
+        )
     }
 
     if (showResetConfirm) {
         LuminousConfirmBottomSheet(
             title = "重置木鱼计数？",
-            message = "当前累计 $count 次，重置后将归零。",
+            message = "当前累计 $count 次，今日 $todayCount 次。重置后累计与今日计数将归零。",
             confirmText = "重置",
             isDestructive = true,
             onConfirm = {
                 count = 0
-                prefs.edit().putInt(KEY_FISH_COUNT, 0).apply()
+                todayCount = 0
+                prefs.edit()
+                    .putInt(KEY_FISH_COUNT, 0)
+                    .putInt(todayKey, 0)
+                    .apply()
+                monthCounts = loadMonthMeritCounts(prefs, displayedMonth)
                 showResetConfirm = false
             },
             onDismissRequest = { showResetConfirm = false }
         )
     }
 }
+
+@Composable
+private fun RealisticWoodenFishCanvas(
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // 1. Soft ground ambient occlusion shadow
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = if (isDark) 0.52f else 0.18f),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.44f, h * 0.90f),
+                radius = w * 0.46f
+            ),
+            topLeft = Offset(w * 0.04f, h * 0.78f),
+            size = Size(w * 0.80f, h * 0.22f)
+        )
+
+        // 2. Sculpted wooden fish teardrop silhouette with 3-lobed tail fin
+        val bodyPath = androidx.compose.ui.graphics.Path().apply {
+            // Start at front-left dome
+            moveTo(w * 0.07f, h * 0.50f)
+            // Upper sweeping crown curving to tail neck
+            cubicTo(w * 0.07f, h * 0.10f, w * 0.42f, h * 0.04f, w * 0.64f, h * 0.22f)
+            cubicTo(w * 0.75f, h * 0.31f, w * 0.82f, h * 0.40f, w * 0.87f, h * 0.42f)
+            // Carved tail fin (top lobe, notch, mid lobe, notch, lower lobe)
+            lineTo(w * 0.94f, h * 0.36f)
+            quadraticTo(w * 0.96f, h * 0.43f, w * 0.91f, h * 0.47f)
+            lineTo(w * 0.97f, h * 0.51f)
+            quadraticTo(w * 0.96f, h * 0.57f, w * 0.90f, h * 0.59f)
+            lineTo(w * 0.93f, h * 0.66f)
+            quadraticTo(w * 0.88f, h * 0.65f, w * 0.84f, h * 0.61f)
+            // Underside sweeping back to front-left dome
+            cubicTo(w * 0.76f, h * 0.74f, w * 0.58f, h * 0.90f, w * 0.36f, h * 0.90f)
+            cubicTo(w * 0.16f, h * 0.90f, w * 0.07f, h * 0.72f, w * 0.07f, h * 0.50f)
+            close()
+        }
+
+        val highlightColor = if (isDark) Color(0xFFDFC092) else Color(0xFFF3E2C5)
+        val midColor = if (isDark) Color(0xFFA97B48) else Color(0xFFD9BA8C)
+        val deepColor = if (isDark) Color(0xFF6B4724) else Color(0xFFA47949)
+        val grainColor = if (isDark) Color(0xFF5A391B).copy(alpha = 0.28f) else Color(0xFF9C7242).copy(alpha = 0.22f)
+
+        // Base 3D radial wood body fill
+        drawPath(
+            path = bodyPath,
+            brush = Brush.radialGradient(
+                colors = listOf(highlightColor, midColor, deepColor),
+                center = Offset(w * 0.36f, h * 0.26f),
+                radius = w * 0.72f
+            )
+        )
+
+        // Subtle curved wood-grain rings clipped to body silhouette
+        val grainPaths = listOf(
+            listOf(0.10f to 0.32f, 0.38f to 0.16f, 0.72f to 0.34f),
+            listOf(0.08f to 0.42f, 0.40f to 0.26f, 0.79f to 0.44f),
+            listOf(0.09f to 0.54f, 0.42f to 0.40f, 0.84f to 0.52f),
+            listOf(0.12f to 0.68f, 0.42f to 0.62f, 0.78f to 0.62f),
+            listOf(0.18f to 0.79f, 0.44f to 0.76f, 0.70f to 0.72f),
+            listOf(0.24f to 0.20f, 0.46f to 0.14f, 0.68f to 0.28f)
+        )
+        clipPath(bodyPath) {
+            grainPaths.forEachIndexed { idx, pts ->
+                val gp = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * pts[0].first, h * pts[0].second)
+                    quadraticTo(
+                        w * pts[1].first, h * pts[1].second,
+                        w * pts[2].first, h * pts[2].second
+                    )
+                }
+                drawPath(
+                    path = gp,
+                    color = grainColor,
+                    style = Stroke(width = (1.1f + (idx % 2) * 0.6f).dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // Soft lower underside rim bounce light / shadow
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = if (isDark) 0.32f else 0.18f))
+                ),
+                topLeft = Offset(w * 0.04f, h * 0.62f),
+                size = Size(w * 0.82f, h * 0.34f)
+            )
+
+            // Warm top crown specular sheen where mallet strikes
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = if (isDark) 0.26f else 0.46f), Color.Transparent),
+                    center = Offset(w * 0.34f, h * 0.24f),
+                    radius = w * 0.24f
+                ),
+                topLeft = Offset(w * 0.14f, h * 0.10f),
+                size = Size(w * 0.44f, h * 0.24f)
+            )
+        }
+
+        // Tail collar crease for sculpted depth
+        drawPath(
+            path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.83f, h * 0.41f)
+                quadraticTo(w * 0.80f, h * 0.51f, w * 0.83f, h * 0.61f)
+            },
+            color = deepColor.copy(alpha = 0.55f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // 3. Carved dark inner acoustic slit & rounded teardrop resonance cavity
+        val slitPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.09f, h * 0.48f)
+            cubicTo(w * 0.26f, h * 0.58f, w * 0.48f, h * 0.60f, w * 0.62f, h * 0.53f)
+            // Rounded sound hole pocket on the right
+            cubicTo(w * 0.69f, h * 0.49f, w * 0.72f, h * 0.57f, w * 0.68f, h * 0.63f)
+            cubicTo(w * 0.64f, h * 0.69f, w * 0.52f, h * 0.66f, w * 0.34f, h * 0.62f)
+            cubicTo(w * 0.20f, h * 0.58f, w * 0.11f, h * 0.53f, w * 0.09f, h * 0.48f)
+            close()
+        }
+        // Subtle light lower lip bevel (carved thickness)
+        drawPath(
+            path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.10f, h * 0.51f)
+                cubicTo(w * 0.27f, h * 0.61f, w * 0.50f, h * 0.66f, w * 0.67f, h * 0.67f)
+            },
+            color = highlightColor.copy(alpha = 0.45f),
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        )
+        // Deep dark hollow inside
+        drawPath(
+            path = slitPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF0A0604), Color(0xFF23150C))
+            )
+        )
+        // Soft body contour outline
+        drawPath(
+            path = bodyPath,
+            color = deepColor.copy(alpha = 0.42f),
+            style = Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
+@Composable
+private fun WoodenMalletCanvas(
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val headCenter = Offset(w * 0.20f, h * 0.48f)
+        val headRadius = h * 0.38f
+
+        val handleLight = if (isDark) Color(0xFFE7CA9B) else Color(0xFFF3E1C1)
+        val handleMid = if (isDark) Color(0xFFB58650) else Color(0xFFD5B380)
+        val handleDark = if (isDark) Color(0xFF704B27) else Color(0xFFA07544)
+
+        // Tapered wooden handle (3D cylindrical vertical shading)
+        val handlePath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(headCenter.x + headRadius * 0.72f, headCenter.y - 4.5.dp.toPx())
+            lineTo(w * 0.94f, headCenter.y - 3.dp.toPx())
+            quadraticTo(w * 0.98f, headCenter.y, w * 0.94f, headCenter.y + 3.dp.toPx())
+            lineTo(headCenter.x + headRadius * 0.72f, headCenter.y + 4.5.dp.toPx())
+            close()
+        }
+        drawPath(
+            path = handlePath,
+            brush = Brush.verticalGradient(
+                colors = listOf(handleLight, handleMid, handleDark),
+                startY = headCenter.y - 5.dp.toPx(),
+                endY = headCenter.y + 5.dp.toPx()
+            )
+        )
+
+        // Subtle shadow beneath mallet head
+        drawCircle(
+            color = Color.Black.copy(alpha = if (isDark) 0.32f else 0.14f),
+            radius = headRadius * 0.94f,
+            center = Offset(headCenter.x + 2.dp.toPx(), headCenter.y + 3.dp.toPx())
+        )
+        // 3D sphere-shaded round wooden mallet head
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (isDark) Color(0xFFF0D7AC) else Color(0xFFFAF0DB),
+                    handleMid,
+                    handleDark
+                ),
+                center = Offset(headCenter.x - headRadius * 0.32f, headCenter.y - headRadius * 0.34f),
+                radius = headRadius * 1.45f
+            ),
+            radius = headRadius,
+            center = headCenter
+        )
+    }
+}
+
+@Composable
+private fun MeritCalendarCard(
+    yearMonth: java.time.YearMonth,
+    today: java.time.LocalDate,
+    selectedDate: java.time.LocalDate,
+    counts: Map<java.time.LocalDate, Int>,
+    isDark: Boolean,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onSelectDate: (java.time.LocalDate) -> Unit
+) {
+    val monthTotal = counts.values.sum()
+    val firstDay = yearMonth.atDay(1)
+    // Sunday = 0 .. Saturday = 6
+    val leadingBlanks = firstDay.dayOfWeek.value % 7
+    val daysInMonth = yearMonth.lengthOfMonth()
+    val selectedCount = counts[selectedDate] ?: 0
+    val accent = if (isDark) Color(0xFFE7C896) else Color(0xFFB48148)
+
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    androidx.compose.material3.IconButton(
+                        onClick = onPrevMonth,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Filled.ChevronLeft,
+                            contentDescription = "上个月",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = "${yearMonth.year}年${yearMonth.monthValue}月",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    androidx.compose.material3.IconButton(
+                        onClick = onNextMonth,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Filled.ChevronRight,
+                            contentDescription = "下个月",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Text(
+                    text = "本月 $monthTotal 次",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = accent
+                )
+            }
+
+            // Weekday labels
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("日", "一", "二", "三", "四", "五", "六").forEach { label ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Calendar grid
+            val cells = List(leadingBlanks) { null } + (1..daysInMonth).map { yearMonth.atDay(it) }
+            val paddedCells = if (cells.size % 7 == 0) cells else cells + List(7 - cells.size % 7) { null }
+            paddedCells.chunked(7).forEach { week ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    week.forEach { date ->
+                        if (date == null) {
+                            Spacer(modifier = Modifier.weight(1f).height(44.dp))
+                        } else {
+                            val dayCount = counts[date] ?: 0
+                            val isToday = date == today
+                            val isSelected = date == selectedDate
+                            val heatAlpha = when {
+                                dayCount <= 0 -> 0f
+                                dayCount < 10 -> 0.14f
+                                dayCount < 30 -> 0.24f
+                                dayCount < 100 -> 0.36f
+                                else -> 0.50f
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            heatAlpha > 0f -> accent.copy(alpha = heatAlpha)
+                                            isSelected -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { onSelectDate(date) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = "${date.dayOfMonth}",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isToday) accent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (dayCount > 0) {
+                                        Text(
+                                            text = if (dayCount > 999) "999+" else "$dayCount",
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (isDark) Color(0xFFF3E2C5) else Color(0xFF7B5124)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日 · 敲击 $selectedCount 次",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
 
 private data class Vec3(val x: Float, val y: Float, val z: Float)
 
