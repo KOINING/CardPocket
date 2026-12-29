@@ -801,7 +801,15 @@ fun FocusTimerScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = if (isLandscape) 12.dp else 28.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = when {
+                        lockHintVisible && !isLandscape -> 56.dp
+                        isLandscape -> 12.dp
+                        else -> 28.dp
+                    }
+                )
                 .alpha(if (mode == FocusClockMode.CLOCK || controlsVisible || countdownFinished || lockHintVisible) 1f else 0.35f),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)

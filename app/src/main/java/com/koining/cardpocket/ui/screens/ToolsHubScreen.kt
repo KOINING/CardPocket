@@ -1,5 +1,6 @@
 package com.koining.cardpocket.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import com.koining.cardpocket.R
 import androidx.compose.material3.Icon
@@ -38,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.data.LedgerEntry
+import com.koining.cardpocket.data.MiniGamesEngine
 import com.koining.cardpocket.data.PrepaidCardItem
 import com.koining.cardpocket.data.SubscriptionItem
 import com.koining.cardpocket.security.ToolsCalculator
@@ -73,6 +78,21 @@ fun ToolsHubScreen(
     }
     val prepaidCounts = remember(prepaidCards) {
         ToolsCalculator.totalPrepaidCounts(prepaidCards)
+    }
+    val context = LocalContext.current
+    val miniGamesSummary = remember(context) {
+        val prefs = context.getSharedPreferences("cardpocket_mini_games_prefs", Context.MODE_PRIVATE)
+        val best2048 = prefs.getInt("best_2048_score", 0)
+        val bestSchulte5 = prefs.getLong("best_schulte_ms_5", 0L)
+        val bestSchulte4 = prefs.getLong("best_schulte_ms_4", 0L)
+        val parts = buildList {
+            if (best2048 > 0) add("2048 最高 $best2048")
+            when {
+                bestSchulte5 > 0L -> add("舒尔特 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte5)}")
+                bestSchulte4 > 0L -> add("舒尔特4×4 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte4)}")
+            }
+        }
+        parts.joinToString(" · ").ifBlank { null }
     }
     val currentMonthExpense = remember(ledgerEntries) {
         val monthItems = ToolsCalculator.filterLedgerByMonth(ledgerEntries, YearMonth.now())
@@ -199,22 +219,14 @@ fun ToolsHubScreen(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    ToolGridTile(
-                        icon = ImageVector.vectorResource(id = R.drawable.ic_mini_games),
-                        iconTint = Color(0xFF6366F1),
-                        title = "轻松小游戏",
-                        subtitle = "2048 与舒尔特方格",
-                        badgeText = null,
-                        onClick = onOpenMiniGames,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                ToolBannerCard(
+                    icon = ImageVector.vectorResource(id = R.drawable.ic_mini_games),
+                    iconTint = Color(0xFF6366F1),
+                    title = "轻松小游戏",
+                    subtitle = "2048 与舒尔特方格",
+                    badgeText = miniGamesSummary,
+                    onClick = onOpenMiniGames
+                )
 
                 Spacer(modifier = Modifier.height(104.dp))
             }
@@ -282,6 +294,80 @@ private fun ToolGridTile(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ToolBannerCard(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badgeText: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LiquidGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = iconTint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(iconTint.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

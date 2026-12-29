@@ -89,4 +89,28 @@ class MiniGamesEngineTest {
         assertEquals("12.3s", MiniGamesEngine.formatElapsedSeconds(12_340L))
         assertEquals("1:05.7", MiniGamesEngine.formatElapsedSeconds(65_780L))
     }
+
+    @Test
+    fun encodeDecode2048State_roundTripsAndRejectsCorruptData() {
+        val original = MiniGamesEngine.Game2048State(
+            board = listOf(
+                listOf(2, 4, 8, 16),
+                listOf(32, 64, 128, 256),
+                listOf(512, 1024, 2048, 0),
+                listOf(0, 0, 2, 4)
+            ),
+            score = 12340,
+            hasWon = true,
+            isGameOver = false
+        )
+        val encoded = MiniGamesEngine.encode2048State(original)
+        val decoded = MiniGamesEngine.decode2048State(encoded)
+        assertEquals(original.board, decoded?.board)
+        assertEquals(original.score, decoded?.score)
+        assertEquals(original.hasWon, decoded?.hasWon)
+        assertEquals(original.isGameOver, decoded?.isGameOver)
+
+        assertEquals(null, MiniGamesEngine.decode2048State(null))
+        assertEquals(null, MiniGamesEngine.decode2048State("corrupt|data"))
+    }
 }

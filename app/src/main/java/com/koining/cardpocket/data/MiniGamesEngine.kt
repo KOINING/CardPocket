@@ -138,6 +138,31 @@ object MiniGamesEngine {
         return false
     }
 
+    fun encode2048State(state: Game2048State): String {
+        val flat = state.board.flatten().joinToString(",")
+        return "$flat|${state.score}|${if (state.hasWon) 1 else 0}|${if (state.isGameOver) 1 else 0}"
+    }
+
+    fun decode2048State(raw: String?): Game2048State? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val parts = raw.split("|")
+            if (parts.size != 4) return null
+            val values = parts[0].split(",").map { it.toInt() }
+            if (values.size != 16) return null
+            val board = values.chunked(4)
+            val score = parts[1].toInt().coerceAtLeast(0)
+            val hasWon = parts[2] == "1"
+            val isGameOver = parts[3] == "1" || !canMove2048(board)
+            Game2048State(
+                board = board,
+                score = score,
+                hasWon = hasWon,
+                isGameOver = isGameOver
+            )
+        }.getOrNull()
+    }
+
     fun generateSchulteBoard(gridSize: Int, random: Random = Random.Default): List<Int> {
         val safeSize = gridSize.coerceIn(3, 6)
         return (1..(safeSize * safeSize)).shuffled(random)

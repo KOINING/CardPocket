@@ -3,12 +3,11 @@ package com.koining.cardpocket.ui.screens
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,12 +41,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +65,7 @@ import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LuminousPillButton
 import com.koining.cardpocket.ui.components.LuminousRadius
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
@@ -75,7 +78,9 @@ private enum class MiniGameTab(val label: String) {
 
 private const val MINI_GAMES_PREFS = "cardpocket_mini_games_prefs"
 private const val KEY_2048_BEST = "best_2048_score"
+private const val KEY_2048_SAVED_STATE = "saved_2048_state"
 private const val KEY_SCHULTE_BEST_PREFIX = "best_schulte_ms_"
+private const val MAX_2048_UNDO = 3
 
 @Composable
 fun MiniGamesScreen(
@@ -123,6 +128,12 @@ fun MiniGamesScreen(
 
                 when (activeTab) {
                     MiniGameTab.GAME_2048 -> Game2048Section(
+                        initialState = remember {
+                            MiniGamesEngine.decode2048State(prefs.getString(KEY_2048_SAVED_STATE, null))
+                        },
+                        onSaveState = { state ->
+                            prefs.edit().putString(KEY_2048_SAVED_STATE, MiniGamesEngine.encode2048State(state)).apply()
+                        },
                         bestScore = prefs.getInt(KEY_2048_BEST, 0),
                         onBestScoreUpdated = { score ->
                             prefs.edit().putInt(KEY_2048_BEST, score).apply()
@@ -140,25 +151,41 @@ fun MiniGamesScreen(
     }
 }
 
+private fun Modifier.luminousSurface(
+    shape: Shape,
+    isDark: Boolean,
+    backgroundColor: Color,
+    intensity: Float = 0.85f
+): Modifier = this
+    .shadow(
+        elevation = if (isDark) 10.dp else 10.dp,
+        shape = shape,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.08f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.46f else 0.10f)
+    )
+    .shadow(
+        elevation = 3.dp,
+        shape = shape,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.05f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.06f)
+    )
+    .background(backgroundColor, shape)
+    .luminousContourGlow(shape = shape, isDark = isDark, intensity = intensity)
+    .clip(shape)
+
 @Composable
 private fun MiniGameSegmentedBar(
     activeTab: MiniGameTab,
     onSelect: (MiniGameTab) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    val containerBg = if (isDark) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.85f)
-    val selectedBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF18181B)
+    val containerBg = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.88f)
+    val selectedBg = if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF18181B)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
-            .background(containerBg)
-            .border(
-                width = 0.8.dp,
-                color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                shape = CircleShape
-            )
+            .luminousSurface(shape = CircleShape, isDark = isDark, backgroundColor = containerBg, intensity = 0.9f)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -167,8 +194,18 @@ private fun MiniGameSegmentedBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(CircleShape)
-                    .background(if (selected) selectedBg else Color.Transparent)
+                    .then(
+                        if (selected) {
+                            Modifier.luminousSurface(
+                                shape = CircleShape,
+                                isDark = true,
+                                backgroundColor = selectedBg,
+                                intensity = 0.55f
+                            )
+                        } else {
+                            Modifier.clip(CircleShape)
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -193,23 +230,26 @@ private fun MiniGameSegmentedBar(
 
 @Composable
 private fun Game2048Section(
+    initialState: MiniGamesEngine.Game2048State?,
+    onSaveState: (MiniGamesEngine.Game2048State) -> Unit,
     bestScore: Int,
     onBestScoreUpdated: (Int) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
 
-    var gameState by remember { mutableStateOf(MiniGamesEngine.new2048Game()) }
-    var previousState by remember { mutableStateOf<MiniGamesEngine.Game2048State?>(null) }
+    var gameState by remember { mutableStateOf(initialState ?: MiniGamesEngine.new2048Game()) }
+    var undoStack by remember { mutableStateOf<List<MiniGamesEngine.Game2048State>>(emptyList()) }
     var currentBest by remember { mutableIntStateOf(bestScore) }
-    var continueAfterWin by remember { mutableStateOf(false) }
+    var continueAfterWin by remember { mutableStateOf(initialState?.hasWon == true && initialState.isGameOver.not()) }
 
     fun applyMove(direction: MiniGamesEngine.MoveDirection) {
         if (gameState.isGameOver) return
         val next = MiniGamesEngine.move2048(gameState, direction)
         if (next.board != gameState.board) {
-            previousState = gameState
+            undoStack = (undoStack + gameState).takeLast(MAX_2048_UNDO)
             gameState = next
+            onSaveState(next)
             if (next.lastMerged) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
@@ -221,10 +261,14 @@ private fun Game2048Section(
     }
 
     fun restartGame() {
-        previousState = null
+        undoStack = emptyList()
         continueAfterWin = false
-        gameState = MiniGamesEngine.new2048Game()
+        val fresh = MiniGamesEngine.new2048Game()
+        gameState = fresh
+        onSaveState(fresh)
     }
+
+    val currentApplyMove by rememberUpdatedState(::applyMove)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Score & actions header
@@ -250,22 +294,23 @@ private fun Game2048Section(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val undoEnabled = previousState != null
+            val undoEnabled = undoStack.isNotEmpty()
+            val undoBg = if (isDark) Color(0xFF232328) else Color.White
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
-                    .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF232328) else Color.White)
-                    .border(
-                        width = 0.8.dp,
-                        color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
-                        shape = CircleShape
+                    .luminousSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        backgroundColor = undoBg,
+                        intensity = if (undoEnabled) 0.85f else 0.4f
                     )
                     .clickable(enabled = undoEnabled) {
-                        previousState?.let {
-                            gameState = it
-                            previousState = null
+                        undoStack.lastOrNull()?.let { prev ->
+                            gameState = prev
+                            undoStack = undoStack.dropLast(1)
+                            onSaveState(prev)
                         }
                     },
                 horizontalArrangement = Arrangement.Center,
@@ -273,13 +318,13 @@ private fun Game2048Section(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = "撤销一步",
+                    contentDescription = "撤销",
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (undoEnabled) 0.9f else 0.35f),
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "撤销一步",
+                    text = if (undoEnabled) "撤销 (${undoStack.size})" else "撤销",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (undoEnabled) 0.9f else 0.35f)
                 )
@@ -289,8 +334,12 @@ private fun Game2048Section(
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF0066FF))
+                    .luminousSurface(
+                        shape = CircleShape,
+                        isDark = true,
+                        backgroundColor = Color(0xFF0066FF),
+                        intensity = 0.65f
+                    )
                     .clickable { restartGame() },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -321,7 +370,7 @@ private fun Game2048Section(
                     .padding(12.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(boardBg)
-                    .pointerInput(gameState) {
+                    .pointerInput(Unit) {
                         var totalDx = 0f
                         var totalDy = 0f
                         var triggered = false
@@ -346,7 +395,7 @@ private fun Game2048Section(
                                         if (totalDy > 0) MiniGamesEngine.MoveDirection.DOWN
                                         else MiniGamesEngine.MoveDirection.UP
                                     }
-                                    applyMove(dir)
+                                    currentApplyMove(dir)
                                 }
                             }
                         )
@@ -447,11 +496,21 @@ private fun Game2048Tile(
         animationSpec = tween(durationMillis = 120),
         label = "tile_bg"
     )
-    val scale by animateFloatAsState(
-        targetValue = if (value > 0) 1f else 0.96f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "tile_scale"
-    )
+    val popScale = remember { Animatable(if (value > 0) 1f else 0.96f) }
+    LaunchedEffect(value) {
+        if (value > 0) {
+            popScale.snapTo(0.86f)
+            popScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.55f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+        } else {
+            popScale.snapTo(0.96f)
+        }
+    }
     val fontSize = when {
         value >= 1024 -> 18.sp
         value >= 128 -> 22.sp
@@ -460,7 +519,7 @@ private fun Game2048Tile(
 
     Box(
         modifier = modifier
-            .scale(scale)
+            .scale(popScale.value)
             .clip(RoundedCornerShape(12.dp))
             .background(animatedBg),
         contentAlignment = Alignment.Center
@@ -548,21 +607,19 @@ private fun SchulteGridSection(
         ) {
             listOf(4 to "4×4 进阶", 5 to "5×5 标准").forEach { (sz, label) ->
                 val selected = gridSize == sz
+                val pillBg = when {
+                    selected -> Color(0xFF0EA5E9)
+                    isDark -> Color(0xFF232328)
+                    else -> Color.White
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                selected -> Color(0xFF0EA5E9)
-                                isDark -> Color(0xFF232328)
-                                else -> Color.White
-                            }
-                        )
-                        .border(
-                            width = 0.8.dp,
-                            color = if (selected) Color.Transparent else if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
-                            shape = CircleShape
+                        .luminousSurface(
+                            shape = CircleShape,
+                            isDark = if (selected) true else isDark,
+                            backgroundColor = pillBg,
+                            intensity = if (selected) 0.65f else 0.85f
                         )
                         .clickable { if (gridSize != sz) restart(sz) }
                         .padding(vertical = 9.dp),
@@ -719,14 +776,14 @@ private fun MiniStatCard(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
+    val cardBg = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
-            .border(
-                width = 0.8.dp,
-                color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(14.dp)
+            .luminousSurface(
+                shape = RoundedCornerShape(14.dp),
+                isDark = isDark,
+                backgroundColor = cardBg,
+                intensity = 0.85f
             )
             .padding(vertical = 10.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
