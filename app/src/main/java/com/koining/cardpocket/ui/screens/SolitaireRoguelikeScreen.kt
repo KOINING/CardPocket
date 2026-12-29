@@ -1088,18 +1088,12 @@ private fun LobbyIconPill(icon: ImageVector, desc: String, onClick: () -> Unit) 
     Box(
         modifier = Modifier
             .size(38.dp)
-            .shadow(
-                elevation = 4.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.22f),
-                spotColor = Color.Black.copy(alpha = 0.28f)
-            )
             .clip(CircleShape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.10f)
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.11f)
                     )
                 )
             )
@@ -1107,8 +1101,8 @@ private fun LobbyIconPill(icon: ImageVector, desc: String, onClick: () -> Unit) 
                 width = 1.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.38f),
-                        Color.White.copy(alpha = 0.12f)
+                        Color.White.copy(alpha = 0.44f),
+                        Color.White.copy(alpha = 0.16f)
                     )
                 ),
                 shape = CircleShape
@@ -1158,18 +1152,12 @@ private fun LobbySecondaryTile(
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
-            .shadow(
-                elevation = 4.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.24f),
-                spotColor = Color.Black.copy(alpha = 0.30f)
-            )
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.09f)
+                        Color.White.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.10f)
                     )
                 )
             )
@@ -1177,8 +1165,8 @@ private fun LobbySecondaryTile(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.36f),
-                        Color.White.copy(alpha = 0.12f)
+                        Color.White.copy(alpha = 0.42f),
+                        Color.White.copy(alpha = 0.16f)
                     )
                 ),
                 shape = shape
@@ -1551,18 +1539,12 @@ private fun SolitaireTableScene(
                     .width(34.dp)
                     .height(66.dp)
                     .offset(y = 4.dp)
-                    .shadow(
-                        elevation = 4.dp,
-                        shape = compactBtnShape,
-                        ambientColor = Color.Black.copy(alpha = 0.22f),
-                        spotColor = Color.Black.copy(alpha = 0.28f)
-                    )
                     .clip(compactBtnShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.22f),
-                                Color.White.copy(alpha = 0.10f)
+                                Color.White.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.11f)
                             )
                         )
                     )
@@ -1570,8 +1552,8 @@ private fun SolitaireTableScene(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.38f),
-                                Color.White.copy(alpha = 0.12f)
+                                Color.White.copy(alpha = 0.44f),
+                                Color.White.copy(alpha = 0.16f)
                             )
                         ),
                         shape = compactBtnShape
@@ -2158,17 +2140,11 @@ private fun SolitaireShopScene(
             val canReroll = run.coins >= run.rerollCost
             Box(
                 modifier = Modifier
-                    .shadow(
-                        elevation = if (canReroll) 4.dp else 0.dp,
-                        shape = rerollShape,
-                        ambientColor = Color.Black.copy(alpha = 0.22f),
-                        spotColor = Color.Black.copy(alpha = 0.28f)
-                    )
                     .clip(rerollShape)
                     .background(
                         Brush.verticalGradient(
                             colors = if (canReroll) {
-                                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.10f))
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.11f))
                             } else {
                                 listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
                             }
@@ -2178,7 +2154,7 @@ private fun SolitaireShopScene(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
                             colors = if (canReroll) {
-                                listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.12f))
+                                listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.16f))
                             } else {
                                 listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f))
                             }
@@ -2375,20 +2351,23 @@ private fun SolitaireSolidexScene(
             )
         }
 
-        // Pinned header + edge-to-edge filter chips with scroll-reactive progressive frosted gradient
+        // Pinned header + edge-to-edge filter chips with smooth multi-stop eased fade
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to cream.copy(alpha = 0.88f + 0.08f * scrollFraction),
-                        0.72f to cream.copy(alpha = 0.72f + 0.16f * scrollFraction),
+                        0.0f to cream.copy(alpha = 0.96f),
+                        0.42f to cream.copy(alpha = 0.90f + 0.06f * scrollFraction),
+                        0.62f to cream.copy(alpha = 0.72f + 0.14f * scrollFraction),
+                        0.78f to cream.copy(alpha = 0.40f + 0.12f * scrollFraction),
+                        0.90f to cream.copy(alpha = 0.14f + 0.04f * scrollFraction),
                         1.0f to cream.copy(alpha = 0.0f)
                     )
                 )
                 .stableStatusBarsPadding()
-                .padding(top = 8.dp, bottom = 14.dp),
+                .padding(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Header row with raised luminous circular back button matching app style
@@ -2644,16 +2623,33 @@ private fun SolitairePauseMenuOverlay(
                 Text("暂停菜单", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFF1F2422))
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.06f))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.85f),
+                                    Color(0xFFE7E0D3).copy(alpha = 0.48f)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.96f),
+                                    Color.Black.copy(alpha = 0.14f)
+                                )
+                            ),
+                            shape = CircleShape
+                        )
                         .clickable(onClick = onResume),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "关闭",
-                        tint = Color(0xFF57534E),
+                        tint = SolitaireInkDark.copy(alpha = 0.82f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
