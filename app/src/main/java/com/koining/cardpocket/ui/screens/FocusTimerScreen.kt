@@ -679,7 +679,10 @@ fun FocusTimerScreen(
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
-                        inEdgeZone = offset.x <= w * 0.24f || offset.x >= w * 0.76f
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val inHorizontalEdge = offset.x <= w * 0.24f || offset.x >= w * 0.76f
+                        val inVerticalMiddle = offset.y in (h * 0.20f)..(h * 0.80f)
+                        inEdgeZone = inHorizontalEdge && inVerticalMiddle
                     },
                     onDragEnd = { inEdgeZone = false },
                     onDragCancel = { inEdgeZone = false },
