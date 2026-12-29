@@ -117,6 +117,23 @@ fun SettingsScreen(
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showThemeModeDialog by remember { mutableStateOf(false) }
 
+    var liveUpdateEnabled by remember {
+        mutableStateOf(com.koining.cardpocket.security.FocusLiveUpdateHelper.isEnabled(context))
+    }
+    var canPostPromoted by remember {
+        mutableStateOf(com.koining.cardpocket.security.FocusLiveUpdateHelper.canPostPromotedNotifications(context))
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                canPostPromoted = com.koining.cardpocket.security.FocusLiveUpdateHelper.canPostPromotedNotifications(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val transparentListColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
     val exportFileLauncher = rememberLauncherForActivityResult(
@@ -308,6 +325,70 @@ fun SettingsScreen(
                                 }
                             },
                             modifier = Modifier.clickable { onOpenAiSettings() }
+                        )
+
+                        com.koining.cardpocket.ui.components.LuminousDivider()
+
+                        val showPromoWarning = liveUpdateEnabled && !canPostPromoted
+                        ListItem(
+                            colors = transparentListColors,
+                            headlineContent = { Text("实况通知") },
+                            supportingContent = if (showPromoWarning) {
+                                {
+                                    Text(
+                                        text = "未获系统实况权限，点击前往开启",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFF59E0B)
+                                    )
+                                }
+                            } else null,
+                            leadingContent = {
+                                Box(
+                                    modifier = Modifier.size(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = androidx.compose.ui.res.painterResource(
+                                            id = com.koining.cardpocket.R.drawable.ic_focus_clock
+                                        ),
+                                        contentDescription = null,
+                                        tint = Color(0xFF0EA5E9),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                com.koining.cardpocket.ui.components.LuminousSwitch(
+                                    checked = liveUpdateEnabled,
+                                    onCheckedChange = { checked ->
+                                        liveUpdateEnabled = checked
+                                        com.koining.cardpocket.security.FocusLiveUpdateHelper.setEnabled(context, checked)
+                                        if (checked) {
+                                            canPostPromoted = com.koining.cardpocket.security.FocusLiveUpdateHelper.canPostPromotedNotifications(context)
+                                            if (!canPostPromoted) {
+                                                onNotify("请在系统设置中允许实时更新通知")
+                                                com.koining.cardpocket.security.FocusLiveUpdateHelper.openPromotionSettings(context)
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                if (showPromoWarning) {
+                                    com.koining.cardpocket.security.FocusLiveUpdateHelper.openPromotionSettings(context)
+                                } else {
+                                    val next = !liveUpdateEnabled
+                                    liveUpdateEnabled = next
+                                    com.koining.cardpocket.security.FocusLiveUpdateHelper.setEnabled(context, next)
+                                    if (next) {
+                                        canPostPromoted = com.koining.cardpocket.security.FocusLiveUpdateHelper.canPostPromotedNotifications(context)
+                                        if (!canPostPromoted) {
+                                            onNotify("请在系统设置中允许实时更新通知")
+                                            com.koining.cardpocket.security.FocusLiveUpdateHelper.openPromotionSettings(context)
+                                        }
+                                    }
+                                }
+                            }
                         )
                     }
                 }

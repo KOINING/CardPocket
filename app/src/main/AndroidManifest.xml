@@ -37,6 +37,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver
+            android:name=".security.FocusLiveUpdateDismissReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_DISMISSED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

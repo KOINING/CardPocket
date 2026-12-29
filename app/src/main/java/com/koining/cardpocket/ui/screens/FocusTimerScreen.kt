@@ -244,13 +244,10 @@ fun FocusTimerScreen(
     LaunchedEffect(mode, countdownRunning, stopwatchRunning, lastSessionWasBreak, countdownTotalMs) {
         when {
             mode == FocusClockMode.COUNTDOWN && countdownRunning -> {
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()
                 val rem = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
                 val sec = ((rem + 999L) / 1000L).coerceAtLeast(0L)
-                val shortLabel = if (sec >= 3600L) {
-                    String.format(Locale.US, "%d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
-                } else {
-                    String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L)
-                }
+                val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.showCountdown(
                     context = context,
                     title = if (lastSessionWasBreak) "休息倒计时" else "专注倒计时",
@@ -260,13 +257,10 @@ fun FocusTimerScreen(
                 )
             }
             mode == FocusClockMode.STOPWATCH && stopwatchRunning -> {
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()
                 val elapsed = stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs)
                 val sec = (elapsed / 1000L).coerceAtLeast(0L)
-                val shortLabel = if (sec >= 3600L) {
-                    String.format(Locale.US, "%d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
-                } else {
-                    String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L)
-                }
+                val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.showStopwatch(
                     context = context,
                     elapsedMs = elapsed,
