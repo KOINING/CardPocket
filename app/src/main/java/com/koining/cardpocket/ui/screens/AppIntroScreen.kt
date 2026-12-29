@@ -210,6 +210,14 @@ fun AppIntroScreen(
                     ThemeAppearanceIllustration(isDark = isDark)
                 }
 
+                // Feature 7: Everyday Toolbox & Optional AI
+                IntroFeatureCard(
+                    icon = Icons.Filled.AutoAwesome,
+                    iconTint = Color(0xFF8B5CF6),
+                    title = "日常工具箱与可选 AI",
+                    description = "内置订阅管理、储值卡、极简记账、立体木鱼（含功德日历与今日禅语）、3D 骰子与每日一签；开启自定义 AI 后可体验一句话记账、脱敏月度消费分析与动态签文，核心卡包数据始终仅存本机。"
+                ) {}
+
                 com.koining.cardpocket.ui.components.LuminousPillButton(
                     text = "重看新手引导",
                     leadingIcon = Icons.Filled.AutoAwesome,

@@ -50,4 +50,20 @@ class AiChatClientTest {
         assertNull(AiChatClient.parseFortuneJson("not json at all"))
         assertNull(AiChatClient.parseFortuneJson("""{"level":"上签"}"""))
     }
+
+    @Test
+    fun friendlyHttpError_translatesCommonStatusCodes() {
+        assertEquals(
+            "API Key 无效或无权限（HTTP 401），请检查 AI 设置",
+            AiChatClient.friendlyHttpError(401)
+        )
+        assertEquals(
+            "请求过于频繁或额度不足（HTTP 429），请稍后再试",
+            AiChatClient.friendlyHttpError(429)
+        )
+        assertEquals(
+            "连接超时，请检查网络或代理设置后重试",
+            AiChatClient.friendlyExceptionMessage(java.net.SocketTimeoutException("timeout"))
+        )
+    }
 }

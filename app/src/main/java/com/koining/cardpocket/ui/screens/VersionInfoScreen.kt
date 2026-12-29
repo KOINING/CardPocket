@@ -47,6 +47,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,15 +62,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koining.cardpocket.BuildConfig
 import com.koining.cardpocket.R
+import com.koining.cardpocket.data.ReleaseChecker
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
 import com.koining.cardpocket.ui.components.LuminousDivider
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import kotlinx.coroutines.launch
 
-private const val LATEST_RELEASE_URL =
-    "https://github.com/KOINING/CardPocket/releases/tag/latest-debug"
+private const val LATEST_RELEASE_URL = ReleaseChecker.LATEST_RELEASE_URL
 
 @Composable
 fun VersionInfoScreen(
@@ -77,11 +79,16 @@ fun VersionInfoScreen(
 ) {
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
+    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
     }
     var latestExpanded by remember { mutableStateOf(true) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updateStatusColor by remember { mutableStateOf(Color(0xFF059669)) }
+    var latestReleaseUrl by remember { mutableStateOf(LATEST_RELEASE_URL) }
 
     LuminousAmbientBackground {
         ProgressiveBlurTopContainer(
@@ -152,7 +159,7 @@ fun VersionInfoScreen(
                             )
                             VersionBadgeChip(
                                 icon = Icons.Filled.Security,
-                                text = "零联网零上传",
+                                text = "卡包数据纯离线",
                                 tint = Color(0xFF0066FF)
                             )
                         }
@@ -167,7 +174,7 @@ fun VersionInfoScreen(
                             onClick = {
                                 val intent = Intent(
                                     Intent.ACTION_VIEW,
-                                    Uri.parse(LATEST_RELEASE_URL)
+                                    Uri.parse(latestReleaseUrl)
                                 ).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
@@ -182,6 +189,51 @@ fun VersionInfoScreen(
                                 }
                             }
                         )
+
+                        Text(
+                            text = if (checkingUpdate) "正在检查 GitHub 最新版本..." else "检查是否有新版本",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (checkingUpdate) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF0066FF),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !checkingUpdate) {
+                                    checkingUpdate = true
+                                    updateStatus = null
+                                    scope.launch {
+                                        val res = ReleaseChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+                                        checkingUpdate = false
+                                        res.onSuccess { info ->
+                                            latestReleaseUrl = info.releaseUrl
+                                            when {
+                                                info.hasUpdate && info.latestVersion != null -> {
+                                                    updateStatus = "发现新版本 v${info.latestVersion}，点击上方按钮前往下载"
+                                                    updateStatusColor = Color(0xFF0066FF)
+                                                }
+                                                info.latestVersion != null -> {
+                                                    updateStatus = "当前已是最新版本 v${BuildConfig.VERSION_NAME}"
+                                                    updateStatusColor = Color(0xFF059669)
+                                                }
+                                                else -> {
+                                                    updateStatus = "已连接到 Release 页面，请点击上方按钮查看"
+                                                    updateStatusColor = Color(0xFF059669)
+                                                }
+                                            }
+                                        }.onFailure { err ->
+                                            updateStatus = err.message ?: "检查更新失败，请稍后重试"
+                                            updateStatusColor = Color(0xFFEF4444)
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+
+                        updateStatus?.let { statusText ->
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = updateStatusColor
+                            )
+                        }
                     }
                 }
 

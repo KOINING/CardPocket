@@ -176,8 +176,7 @@ object AiChatClient {
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
-                    val hint = body.take(120).replace("\n", " ").trim()
-                    throw IllegalStateException("请求失败 ($code)${if (hint.isNotEmpty()) "：$hint" else ""}")
+                    throw IllegalStateException(friendlyHttpError(code, body))
                 }
                 val root = json.parseToJsonElement(body).jsonObject
                 val reply = if (anthropic) {
@@ -191,6 +190,31 @@ object AiChatClient {
             } finally {
                 conn.disconnect()
             }
+        }.recoverCatching { err ->
+            throw IllegalStateException(friendlyExceptionMessage(err), err)
+        }
+    }
+
+    fun friendlyHttpError(code: Int, rawBody: String = ""): String {
+        val hint = rawBody.take(100).replace("\n", " ").trim()
+        return when (code) {
+            401, 403 -> "API Key 无效或无权限（HTTP $code），请检查 AI 设置"
+            404 -> "接口地址或模型不存在（HTTP 404），请确认 Base URL 与模型名"
+            429 -> "请求过于频繁或额度不足（HTTP 429），请稍后再试"
+            in 500..599 -> "AI 服务商暂时异常（HTTP $code），请稍后重试"
+            else -> "请求失败（HTTP $code）${if (hint.isNotEmpty()) "：$hint" else ""}"
+        }
+    }
+
+    fun friendlyExceptionMessage(err: Throwable): String {
+        val msg = err.message.orEmpty()
+        return when {
+            err is java.net.SocketTimeoutException -> "连接超时，请检查网络或代理设置后重试"
+            err is java.net.UnknownHostException -> "无法解析服务商域名，请检查 Base URL 与网络连接"
+            err is javax.net.ssl.SSLException -> "SSL 安全连接失败，请确认接口地址正确"
+            err is java.net.ConnectException -> "无法连接到接口地址，请检查网络或服务是否可达"
+            msg.isNotBlank() -> msg
+            else -> "请求失败，请稍后重试"
         }
     }
 

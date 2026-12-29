@@ -120,8 +120,8 @@ fun LedgerScreen(
     var aiParsing by remember { mutableStateOf(false) }
     var aiQuickError by remember { mutableStateOf<String?>(null) }
 
-    // AI monthly analysis state (cached per month in memory)
-    var aiAnalysisMap by remember { mutableStateOf<Map<YearMonth, String>>(emptyMap()) }
+    // AI monthly analysis state (cached per month with data snapshot signature)
+    var aiAnalysisMap by remember { mutableStateOf<Map<YearMonth, Pair<String, String>>>(emptyMap()) }
     var aiAnalyzing by remember { mutableStateOf(false) }
     var aiAnalysisError by remember { mutableStateOf<String?>(null) }
 
@@ -319,23 +319,24 @@ fun LedgerScreen(
                     }
                 }
 
-                // AI Quick Entry card (only sends the single typed sentence)
-                item(key = "ai_quick_entry") {
-                    LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                // AI section: collapse into a single subtle banner when AI is disabled
+                if (!aiReady) {
+                    item(key = "ai_disabled_banner") {
+                        LiquidGlassCard(
+                            shape = RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Card),
+                            onClick = onOpenAiSettings
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.AutoAwesome,
@@ -344,99 +345,26 @@ fun LedgerScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "一句话 AI 记账",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = "开启 AI 后支持一句话记账与月度消费分析",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = if (aiReady) "已连接 AI" else "去开启 AI",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (aiReady) Color(0xFF10B981) else Color(0xFF0066FF),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = !aiReady) { onOpenAiSettings() }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    LuminousTextField(
-                                        value = aiQuickInput,
-                                        onValueChange = {
-                                            aiQuickInput = it
-                                            aiQuickError = null
-                                        },
-                                        label = "例：午饭牛肉面 28 微信",
-                                        singleLine = true,
-                                        onCard = isDark
-                                    )
-                                }
-                                LuminousPillButton(
-                                    text = if (aiParsing) "解析中" else "识别",
-                                    height = 44.dp,
-                                    onClick = {
-                                        if (aiParsing) return@LuminousPillButton
-                                        if (!aiReady) {
-                                            onOpenAiSettings()
-                                            return@LuminousPillButton
-                                        }
-                                        if (aiQuickInput.isBlank()) {
-                                            aiQuickError = "请先输入一句消费或收入描述"
-                                            return@LuminousPillButton
-                                        }
-                                        aiQuickError = null
-                                        aiParsing = true
-                                        scope.launch {
-                                            val result = ToolsAiHelper.parseLedgerEntry(
-                                                config = aiConfig,
-                                                userText = aiQuickInput,
-                                                today = LocalDate.now(),
-                                                expenseCategories = EXPENSE_CATEGORIES,
-                                                incomeCategories = INCOME_CATEGORIES
-                                            )
-                                            aiParsing = false
-                                            result.onSuccess { draft ->
-                                                editingEntry = LedgerEntry(
-                                                    type = draft.type,
-                                                    amount = draft.amount,
-                                                    category = draft.category,
-                                                    date = draft.date,
-                                                    note = draft.note
-                                                )
-                                                isAiDraftEntry = true
-                                                showEditor = true
-                                                aiQuickInput = ""
-                                            }.onFailure { err ->
-                                                aiQuickError = err.message ?: "识别失败，请检查 AI 设置"
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-
-                            aiQuickError?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFEF4444)
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = "前往 AI 设置",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
-                }
-
-                // AI Monthly Analysis card (only sends anonymized category totals)
-                if (monthEntries.isNotEmpty() || subMonthlyTotal > 0.0) {
-                    item(key = "ai_monthly_analysis") {
-                        val analysisText = aiAnalysisMap[currentMonth]
-                        LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                } else {
+                    // AI Quick Entry card (only sends the single typed sentence)
+                    item(key = "ai_quick_entry") {
+                        LiquidGlassCard(shape = RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Card)) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -455,80 +383,193 @@ fun LedgerScreen(
                                         Icon(
                                             imageVector = Icons.Filled.AutoAwesome,
                                             contentDescription = null,
-                                            tint = Color(0xFF8B5CF6),
+                                            tint = Color(0xFF0066FF),
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "AI 月度消费分析",
+                                            text = "一句话 AI 记账",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
-                                    if (aiAnalyzing) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color(0xFF8B5CF6)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = when {
-                                                !aiReady -> "去开启 AI"
-                                                analysisText != null -> "重新分析"
-                                                else -> "生成分析"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF0066FF),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    if (!aiReady) {
-                                                        onOpenAiSettings()
-                                                        return@clickable
-                                                    }
-                                                    aiAnalysisError = null
-                                                    aiAnalyzing = true
-                                                    scope.launch {
-                                                        val res = ToolsAiHelper.analyzeMonthlyLedger(
-                                                            config = aiConfig,
-                                                            yearMonth = currentMonth,
-                                                            incomeTotal = incomeTotal,
-                                                            expenseTotal = expenseTotal,
-                                                            subMonthlyTotal = subMonthlyTotal,
-                                                            categoryStats = categoryStats
-                                                        )
-                                                        aiAnalyzing = false
-                                                        res.onSuccess { text ->
-                                                            aiAnalysisMap = aiAnalysisMap + (currentMonth to text)
-                                                        }.onFailure { err ->
-                                                            aiAnalysisError = err.message ?: "分析失败，请稍后重试"
-                                                        }
-                                                    }
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = "已连接 AI",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF10B981)
+                                    )
                                 }
 
-                                when {
-                                    analysisText != null -> Text(
-                                        text = analysisText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        LuminousTextField(
+                                            value = aiQuickInput,
+                                            onValueChange = {
+                                                aiQuickInput = it
+                                                aiQuickError = null
+                                            },
+                                            label = "例：午饭牛肉面 28 微信",
+                                            singleLine = true,
+                                            onCard = isDark
+                                        )
+                                    }
+                                    LuminousPillButton(
+                                        text = if (aiParsing) "解析中" else "识别",
+                                        height = 44.dp,
+                                        onClick = {
+                                            if (aiParsing) return@LuminousPillButton
+                                            if (aiQuickInput.isBlank()) {
+                                                aiQuickError = "请先输入一句消费或收入描述"
+                                                return@LuminousPillButton
+                                            }
+                                            aiQuickError = null
+                                            aiParsing = true
+                                            scope.launch {
+                                                val result = ToolsAiHelper.parseLedgerEntry(
+                                                    config = aiConfig,
+                                                    userText = aiQuickInput,
+                                                    today = LocalDate.now(),
+                                                    expenseCategories = EXPENSE_CATEGORIES,
+                                                    incomeCategories = INCOME_CATEGORIES
+                                                )
+                                                aiParsing = false
+                                                result.onSuccess { draft ->
+                                                    editingEntry = LedgerEntry(
+                                                        type = draft.type,
+                                                        amount = draft.amount,
+                                                        category = draft.category,
+                                                        date = draft.date,
+                                                        note = draft.note
+                                                    )
+                                                    isAiDraftEntry = true
+                                                    showEditor = true
+                                                    aiQuickInput = ""
+                                                }.onFailure { err ->
+                                                    aiQuickError = err.message ?: "识别失败，请检查 AI 设置"
+                                                }
+                                            }
+                                        }
                                     )
-                                    aiAnalysisError != null -> Text(
-                                        text = aiAnalysisError!!,
+                                }
+
+                                aiQuickError?.let { msg ->
+                                    Text(
+                                        text = msg,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFEF4444)
                                     )
-                                    else -> Text(
-                                        text = "仅上传脱敏后的分类汇总数字，不发送明细备注或任何卡号密码。",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // AI Monthly Analysis card (only sends anonymized category totals)
+                    if (monthEntries.isNotEmpty() || subMonthlyTotal > 0.0) {
+                        item(key = "ai_monthly_analysis") {
+                            val currentSnapshot = "${monthEntries.size}_${expenseTotal}_${incomeTotal}_${subMonthlyTotal}"
+                            val cachedEntry = aiAnalysisMap[currentMonth]
+                            val analysisText = cachedEntry?.second
+                            val isAnalysisStale = cachedEntry != null && cachedEntry.first != currentSnapshot
+                            LiquidGlassCard(shape = RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Card)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = Color(0xFF8B5CF6),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "AI 月度消费分析",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (aiAnalyzing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color(0xFF8B5CF6)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = if (analysisText != null) "重新分析" else "生成分析",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFF0066FF),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Chip))
+                                                    .clickable {
+                                                        aiAnalysisError = null
+                                                        aiAnalyzing = true
+                                                        val snapshotAtRequest = currentSnapshot
+                                                        scope.launch {
+                                                            val res = ToolsAiHelper.analyzeMonthlyLedger(
+                                                                config = aiConfig,
+                                                                yearMonth = currentMonth,
+                                                                incomeTotal = incomeTotal,
+                                                                expenseTotal = expenseTotal,
+                                                                subMonthlyTotal = subMonthlyTotal,
+                                                                categoryStats = categoryStats
+                                                            )
+                                                            aiAnalyzing = false
+                                                            res.onSuccess { text ->
+                                                                aiAnalysisMap = aiAnalysisMap + (currentMonth to (snapshotAtRequest to text))
+                                                            }.onFailure { err ->
+                                                                aiAnalysisError = err.message ?: "分析失败，请稍后重试"
+                                                            }
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    when {
+                                        analysisText != null -> {
+                                            Text(
+                                                text = analysisText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                lineHeight = MaterialTheme.typography.bodySmall.lineHeight
+                                            )
+                                            if (isAnalysisStale) {
+                                                Text(
+                                                    text = "本月数据已更新，可点「重新分析」刷新结论。",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color(0xFFF59E0B)
+                                                )
+                                            }
+                                        }
+                                        aiAnalysisError != null -> Text(
+                                            text = aiAnalysisError!!,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFEF4444)
+                                        )
+                                        else -> Text(
+                                            text = "仅上传脱敏后的分类汇总数字，不发送明细备注或任何卡号密码。",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }

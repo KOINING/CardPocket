@@ -398,13 +398,18 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
 
-                val backupStatusLabel = remember(settings.lastBackupAt) {
-                    if (settings.lastBackupAt <= 0L) {
-                        "从未备份"
-                    } else {
-                        val days = ((System.currentTimeMillis() - settings.lastBackupAt) / (24L * 60L * 60L * 1000L))
-                            .coerceAtLeast(0L)
-                        if (days == 0L) "今天已备份" else "${days}天前"
+                val backupDaysAgo = remember(settings.lastBackupAt) {
+                    if (settings.lastBackupAt <= 0L) -1L
+                    else ((System.currentTimeMillis() - settings.lastBackupAt) / (24L * 60L * 60L * 1000L))
+                        .coerceAtLeast(0L)
+                }
+                val backupOverdue = backupDaysAgo < 0L || backupDaysAgo >= 30L
+                val backupStatusLabel = remember(backupDaysAgo) {
+                    when {
+                        backupDaysAgo < 0L -> "从未备份"
+                        backupDaysAgo == 0L -> "今天已备份"
+                        backupDaysAgo >= 30L -> "${backupDaysAgo}天前 · 建议备份"
+                        else -> "${backupDaysAgo}天前"
                     }
                 }
 
@@ -485,7 +490,7 @@ fun SettingsScreen(
                                     Text(
                                         text = backupStatusLabel,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (settings.lastBackupAt <= 0L) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (backupOverdue) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Icon(
                                         imageVector = Icons.Filled.ChevronRight,
@@ -618,6 +623,11 @@ fun SettingsScreen(
                     text = lastBackupDesc,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "备份范围：卡包、动态码、订阅、储值卡、记账与 AI 配置（全程本地加密后导出）。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                 )
                 Column(
                     modifier = Modifier

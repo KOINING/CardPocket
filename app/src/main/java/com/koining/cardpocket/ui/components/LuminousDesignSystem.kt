@@ -105,6 +105,15 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 
 /**
+ * Shared corner radius tokens keeping cards, inner controls, and small chips consistent.
+ */
+object LuminousRadius {
+    val Card: Dp = 22.dp
+    val Inner: Dp = 14.dp
+    val Chip: Dp = 10.dp
+}
+
+/**
  * ColorOS 17 Clean Neutral Canvas:
  * Crisp porcelain off-white (#F5F5F7) in light mode and pure OLED black (#000000) in dark mode,
  * keeping content cards razor-sharp and readable without colored background wash.
