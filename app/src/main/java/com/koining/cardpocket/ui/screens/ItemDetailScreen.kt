@@ -171,7 +171,7 @@ fun ItemDetailScreen(
                                 onClick = onEdit
                             )
                             com.koining.cardpocket.ui.components.FloatingPillActionIcon(
-                                icon = ImageVector.vectorResource(id = R.drawable.ic_remove_circle),
+                                icon = ImageVector.vectorResource(id = R.drawable.ic_trash_thin),
                                 contentDescription = "删除",
                                 tint = MaterialTheme.colorScheme.error,
                                 onClick = { showDeleteConfirm = true }

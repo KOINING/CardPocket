@@ -155,7 +155,7 @@ fun TrashScreen(
                                     )
                                     com.koining.cardpocket.ui.components.LuminousPillButton(
                                         text = "彻底删除",
-                                        leadingIcon = ImageVector.vectorResource(id = R.drawable.ic_remove_circle),
+                                        leadingIcon = ImageVector.vectorResource(id = R.drawable.ic_trash_thin),
                                         textColor = MaterialTheme.colorScheme.error,
                                         isPrimaryBold = true,
                                         showSubtleBorder = true,
