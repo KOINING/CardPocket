@@ -29,11 +29,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.ui.res.vectorResource
+import com.koining.cardpocket.R
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -128,9 +129,20 @@ internal fun WoodenFishSection(
         mutableStateOf(savedQuote.orEmpty())
     }
     var zenLoading by remember { mutableStateOf(false) }
+    var zenRefreshSeq by remember { mutableIntStateOf(0) }
+
+    val nextDistinctLocalQuote: (Int) -> String = { seedBase ->
+        val candidate = com.koining.cardpocket.data.ToolsAiHelper.pickLocalZenQuote(seedBase)
+        if (candidate == zenQuote) {
+            com.koining.cardpocket.data.ToolsAiHelper.pickLocalZenQuote(seedBase + 1)
+        } else {
+            candidate
+        }
+    }
 
     val fetchZenQuote: (Int, Int) -> Unit = { tCount, total ->
         if (!zenLoading) {
+            val seq = ++zenRefreshSeq
             if (aiReady) {
                 zenLoading = true
                 scope.launch {
@@ -141,7 +153,7 @@ internal fun WoodenFishSection(
                     )
                     zenLoading = false
                     val next = res.getOrElse {
-                        com.koining.cardpocket.data.ToolsAiHelper.pickLocalZenQuote(tCount + total)
+                        nextDistinctLocalQuote(tCount + total + seq)
                     }
                     zenQuote = next
                     prefs.edit()
@@ -150,7 +162,7 @@ internal fun WoodenFishSection(
                         .apply()
                 }
             } else {
-                val next = com.koining.cardpocket.data.ToolsAiHelper.pickLocalZenQuote(tCount + total)
+                val next = nextDistinctLocalQuote(tCount + total + seq)
                 zenQuote = next
                 prefs.edit()
                     .putString(KEY_FISH_ZEN_QUOTE, next)
@@ -380,13 +392,13 @@ internal fun WoodenFishSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
+                            imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id = R.drawable.ic_zen_lotus),
                             contentDescription = null,
                             tint = if (isDark) Color(0xFFE7C896) else Color(0xFF9C6B32),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = if (aiReady) "今日禅语 · AI" else "今日禅语",
+                            text = "今日禅语",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
