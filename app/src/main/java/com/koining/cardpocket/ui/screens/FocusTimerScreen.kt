@@ -264,7 +264,7 @@ fun FocusTimerScreen(
                         isBreak = lastSessionWasBreak
                     )
                     if (rem <= 0L) break
-                    delay(3000L)
+                    delay(com.koining.cardpocket.security.FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(countdownTotalMs))
                 }
             }
             mode == FocusClockMode.STOPWATCH && stopwatchRunning -> {

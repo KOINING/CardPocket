@@ -34,4 +34,13 @@ class FocusLiveUpdateHelperTest {
         FocusLiveUpdateHelper.resetDismissed()
         assertFalse(FocusLiveUpdateHelper.isDismissedForCurrentSession())
     }
+
+    @Test
+    fun adaptiveRefreshIntervalMs_scalesWithTotalDuration() {
+        assertEquals(1000L, FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(60_000L))
+        assertEquals(1000L, FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(3L * 60_000L))
+        assertEquals(2000L, FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(5L * 60_000L))
+        assertEquals(2000L, FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(15L * 60_000L))
+        assertEquals(3000L, FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(25L * 60_000L))
+    }
 }

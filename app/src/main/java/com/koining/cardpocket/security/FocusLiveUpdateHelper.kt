@@ -26,7 +26,7 @@ import java.util.Locale
  * - Uses standard Notification.ProgressStyle (countdown) / standard style (stopwatch)
  *   with zero RemoteViews, setColorized(false), and IMPORTANCE_LOW channel.
  * - Uses string extra "android.requestPromotedOngoing" = true (compatible with compileSdk 36).
- * - Uses monochrome silhouette icon (ic_focus_clock) for crisp status-bar chip rendering.
+ * - Uses monochrome silhouette icon (ic_focus_ring) for crisp status-bar chip rendering.
  * - Omits static setShortCriticalText when setUsesChronometer(true) is active so the OS
  *   renders a live ticking timer in the status bar chip instead of a frozen string.
  * - Attaches deleteIntent via FocusLiveUpdateDismissReceiver so dismissed notifications
@@ -130,6 +130,18 @@ object FocusLiveUpdateHelper {
         }
     }
 
+    /**
+     * Adaptive refresh interval for ProgressStyle updates:
+     * - <= 3 min: 1s (smooth visual movement on short timers)
+     * - <= 15 min: 2s
+     * - > 15 min: 3s (avoids ColorOS notification throttling & unnecessary wakeups)
+     */
+    fun adaptiveRefreshIntervalMs(totalMs: Long): Long = when {
+        totalMs <= 3L * 60_000L -> 1000L
+        totalMs <= 15L * 60_000L -> 2000L
+        else -> 3000L
+    }
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -185,7 +197,7 @@ object FocusLiveUpdateHelper {
             )
         } else {
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_focus_clock)
+                .setSmallIcon(R.drawable.ic_focus_ring)
                 .setContentTitle(title)
                 .setContentText(contentLabel)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -227,7 +239,7 @@ object FocusLiveUpdateHelper {
                 putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
             }
             Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_focus_clock)
+                .setSmallIcon(R.drawable.ic_focus_ring)
                 .setContentTitle("正向专注计时")
                 .setContentText("正在计时 · 已专注 $shortText")
                 .setCategory(Notification.CATEGORY_PROGRESS)
@@ -243,7 +255,7 @@ object FocusLiveUpdateHelper {
                 .build()
         } else {
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_focus_clock)
+                .setSmallIcon(R.drawable.ic_focus_ring)
                 .setContentTitle("正向专注计时")
                 .setContentText("正在计时 · 已专注 $shortText")
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -297,7 +309,7 @@ object FocusLiveUpdateHelper {
         // Omit static setShortCriticalText so the OS status-bar chip displays the live
         // ticking Chronometer countdown from setWhen + setChronometerCountDown.
         return Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_focus_clock)
+            .setSmallIcon(R.drawable.ic_focus_ring)
             .setContentTitle(title)
             .setContentText(contentText)
             .setCategory(Notification.CATEGORY_PROGRESS)
