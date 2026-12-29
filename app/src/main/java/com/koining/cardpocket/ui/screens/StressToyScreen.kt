@@ -672,22 +672,12 @@ private fun DiceArena3D(
             return Offset(cx + wx * s, cy + wy * s) to dz
         }
 
-        // 1. Draw soft dynamic ground shadows beneath every die
-        for (b in bodies) {
-            val worldX = b.x * (arenaHalfW / (fovScale / camDist))
-            val worldY = b.y * (arenaHalfH / (fovScale / camDist)) * 1.45f
-            val lift = (b.z * 0.35f).coerceIn(0f, 0.9f)
-            val (sp, _) = project(worldX + lift * 0.06f, worldY + lift * 0.08f, 0f)
-            val shadowSize = (54f - lift * 18f).dp.toPx()
-            drawOval(
-                color = Color.Black.copy(alpha = (if (isDark) 0.45f else 0.16f) * (1f - lift * 0.55f)),
-                topLeft = Offset(sp.x - shadowSize * 0.55f, sp.y - shadowSize * 0.42f),
-                size = Size(shadowSize * 1.1f, shadowSize * 0.84f)
-            )
-        }
+        // Apply a gentle camera-space 3D tilt so even resting dice always show 3 crisp shaded faces
+        val camTiltX = 0.34f
+        val camTiltY = -0.26f
 
-        // 2. Collect all visible 3D faces across all dice and sort back-to-front
-        val lightDir = Vec3(-0.35f, -0.45f, 0.82f)
+        // 1. Collect all visible 3D faces across all dice and sort back-to-front (no dark oval underneath)
+        val lightDir = Vec3(-0.38f, -0.52f, 0.76f)
         val faces = ArrayList<ProjectedFace>(bodies.size * 3)
 
         for (b in bodies) {
@@ -696,38 +686,45 @@ private fun DiceArena3D(
             val wz = b.z * 0.22f
 
             for (def in CUBE_FACES) {
-                val nRot = def.normal.rotateXYZ(b.rx, b.ry, b.rz)
+                val nRot = def.normal.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
                 // Backface culling (camera sits at +Z looking toward origin)
-                if (nRot.z <= 0.02f) continue
+                if (nRot.z <= 0.01f) continue
 
                 val shade = (nRot.x * lightDir.x + nRot.y * lightDir.y + nRot.z * lightDir.z).coerceIn(0f, 1f)
-                val baseLum = 0.68f + shade * 0.32f
+                // Stronger contrast between top crown and angled side faces for real 3D volume
+                val topLift = if (nRot.z > 0.72f) 0.08f else -0.10f
                 val fill = if (isDark) {
+                    val base = (0.16f + 0.26f * shade + topLift * 0.55f).coerceIn(0.11f, 0.48f)
                     Color(
-                        red = (0.20f + 0.16f * shade).coerceIn(0f, 1f),
-                        green = (0.20f + 0.16f * shade).coerceIn(0f, 1f),
-                        blue = (0.23f + 0.17f * shade).coerceIn(0f, 1f)
+                        red = base,
+                        green = base,
+                        blue = (base + 0.025f).coerceIn(0f, 1f)
                     )
                 } else {
+                    val base = (0.76f + 0.24f * shade + topLift).coerceIn(0.68f, 1.0f)
                     Color(
-                        red = (baseLum * 0.99f).coerceIn(0f, 1f),
-                        green = (baseLum * 0.99f).coerceIn(0f, 1f),
-                        blue = (baseLum * 1.00f).coerceIn(0f, 1f)
+                        red = (base * 0.99f).coerceIn(0f, 1f),
+                        green = (base * 0.985f).coerceIn(0f, 1f),
+                        blue = (base * 0.97f).coerceIn(0f, 1f)
                     )
                 }
-                val edgeColor = if (isDark) Color(0xFF52525B) else Color(0xFFCFD4DF)
+                val edgeColor = if (isDark) {
+                    Color.White.copy(alpha = if (nRot.z > 0.72f) 0.16f else 0.09f)
+                } else {
+                    Color(0xFFB8C0CE).copy(alpha = if (nRot.z > 0.72f) 0.65f else 0.85f)
+                }
                 val pipColor = if (def.value == 1 || def.value == 4) {
-                    Color(0xFFEF4444)
+                    Color(0xFFE53935)
                 } else if (isDark) {
                     Color(0xFFF4F4F5)
                 } else {
-                    Color(0xFF1E293B)
+                    Color(0xFF1F2937)
                 }
 
                 val path = androidx.compose.ui.graphics.Path()
                 var avgDepth = 0f
                 for ((k, c) in def.corners.withIndex()) {
-                    val cr = c.rotateXYZ(b.rx, b.ry, b.rz)
+                    val cr = c.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
                     val (pt, d) = project(
                         wx + cr.x * cubeHalfWorld,
                         wy + cr.y * cubeHalfWorld,
@@ -745,7 +742,7 @@ private fun DiceArena3D(
                         def.normal.y * 1.01f + def.uAxis.y * pu + def.vAxis.y * pv,
                         def.normal.z * 1.01f + def.uAxis.z * pu + def.vAxis.z * pv
                     )
-                    val pr = localPip.rotateXYZ(b.rx, b.ry, b.rz)
+                    val pr = localPip.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
                     project(
                         wx + pr.x * cubeHalfWorld,
                         wy + pr.y * cubeHalfWorld,
@@ -753,8 +750,8 @@ private fun DiceArena3D(
                     ).first
                 }
 
-                val pipRad = ((fovScale / avgDepth) * cubeHalfWorld * 0.21f * (0.65f + 0.35f * nRot.z))
-                    .coerceAtLeast(1.5f)
+                val pipRad = ((fovScale / avgDepth) * cubeHalfWorld * 0.21f * (0.60f + 0.40f * nRot.z))
+                    .coerceAtLeast(1.4f)
 
                 faces.add(
                     ProjectedFace(

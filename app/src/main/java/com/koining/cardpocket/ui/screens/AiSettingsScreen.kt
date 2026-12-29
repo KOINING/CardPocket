@@ -27,7 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.koining.cardpocket.R
 import com.koining.cardpocket.data.AiConfig
 import com.koining.cardpocket.data.AiModelFetcher
@@ -322,6 +323,9 @@ fun AiSettingsScreen(
                             savedProfiles.forEachIndexed { idx, profile ->
                                 val isActive = activeProfileId == profile.id
                                 val host = extractHostLabel(profile.baseUrl)
+                                val (monogram, monogramColor) = remember(profile.providerName, profile.baseUrl, profile.modelName) {
+                                    providerMonogramAndColor(profile.providerName, profile.baseUrl, profile.modelName)
+                                }
                                 val subParts = listOfNotNull(
                                     profile.modelName.takeIf { it.isNotBlank() },
                                     host.takeIf { it.isNotBlank() }
@@ -329,12 +333,17 @@ fun AiSettingsScreen(
                                 ListItem(
                                     colors = transparentListColors,
                                     leadingContent = {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_ai_settings),
-                                            contentDescription = null,
-                                            tint = if (isActive) Color(0xFF0066FF) else Color(0xFF8B5CF6),
-                                            modifier = Modifier.size(22.dp)
-                                        )
+                                        Box(
+                                            modifier = Modifier.size(28.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = monogram,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = monogramColor
+                                            )
+                                        }
                                     },
                                     headlineContent = {
                                         Text(
@@ -373,9 +382,9 @@ fun AiSettingsScreen(
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.DeleteOutline,
-                                                    contentDescription = "删除配置",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "移除配置",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -1001,12 +1010,16 @@ private fun LuminousTemperatureControl(
     val trackBg = if (isDark) Color(0xFF3A3A3C) else Color(0xFFE7E9EF)
     val pillBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF5F5F7)
 
+    var lastHapticStep by remember { mutableStateOf(kotlin.math.round(clamped * 10f).toInt()) }
+
     fun updateFromFraction(raw: Float) {
         val next = (kotlin.math.round(raw.coerceIn(0f, 1f) * maxValue * 10f) / 10f).coerceIn(0f, maxValue)
-        if (kotlin.math.abs(next - clamped) >= 0.09f) {
+        val nextStep = kotlin.math.round(next * 10f).toInt()
+        if (nextStep != lastHapticStep) {
+            lastHapticStep = nextStep
             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onValueChange(next)
         }
-        onValueChange(next)
     }
 
     Column(
@@ -1126,9 +1139,12 @@ private fun LuminousTemperatureControl(
             }
         }
 
-        // Quick preset chips
-        val presets = listOf(0.2f to "精确", 0.7f to "均衡", 1.0f to "创意")
-            .filter { it.first <= maxValue + 0.001f }
+        // Quick preset chips matched to provider temperature range
+        val presets = if (maxValue <= 1.01f) {
+            listOf(0.1f to "精确", 0.5f to "均衡", 0.9f to "创意")
+        } else {
+            listOf(0.2f to "精确", 0.7f to "均衡", 1.2f to "创意", 1.6f to "发散")
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1149,6 +1165,7 @@ private fun LuminousTemperatureControl(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
+                            lastHapticStep = kotlin.math.round(presetVal * 10f).toInt()
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             onValueChange(presetVal)
                         }
@@ -1167,6 +1184,39 @@ private fun LuminousTemperatureControl(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun providerMonogramAndColor(
+    providerName: String,
+    baseUrl: String,
+    modelName: String
+): Pair<String, Color> {
+    val combined = "$providerName $modelName $baseUrl".lowercase(Locale.ROOT)
+    return when {
+        combined.contains("deepseek") -> "D" to Color(0xFF2563EB)
+        combined.contains("claude") || combined.contains("anthropic") -> "C" to Color(0xFFF59E0B)
+        combined.contains("gemini") || combined.contains("google") -> "G" to Color(0xFF8B5CF6)
+        combined.contains("qwen") || combined.contains("dashscope") || combined.contains("通义") -> "Q" to Color(0xFF6366F1)
+        combined.contains("glm") || combined.contains("zhipu") || combined.contains("智谱") -> "Z" to Color(0xFF0EA5E9)
+        combined.contains("kimi") || combined.contains("moonshot") -> "K" to Color(0xFFEC4899)
+        combined.contains("doubao") || combined.contains("volcengine") -> "B" to Color(0xFF14B8A6)
+        combined.contains("openai") && !combined.contains("兼容") -> "O" to Color(0xFF10B981)
+        else -> {
+            val source = modelName.trim().ifBlank { providerName.trim() }.ifBlank { baseUrl.trim() }
+            val ch = source.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "A"
+            val palette = listOf(
+                Color(0xFF2563EB),
+                Color(0xFF10B981),
+                Color(0xFF8B5CF6),
+                Color(0xFFF59E0B),
+                Color(0xFF0EA5E9),
+                Color(0xFFEC4899),
+                Color(0xFF14B8A6)
+            )
+            val idx = kotlin.math.abs(source.hashCode()) % palette.size
+            ch to palette[idx]
         }
     }
 }
