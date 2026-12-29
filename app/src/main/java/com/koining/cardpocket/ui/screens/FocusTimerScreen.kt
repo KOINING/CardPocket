@@ -53,8 +53,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
@@ -265,19 +263,21 @@ fun FocusTimerScreen(
     var stopwatchRunning by remember { mutableStateOf(false) }
     var lastRecordedStopwatchMin by remember { mutableIntStateOf(0) }
 
-    // Anti-burn-in subtle pixel micro-shift every 60 seconds
+    // Anti-burn-in subtle pixel micro-shift (only active in OLED / Amber bedside modes)
+    val burnInShiftEnabled = clockTheme == FocusClockTheme.OLED || clockTheme == FocusClockTheme.AMBER
     var shiftStep by remember { mutableIntStateOf(0) }
     val shiftTargets = remember {
-        listOf(0 to 0, 3 to -2, -2 to 3, 2 to 2, -3 to -2)
+        listOf(0 to 0, 2 to -1, -1 to 2, 1 to 1, -2 to -1)
     }
+    val targetShift = if (burnInShiftEnabled) shiftTargets[shiftStep % shiftTargets.size] else (0 to 0)
     val offsetX by animateDpAsState(
-        targetValue = shiftTargets[shiftStep % shiftTargets.size].first.dp,
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        targetValue = targetShift.first.dp,
+        animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
         label = "burn_in_x"
     )
     val offsetY by animateDpAsState(
-        targetValue = shiftTargets[shiftStep % shiftTargets.size].second.dp,
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        targetValue = targetShift.second.dp,
+        animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
         label = "burn_in_y"
     )
 
@@ -766,24 +766,29 @@ fun FocusTimerScreen(
 
         // Subtle ambient battery indicator (top-right, ideal for desk-stand landscape mode)
         if (batteryLevel in 0..100) {
+            val fillColor = when {
+                isCharging -> Color(0xFF10B981)
+                batteryLevel <= 20 -> Color(0xFFEF4444)
+                else -> subTextColor
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = if (isLandscape) 20.dp else 16.dp, top = if (isLandscape) 16.dp else 26.dp)
-                    .alpha(if (controlsVisible) 0.80f else 0.40f),
+                    .alpha(if (controlsVisible) 0.85f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Icon(
-                    imageVector = if (isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd,
-                    contentDescription = null,
-                    tint = if (isCharging) Color(0xFF10B981) else subTextColor,
-                    modifier = Modifier.size(14.dp)
+                BatteryLevelIcon(
+                    level = batteryLevel,
+                    isCharging = isCharging,
+                    outlineColor = subTextColor.copy(alpha = 0.72f),
+                    fillColor = fillColor
                 )
                 Text(
                     text = "$batteryLevel%",
                     fontSize = 11.sp,
-                    color = subTextColor,
+                    color = if (isCharging || batteryLevel <= 20) fillColor else subTextColor,
                     fontFamily = FontFamily.Monospace
                 )
             }
@@ -1399,3 +1404,70 @@ fun FocusTimerScreen(
 }
 
 private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun BatteryLevelIcon(
+    level: Int,
+    isCharging: Boolean,
+    outlineColor: Color,
+    fillColor: Color
+) {
+    val clamped = level.coerceIn(0, 100) / 100f
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier.size(width = 22.dp, height = 11.dp)
+    ) {
+        val strokePx = 1.2.dp.toPx()
+        val capW = 2.dp.toPx()
+        val capGap = 1.dp.toPx()
+        val bodyW = size.width - capW - capGap
+        val bodyH = size.height
+        val bodyRadius = androidx.compose.ui.geometry.CornerRadius(2.6.dp.toPx(), 2.6.dp.toPx())
+
+        // Outer battery body outline
+        drawRoundRect(
+            color = outlineColor,
+            topLeft = androidx.compose.ui.geometry.Offset(strokePx / 2f, strokePx / 2f),
+            size = androidx.compose.ui.geometry.Size(bodyW - strokePx, bodyH - strokePx),
+            cornerRadius = bodyRadius,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx)
+        )
+
+        // Positive terminal cap
+        val capH = bodyH * 0.42f
+        drawRoundRect(
+            color = outlineColor,
+            topLeft = androidx.compose.ui.geometry.Offset(bodyW + capGap, (bodyH - capH) / 2f),
+            size = androidx.compose.ui.geometry.Size(capW, capH),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+
+        // Inner proportional charge fill
+        val pad = strokePx + 1.dp.toPx()
+        val maxFillW = (bodyW - pad * 2f).coerceAtLeast(0f)
+        val fillW = (maxFillW * clamped).coerceAtLeast(if (clamped > 0f) 1.5.dp.toPx() else 0f)
+        if (fillW > 0f) {
+            drawRoundRect(
+                color = fillColor,
+                topLeft = androidx.compose.ui.geometry.Offset(pad, pad),
+                size = androidx.compose.ui.geometry.Size(fillW, bodyH - pad * 2f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.4.dp.toPx(), 1.4.dp.toPx())
+            )
+        }
+
+        // Subtle charging lightning bolt overlay
+        if (isCharging) {
+            val cx = bodyW / 2f
+            val cy = bodyH / 2f
+            val bolt = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx + 0.8.dp.toPx(), cy - 3.6.dp.toPx())
+                lineTo(cx - 1.9.dp.toPx(), cy + 0.3.dp.toPx())
+                lineTo(cx + 0.1.dp.toPx(), cy + 0.3.dp.toPx())
+                lineTo(cx - 0.8.dp.toPx(), cy + 3.6.dp.toPx())
+                lineTo(cx + 1.9.dp.toPx(), cy - 0.3.dp.toPx())
+                lineTo(cx - 0.1.dp.toPx(), cy - 0.3.dp.toPx())
+                close()
+            }
+            drawPath(path = bolt, color = Color.White.copy(alpha = 0.92f))
+        }
+    }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pin_focus_widget"
+        android:enabled="true"
+        android:icon="@drawable/ic_focus_clock"
+        android:shortcutShortLabel="@string/shortcut_pin_focus_widget_short"
+        android:shortcutLongLabel="@string/shortcut_pin_focus_widget_long">
+        <intent
+            android:action="com.koining.cardpocket.ACTION_PIN_FOCUS_WIDGET"
+            android:targetPackage="com.koining.cardpocket"
+            android:targetClass="com.koining.cardpocket.MainActivity" />
+    </shortcut>
+</shortcuts>

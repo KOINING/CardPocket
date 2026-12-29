@@ -77,6 +77,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleFocusTimerIntent(intent: android.content.Intent?) {
+        if (intent?.action == "com.koining.cardpocket.ACTION_PIN_FOCUS_WIDGET") {
+            intent.action = null
+            requestPinFocusWidget()
+            return
+        }
         if (intent?.getBooleanExtra(
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.EXTRA_OPEN_FOCUS_TIMER,
                 false
@@ -88,6 +93,24 @@ class MainActivity : FragmentActivity() {
             } else {
                 pendingOpenFocusTimer.value = true
             }
+        }
+    }
+
+    private fun requestPinFocusWidget() {
+        val manager = android.appwidget.AppWidgetManager.getInstance(this)
+        val provider = android.content.ComponentName(
+            this,
+            com.koining.cardpocket.widget.FocusClockWidgetProvider::class.java
+        )
+        if (manager.isRequestPinAppWidgetSupported) {
+            val ok = runCatching {
+                manager.requestPinAppWidget(provider, null, null)
+            }.getOrDefault(false)
+            if (!ok) {
+                viewModel.notifyMessage("请在桌面长按空白处进入小组件添加「专注时钟」")
+            }
+        } else {
+            viewModel.notifyMessage("当前桌面不支持一键添加，请在桌面组件库搜索「专注时钟」")
         }
     }
 
