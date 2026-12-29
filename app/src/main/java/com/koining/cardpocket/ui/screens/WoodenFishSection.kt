@@ -397,9 +397,12 @@ internal fun WoodenFishSection(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = if (isDark) Color(0xFFE7C896) else Color(0xFF8C5F2C),
-                        modifier = Modifier.clickable(enabled = !zenLoading) {
-                            fetchZenQuote(todayCount.coerceAtLeast(1), count.coerceAtLeast(1))
-                        }
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(com.koining.cardpocket.ui.components.LuminousRadius.Chip))
+                            .clickable(enabled = !zenLoading) {
+                                fetchZenQuote(todayCount.coerceAtLeast(1), count.coerceAtLeast(1))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
                 Text(
