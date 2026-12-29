@@ -124,6 +124,8 @@ import com.koining.cardpocket.R
 import com.koining.cardpocket.data.SolitaireBgmPlayer
 import com.koining.cardpocket.data.SolitaireBgmTrack
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
+import com.koining.cardpocket.data.SolitaireSfx
+import com.koining.cardpocket.data.SolitaireSfxPlayer
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LuminousPillButton
 import com.koining.cardpocket.ui.components.luminousContourGlow
@@ -144,6 +146,8 @@ internal const val KEY_SOLITAIRE_CARD_BACK = "solitaire_roguelike_card_back"
 internal const val KEY_SOLITAIRE_GUIDE_DONE = "solitaire_roguelike_guide_done"
 internal const val KEY_SOLITAIRE_BGM_TRACK = "solitaire_roguelike_bgm_track"
 internal const val KEY_SOLITAIRE_BGM_VOLUME = "solitaire_roguelike_bgm_volume"
+internal const val KEY_SOLITAIRE_SFX_ENABLED = "solitaire_roguelike_sfx_enabled"
+internal const val KEY_SOLITAIRE_LIMIT_RESHUFFLE = "solitaire_roguelike_limit_reshuffle"
 
 private val SolitairePaperSurface = Color(0xFFF5F2EB)
 private val SolitaireInkDark = Color(0xFF1F2422)
@@ -261,10 +265,19 @@ internal fun SolitaireRoguelikeScreen(
             bgmPlayer.stop()
         }
     }
+    var sfxEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_SFX_ENABLED, true)) }
+    val sfxPlayer = remember { SolitaireSfxPlayer() }
+    LaunchedEffect(sfxEnabled) {
+        sfxPlayer.enabled = sfxEnabled
+    }
+    var limitReshuffles by rememberSaveable { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_LIMIT_RESHUFFLE, false)) }
+    var showRestartConfirm by remember { mutableStateOf(false) }
+    var showRedrawConfirm by remember { mutableStateOf(false) }
     var inspectedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
     var inspectedPerkCanSell by remember { mutableStateOf(false) }
     var inspectedPerkUnlocked by remember { mutableStateOf(true) }
     var scoringBanner by remember { mutableStateOf<String?>(null) }
+    var lastScorePopup by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var lastItemCast by remember { mutableStateOf<Triple<SolitaireRoguelikeEngine.PowerItemType, Int, Int>?>(null) } // item, cardId, tick
     var itemCastTick by remember { mutableStateOf(0) }
     var perkPulseTick by remember { mutableStateOf(0) }
@@ -315,7 +328,12 @@ internal fun SolitaireRoguelikeScreen(
     }
 
     fun startFreshRun(deck: SolitaireRoguelikeEngine.StarterDeck, isDaily: Boolean) {
-        val fresh = SolitaireRoguelikeEngine.newRun(meta = meta, deck = deck, isDaily = isDaily)
+        val fresh = SolitaireRoguelikeEngine.newRun(
+            meta = meta,
+            deck = deck,
+            isDaily = isDaily,
+            limitReshuffles = if (isDaily) false else limitReshuffles
+        )
         undoStack = emptyList()
         selection = null
         showPauseMenu = false
@@ -393,6 +411,11 @@ internal fun SolitaireRoguelikeScreen(
                         meta = meta,
                         cardBackColor = resolvedBackColor,
                         selectedDeck = selectedDeck,
+                        limitReshuffles = limitReshuffles,
+                        onToggleLimitReshuffles = {
+                            limitReshuffles = !limitReshuffles
+                            prefs.edit().putBoolean(KEY_SOLITAIRE_LIMIT_RESHUFFLE, limitReshuffles).apply()
+                        },
                         onSelectDeck = { selectedDeck = it },
                         onStart = { startFreshRun(selectedDeck, isDaily = false) },
                         onBack = { route = SolitaireRoute.LOBBY }
@@ -407,15 +430,23 @@ internal fun SolitaireRoguelikeScreen(
                         canUndo = undoStack.isNotEmpty(),
                         lastItemCast = lastItemCast,
                         perkPulseTick = perkPulseTick,
+                        lastScorePopup = lastScorePopup,
                         onToggleCompact = { compactStacks = !compactStacks },
                         onDrawCard = {
-                            markGuideDone(SolitaireGuideStep.DRAW)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            pushUndo(run)
-                            selection = null
+                            val wasEmpty = run.stock.isEmpty() && run.waste.isNotEmpty()
                             val next = SolitaireRoguelikeEngine.drawCard(run)
-                            run = next
-                            persistRun(next)
+                            if (wasEmpty && next == run) {
+                                sfxPlayer.play(SolitaireSfx.ERROR)
+                                scoringBanner = "金币不足，无法继续重洗"
+                            } else {
+                                markGuideDone(SolitaireGuideStep.DRAW)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sfxPlayer.play(if (wasEmpty) SolitaireSfx.SHUFFLE else SolitaireSfx.DEAL)
+                                pushUndo(run)
+                                selection = null
+                                run = next
+                                persistRun(next)
+                            }
                         },
                         onSelectWaste = {
                             val wasWaste = selection?.fromWaste == true
@@ -433,6 +464,7 @@ internal fun SolitaireRoguelikeScreen(
                                 if (moved != null) {
                                     markGuideDone(SolitaireGuideStep.STACK)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    sfxPlayer.play(SolitaireSfx.STACK)
                                     pushUndo(run)
                                     selection = null
                                     run = moved
@@ -471,6 +503,7 @@ internal fun SolitaireRoguelikeScreen(
                                 if (moved != null) {
                                     markGuideDone(SolitaireGuideStep.STACK)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    sfxPlayer.play(SolitaireSfx.STACK)
                                     pushUndo(run)
                                     selection = null
                                     run = moved
@@ -483,6 +516,7 @@ internal fun SolitaireRoguelikeScreen(
                                 if (moved != null) {
                                     markGuideDone(SolitaireGuideStep.STACK)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    sfxPlayer.play(SolitaireSfx.STACK)
                                     pushUndo(run)
                                     selection = null
                                     run = moved
@@ -507,6 +541,7 @@ internal fun SolitaireRoguelikeScreen(
                             val res = SolitaireRoguelikeEngine.useItemOnCard(run, item, selection)
                             if (res != null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                sfxPlayer.play(if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) SolitaireSfx.SHUFFLE else SolitaireSfx.ITEM)
                                 pushUndo(run)
                                 if (targetCardId != null) {
                                     itemCastTick++
@@ -519,6 +554,7 @@ internal fun SolitaireRoguelikeScreen(
                                 persistRun(res)
                                 scoringBanner = "已使用「${item.shortTitle}」"
                             } else {
+                                sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) {
                                     "当前没有可重洗的废牌"
                                 } else {
@@ -535,6 +571,7 @@ internal fun SolitaireRoguelikeScreen(
                         onSellPerk = { perk ->
                             val refund = (perk.cost / 2).coerceAtLeast(2)
                             SolitaireRoguelikeEngine.sellPerk(run, perk)?.let { sold ->
+                                sfxPlayer.play(SolitaireSfx.SELL)
                                 run = sold
                                 persistRun(sold)
                                 scoringBanner = "已出售「${perk.title}」+$refund 金币"
@@ -542,6 +579,7 @@ internal fun SolitaireRoguelikeScreen(
                         },
                         onUndo = {
                             undoStack.lastOrNull()?.let { prev ->
+                                sfxPlayer.play(SolitaireSfx.DEAL)
                                 run = prev
                                 undoStack = undoStack.dropLast(1)
                                 selection = null
@@ -560,6 +598,7 @@ internal fun SolitaireRoguelikeScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 val (nextRun, breakdown, nextMeta) = SolitaireRoguelikeEngine.submitScoreHand(run, meta)
                                 perkPulseTick++
+                                lastScorePopup = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}" to perkPulseTick
                                 run = nextRun
                                 meta = nextMeta
                                 undoStack = emptyList()
@@ -568,13 +607,20 @@ internal fun SolitaireRoguelikeScreen(
                                 persistMeta(nextMeta)
                                 scoringBanner = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)} 分！"
                                 if (nextRun.phase == SolitaireRoguelikeEngine.Phase.SHOP) {
+                                    sfxPlayer.play(SolitaireSfx.CLEAR)
                                     celebrationTick++
                                     route = SolitaireRoute.SHOP
                                 } else if (nextRun.phase == SolitaireRoguelikeEngine.Phase.GAME_OVER) {
+                                    sfxPlayer.play(SolitaireSfx.ERROR)
                                     route = SolitaireRoute.GAME_OVER
+                                } else {
+                                    sfxPlayer.play(SolitaireSfx.SCORE)
                                 }
+                            } else if (run.handsLeft <= 1) {
+                                showRedrawConfirm = true
                             } else {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sfxPlayer.play(SolitaireSfx.SHUFFLE)
                                 val (redrawn, nextMeta) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(run, meta)
                                 run = redrawn
                                 meta = nextMeta
@@ -595,10 +641,12 @@ internal fun SolitaireRoguelikeScreen(
 
                     SolitaireRoute.SHOP -> SolitaireShopScene(
                         run = run,
+                        fastMode = fastMode,
                         onBuy = { offerId ->
                             SolitaireRoguelikeEngine.buyOffer(run, offerId)?.let { bought ->
                                 markGuideDone(SolitaireGuideStep.SHOP)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sfxPlayer.play(SolitaireSfx.BUY)
                                 run = bought
                                 persistRun(bought)
                                 // Also record newly discovered perk immediately
@@ -775,7 +823,7 @@ internal fun SolitaireRoguelikeScreen(
                     },
                     onRestart = {
                         showPauseMenu = false
-                        navigate(SolitaireRoute.SETUP)
+                        showRestartConfirm = true
                     },
                     onBackToLobby = {
                         showPauseMenu = false
@@ -989,12 +1037,86 @@ internal fun SolitaireRoguelikeScreen(
                             )
                         )
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolitaireChipSoft.copy(alpha = 0.72f))
+                            .clickable {
+                                sfxEnabled = !sfxEnabled
+                                prefs.edit().putBoolean(KEY_SOLITAIRE_SFX_ENABLED, sfxEnabled).apply()
+                                if (sfxEnabled) sfxPlayer.play(SolitaireSfx.STACK)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("操作音效（SFX）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                            Text("发牌、叠牌、重洗、出售与计分音效", fontSize = 10.sp, color = SolitaireMutedInk)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (sfxEnabled) SolitaireInkDark else Color(0xFFD6CEC0))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (sfxEnabled) "已开启" else "已关闭",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (sfxEnabled) SolitaireGlowYellow else SolitaireMutedInk
+                            )
+                        }
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         SolitaireDialogButton(text = "完成", onClick = { showMusicDialog = false })
                     }
                 }
             }
         }
+    }
+
+    if (showRestartConfirm) {
+        SolitaireConfirmDialog(
+            title = "重开新局？",
+            message = "当前牌局进度（第 ${run.stage} 关）将会结束，已获得的皇家徽记与图鉴会永久保留。",
+            confirmText = "重开新局",
+            destructive = true,
+            onConfirm = {
+                showRestartConfirm = false
+                navigate(SolitaireRoute.SETUP)
+            },
+            onDismiss = { showRestartConfirm = false }
+        )
+    }
+
+    if (showRedrawConfirm) {
+        SolitaireConfirmDialog(
+            title = "确认弃牌重整？",
+            message = "当前只剩最后 1 次结算机会且场上无计分链。弃牌重整后本局将直接结束结算！",
+            confirmText = "确认弃牌",
+            destructive = true,
+            onConfirm = {
+                showRedrawConfirm = false
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                sfxPlayer.play(SolitaireSfx.SHUFFLE)
+                val (redrawn, nextMeta) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(run, meta)
+                run = redrawn
+                meta = nextMeta
+                undoStack = emptyList()
+                selection = null
+                persistRun(redrawn)
+                persistMeta(nextMeta)
+                if (redrawn.phase == SolitaireRoguelikeEngine.Phase.GAME_OVER) {
+                    sfxPlayer.play(SolitaireSfx.ERROR)
+                    route = SolitaireRoute.GAME_OVER
+                } else {
+                    scoringBanner = "已弃牌重整牌桌"
+                }
+            },
+            onDismiss = { showRedrawConfirm = false }
+        )
     }
 
     // Score breakdown detail dialog (tap formula line in TableScene)
@@ -1415,6 +1537,8 @@ private fun SolitaireSetupScene(
     meta: SolitaireRoguelikeEngine.MetaProgress,
     cardBackColor: Color,
     selectedDeck: SolitaireRoguelikeEngine.StarterDeck,
+    limitReshuffles: Boolean,
+    onToggleLimitReshuffles: () -> Unit,
     onSelectDeck: (SolitaireRoguelikeEngine.StarterDeck) -> Unit,
     onStart: () -> Unit,
     onBack: () -> Unit
@@ -1476,6 +1600,41 @@ private fun SolitaireSetupScene(
                 }
             }
 
+            // Optional challenge rule toggle: limit free reshuffles
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = 0.24f))
+                    .border(
+                        width = if (limitReshuffles) 1.2.dp else 0.dp,
+                        color = if (limitReshuffles) SolitaireGlowYellow else Color.Transparent,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .clickable(onClick = onToggleLimitReshuffles)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("挑战规则：限制重洗", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("每关前 2 次重洗免费，之后每次扣 1 金币", fontSize = 10.sp, color = Color.White.copy(alpha = 0.72f))
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (limitReshuffles) SolitaireGlowYellow else Color.White.copy(alpha = 0.18f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (limitReshuffles) "已开启" else "未开启",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (limitReshuffles) SolitaireInkDark else Color.White
+                    )
+                }
+            }
+
             // Active meta bonuses summary
             Row(
                 modifier = Modifier
@@ -1514,6 +1673,7 @@ private fun SolitaireTableScene(
     canUndo: Boolean,
     lastItemCast: Triple<SolitaireRoguelikeEngine.PowerItemType, Int, Int>? = null,
     perkPulseTick: Int = 0,
+    lastScorePopup: Pair<String, Int>? = null,
     onToggleCompact: () -> Unit,
     onDrawCard: () -> Unit,
     onSelectWaste: () -> Unit,
@@ -1646,6 +1806,23 @@ private fun SolitaireTableScene(
     // Sell disappear burst state (shrink + spin + gold sparks + rising +refund pill)
     var sellBurst by remember { mutableStateOf<SolitaireSellBurstData?>(null) }
     val burstProgress = remember { Animatable(0f) }
+
+    // Cancelled perk drag spring return state
+    var returningPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
+    var returnStart by remember { mutableStateOf(Offset.Zero) }
+    var returnEnd by remember { mutableStateOf(Offset.Zero) }
+    val returnProgress = remember { Animatable(0f) }
+
+    // Floating score popup progress when submitting a hand
+    val scorePopupProgress = remember { Animatable(1f) }
+    var activeScorePopupText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(lastScorePopup?.second) {
+        val pop = lastScorePopup ?: return@LaunchedEffect
+        activeScorePopupText = pop.first
+        scorePopupProgress.snapTo(0f)
+        scorePopupProgress.animateTo(1f, tween(if (fastMode) 480 else 860))
+        activeScorePopupText = null
+    }
 
     Box(
         modifier = Modifier
@@ -1997,22 +2174,40 @@ private fun SolitaireTableScene(
                                             },
                                             onDragEnd = {
                                                 val p = draggedPerk
-                                                val releaseTopLeft = dragCardStartInTable + dragDelta
+                                                val originPos = dragCardStartInTable
+                                                val releaseTopLeft = originPos + dragDelta
                                                 val shouldSell = p != null && dragDelta.y < -sellThresholdPx
                                                 draggedPerk = null
                                                 rawDragTilt = 0f
                                                 dragDelta = Offset.Zero
-                                                if (shouldSell && p != null) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    sellBurst = SolitaireSellBurstData(p, releaseTopLeft, refund)
-                                                    onSellPerk(p)
-                                                    scope.launch {
-                                                        burstProgress.snapTo(0f)
-                                                        burstProgress.animateTo(
-                                                            targetValue = 1f,
-                                                            animationSpec = tween(durationMillis = if (fastMode) 220 else 380)
-                                                        )
-                                                        sellBurst = null
+                                                if (p != null) {
+                                                    if (shouldSell) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        sellBurst = SolitaireSellBurstData(p, releaseTopLeft, refund)
+                                                        onSellPerk(p)
+                                                        scope.launch {
+                                                            burstProgress.snapTo(0f)
+                                                            burstProgress.animateTo(
+                                                                targetValue = 1f,
+                                                                animationSpec = tween(durationMillis = if (fastMode) 220 else 380)
+                                                            )
+                                                            sellBurst = null
+                                                        }
+                                                    } else if ((releaseTopLeft - originPos).getDistance() > 8f) {
+                                                        returningPerk = p
+                                                        returnStart = releaseTopLeft
+                                                        returnEnd = originPos
+                                                        scope.launch {
+                                                            returnProgress.snapTo(0f)
+                                                            returnProgress.animateTo(
+                                                                targetValue = 1f,
+                                                                animationSpec = spring(
+                                                                    dampingRatio = 0.68f,
+                                                                    stiffness = if (fastMode) 760f else 420f
+                                                                )
+                                                            )
+                                                            returningPerk = null
+                                                        }
                                                     }
                                                 }
                                             },
@@ -2324,6 +2519,33 @@ private fun SolitaireTableScene(
                                                 indication = null
                                             ) { onColumnTap(c, r) }
                                     )
+                                }
+                                val colChainLen = col.count { it.id in scoringCardIds }
+                                if (colChainLen >= 2) {
+                                    val bonusLabel = when {
+                                        colChainLen >= 8 -> "+100"
+                                        colChainLen >= 6 -> "+50"
+                                        colChainLen >= 4 -> "+20"
+                                        else -> null
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 4.dp)
+                                            .zIndex(20f)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1F2422).copy(alpha = 0.88f))
+                                            .border(0.8.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (bonusLabel != null) "${colChainLen}连 $bonusLabel" else "${colChainLen}连",
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = SolitaireGlowYellow,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2688,6 +2910,58 @@ private fun SolitaireTableScene(
                 )
             }
         }
+
+        // --- Overlay 4: Spring Return Flight for Cancelled Perk Drag ---
+        returningPerk?.let { perk ->
+            val p = returnProgress.value
+            val curX = returnStart.x + (returnEnd.x - returnStart.x) * p
+            val curY = returnStart.y + (returnEnd.y - returnStart.y) * p
+            val s = 1.12f - 0.12f * p
+            SolitairePerkArtCard(
+                perk = perk,
+                unlocked = true,
+                modifier = Modifier
+                    .zIndex(28f)
+                    .offset { IntOffset(curX.roundToInt(), curY.roundToInt()) }
+                    .width(44.dp)
+                    .height(64.dp)
+                    .graphicsLayer {
+                        scaleX = s
+                        scaleY = s
+                    }
+            )
+        }
+
+        // --- Overlay 5: Floating Golden Score Popup on Hand Submit ---
+        activeScorePopupText?.let { text ->
+            val p = scorePopupProgress.value
+            val popAlpha = (1f - (p - 0.45f).coerceAtLeast(0f) / 0.55f).coerceIn(0f, 1f)
+            val popScale = 0.85f + 0.35f * (1f - (p * 1.4f).coerceIn(0f, 1f))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(40f)
+                    .safeDrawingPadding()
+                    .padding(top = 18.dp)
+                    .graphicsLayer {
+                        translationY = -44f * p * density.density
+                        alpha = popAlpha
+                        scaleX = popScale
+                        scaleY = popScale
+                    }
+                    .clip(CircleShape)
+                    .background(Color(0xFF1F2422).copy(alpha = 0.92f))
+                    .border(1.4.dp, SolitaireGlowYellow, CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    color = SolitaireGlowYellow
+                )
+            }
+        }
     }
 }
 
@@ -2697,6 +2971,7 @@ private fun SolitaireTableScene(
 @Composable
 private fun SolitaireShopScene(
     run: SolitaireRoguelikeEngine.RunState,
+    fastMode: Boolean = false,
     onBuy: (String) -> Unit,
     onReroll: () -> Unit,
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
@@ -2821,8 +3096,8 @@ private fun SolitaireShopScene(
                         val offerScale = remember(offer.id) { Animatable(0.88f) }
                         val offerSlide = remember(offer.id) { Animatable(24f) }
                         LaunchedEffect(offer.id) {
-                            delay(cardOrder * 40L)
-                            launch { offerAlpha.animateTo(1f, tween(180)) }
+                            delay(cardOrder * if (fastMode) 15L else 38L)
+                            launch { offerAlpha.animateTo(1f, tween(if (fastMode) 110 else 180)) }
                             launch { offerSlide.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
                             offerScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
                         }
@@ -3082,6 +3357,8 @@ private fun SolitaireGameOverScene(
             ) {
                 SummaryRow("抵达关卡", "第 ${run.stage} 关（最高 ${meta.bestStage}）")
                 SummaryRow("本关得分", "${SolitaireRoguelikeEngine.formatScore(run.currentScore)} / ${SolitaireRoguelikeEngine.formatScore(run.targetScore)}")
+                SummaryRow("本局最高单轮", SolitaireRoguelikeEngine.formatScore(run.bestSingleHandScore))
+                SummaryRow("最长牌链 / 击败国王", "${run.bestChainLength} 连 · ${run.bossesDefeated} 位")
                 SummaryRow("历史最高单轮", SolitaireRoguelikeEngine.formatScore(meta.bestSingleScore))
                 SummaryRow("本局获得徽记", "+${run.lastEarnedMeta}（总计 ${meta.metaCoins}）", highlight = true)
             }

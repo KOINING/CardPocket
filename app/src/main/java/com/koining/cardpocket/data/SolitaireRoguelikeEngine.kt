@@ -342,7 +342,12 @@ object SolitaireRoguelikeEngine {
         val shopOffers: List<ShopOffer> = emptyList(),
         val rerollCost: Int = 3,
         val nextCardId: Int = 100,
-        val lastEarnedMeta: Int = 0
+        val lastEarnedMeta: Int = 0,
+        val bestSingleHandScore: Double = 0.0,
+        val bestChainLength: Int = 0,
+        val bossesDefeated: Int = 0,
+        val limitReshuffles: Boolean = false,
+        val reshufflesUsedThisStage: Int = 0
     )
 
     @Serializable
@@ -388,7 +393,8 @@ object SolitaireRoguelikeEngine {
         deck: StarterDeck = StarterDeck.CLASSIC,
         isDaily: Boolean = false,
         dailyDate: java.time.LocalDate = java.time.LocalDate.now(),
-        random: Random? = null
+        random: Random? = null,
+        limitReshuffles: Boolean = false
     ): RunState {
         val seedKey = if (isDaily) todaySeedKey(dailyDate) else ""
         val rng = random ?: if (isDaily) Random(seedKey.toLongOrNull() ?: 20261229L) else Random.Default
@@ -414,7 +420,8 @@ object SolitaireRoguelikeEngine {
             starterDeck = deck,
             isDaily = isDaily,
             dailySeedKey = seedKey,
-            phase = Phase.PLAYING
+            phase = Phase.PLAYING,
+            limitReshuffles = limitReshuffles
         )
         return dealStageBoard(base, rng)
     }
@@ -451,7 +458,8 @@ object SolitaireRoguelikeEngine {
             kingChallenge = challenge,
             lockedColumnIndex = if (challenge == KingChallenge.LOCKED_COLUMN) 5 else -1,
             phase = Phase.PLAYING,
-            nextCardId = nextId
+            nextCardId = nextId,
+            reshufflesUsedThisStage = 0
         )
     }
 
@@ -491,11 +499,15 @@ object SolitaireRoguelikeEngine {
                 waste = state.waste + top
             )
         } else if (state.waste.isNotEmpty()) {
+            val requiresCoin = state.limitReshuffles && state.reshufflesUsedThisStage >= 2
+            if (requiresCoin && state.coins < 1) return state
             val recycled = state.waste.reversed().map { it.copy(faceUp = false) }
             val top = recycled.last().copy(faceUp = true)
             state.copy(
                 stock = recycled.dropLast(1),
-                waste = listOf(top)
+                waste = listOf(top),
+                coins = if (requiresCoin) state.coins - 1 else state.coins,
+                reshufflesUsedThisStage = state.reshufflesUsedThisStage + 1
             )
         } else {
             state
@@ -1076,7 +1088,10 @@ object SolitaireRoguelikeEngine {
                 phase = Phase.SHOP,
                 shopOffers = shopOffers,
                 rerollCost = nextRerollCost,
-                lastEarnedMeta = metaGain
+                lastEarnedMeta = metaGain,
+                bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
+                bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength),
+                bossesDefeated = state.bossesDefeated + if (state.kingChallenge != null) 1 else 0
             )
             val finalMeta = updatedMetaBest.copy(
                 metaCoins = updatedMetaBest.metaCoins + metaGain,
@@ -1115,7 +1130,9 @@ object SolitaireRoguelikeEngine {
                 sevenGrowthBonus = newSevenGrowth,
                 lockedColumnIndex = unlockedCol,
                 phase = Phase.GAME_OVER,
-                lastEarnedMeta = consolationMeta
+                lastEarnedMeta = consolationMeta,
+                bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
+                bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength)
             )
             return Triple(
                 gameOverState,
@@ -1147,7 +1164,9 @@ object SolitaireRoguelikeEngine {
                 waste = wasteLeft,
                 tableau = refilled,
                 sevenGrowthBonus = newSevenGrowth,
-                lockedColumnIndex = unlockedCol
+                lockedColumnIndex = unlockedCol,
+                bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
+                bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength)
             ),
             preview,
             updatedMetaBest
