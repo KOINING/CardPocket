@@ -694,16 +694,16 @@ private fun DiceArena3D(
                 val shade = (nRot.x * lightDir.x + nRot.y * lightDir.y + nRot.z * lightDir.z).coerceIn(0f, 1f)
                 val isTop = nRot.z > 0.68f
 
-                // Project slightly inset corners so thick rounded join stroke forms plump acrylic rounded edges
-                val cornerInset = 0.90f
-                val path = androidx.compose.ui.graphics.Path()
+                // Project slightly inset corners and build a true rounded Bezier quad so both fill and bevel are plump
+                val cornerInset = 0.84f
+                val cornerPoints = ArrayList<Offset>(4)
                 var avgDepth = 0f
                 var minX = Float.MAX_VALUE
                 var maxX = -Float.MAX_VALUE
                 var minY = Float.MAX_VALUE
                 var maxY = -Float.MAX_VALUE
 
-                for ((k, c) in def.corners.withIndex()) {
+                for (c in def.corners) {
                     val cr = Vec3(
                         def.normal.x + (c.x - def.normal.x) * cornerInset,
                         def.normal.y + (c.y - def.normal.y) * cornerInset,
@@ -719,10 +719,28 @@ private fun DiceArena3D(
                     if (pt.x > maxX) maxX = pt.x
                     if (pt.y < minY) minY = pt.y
                     if (pt.y > maxY) maxY = pt.y
-                    if (k == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+                    cornerPoints.add(pt)
+                }
+                avgDepth /= 4f
+
+                val cornerRoundFactor = 0.24f
+                val path = androidx.compose.ui.graphics.Path()
+                for (k in 0 until 4) {
+                    val prev = cornerPoints[(k + 3) % 4]
+                    val curr = cornerPoints[k]
+                    val next = cornerPoints[(k + 1) % 4]
+                    val startPt = Offset(
+                        curr.x + (prev.x - curr.x) * cornerRoundFactor,
+                        curr.y + (prev.y - curr.y) * cornerRoundFactor
+                    )
+                    val endPt = Offset(
+                        curr.x + (next.x - curr.x) * cornerRoundFactor,
+                        curr.y + (next.y - curr.y) * cornerRoundFactor
+                    )
+                    if (k == 0) path.moveTo(startPt.x, startPt.y) else path.lineTo(startPt.x, startPt.y)
+                    path.quadraticTo(curr.x, curr.y, endPt.x, endPt.y)
                 }
                 path.close()
-                avgDepth /= 4f
 
                 // Original monochrome ivory-porcelain / graphite palette with smooth 3D gradient lighting
                 val hiColor: Color
@@ -775,8 +793,8 @@ private fun DiceArena3D(
                 // True 3D perspective-projected elliptical pips lying strictly on the face plane (never overflow)
                 val pipWorldR = if (def.value == 1) 0.26f else 0.19f
                 val pipPaths = pipsForFace(def.value).map { (pu, pv) ->
-                    val scaledU = pu * 0.94f
-                    val scaledV = pv * 0.94f
+                    val scaledU = pu * 0.88f
+                    val scaledV = pv * 0.88f
                     val pPath = androidx.compose.ui.graphics.Path()
                     for (s in 0 until pipSegments) {
                         val theta = (s.toFloat() / pipSegments) * twoPi
@@ -815,7 +833,7 @@ private fun DiceArena3D(
             }
         }
 
-        val bevelStrokeWidth = 6.5.dp.toPx()
+        val bevelStrokeWidth = 9.dp.toPx()
         val rimStrokeWidth = 1.dp.toPx()
 
         // Farther faces drawn first
