@@ -609,12 +609,13 @@ private fun DiceRollerSection(isDark: Boolean) {
 private data class ProjectedFace(
     val depth: Float,
     val path: androidx.compose.ui.graphics.Path,
-    val fillColor: Color,
-    val borderColor: Color,
+    val fillBrush: Brush,
+    val bevelColor: Color,
+    val rimColor: Color,
     val pipColor: Color,
-    val isOne: Boolean,
-    val pipCenters: List<Offset>,
-    val pipRadius: Float
+    val pipHighlightColor: Color,
+    val pipPaths: List<androidx.compose.ui.graphics.Path>,
+    val isTopFacing: Boolean
 )
 
 @Composable
@@ -638,7 +639,7 @@ private fun DiceArena3D(
         val cy = h / 2f
         val arenaHalfW = w * 0.44f
         val arenaHalfH = h * 0.44f
-        val cubeHalfWorld = 0.16f
+        val cubeHalfWorld = 0.145f
         val camDist = 2.65f
         val fovScale = minOf(w, h) * 1.15f
 
@@ -657,7 +658,7 @@ private fun DiceArena3D(
             style = Stroke(width = 1.dp.toPx())
         )
 
-        // Subtle inner dashed-feel ring guide
+        // Subtle inner ring guide
         drawRoundRect(
             color = if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.035f),
             topLeft = Offset(12.dp.toPx(), 12.dp.toPx()),
@@ -672,12 +673,13 @@ private fun DiceArena3D(
             return Offset(cx + wx * s, cy + wy * s) to dz
         }
 
-        // Apply a gentle camera-space 3D tilt so even resting dice always show 3 crisp shaded faces
-        val camTiltX = 0.34f
-        val camTiltY = -0.26f
+        // Gentle camera-space 3D tilt so every die shows 3 plump shaded faces like a real 3D model
+        val camTiltX = 0.40f
+        val camTiltY = -0.32f
+        val lightDir = Vec3(-0.36f, -0.56f, 0.74f)
+        val pipSegments = 14
+        val twoPi = (kotlin.math.PI * 2.0).toFloat()
 
-        // 1. Collect all visible 3D faces across all dice and sort back-to-front (no dark oval underneath)
-        val lightDir = Vec3(-0.38f, -0.52f, 0.76f)
         val faces = ArrayList<ProjectedFace>(bodies.size * 3)
 
         for (b in bodies) {
@@ -687,102 +689,163 @@ private fun DiceArena3D(
 
             for (def in CUBE_FACES) {
                 val nRot = def.normal.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
-                // Backface culling (camera sits at +Z looking toward origin)
-                if (nRot.z <= 0.01f) continue
+                if (nRot.z <= 0.02f) continue
 
                 val shade = (nRot.x * lightDir.x + nRot.y * lightDir.y + nRot.z * lightDir.z).coerceIn(0f, 1f)
-                // Stronger contrast between top crown and angled side faces for real 3D volume
-                val topLift = if (nRot.z > 0.72f) 0.08f else -0.10f
-                val fill = if (isDark) {
-                    val base = (0.16f + 0.26f * shade + topLift * 0.55f).coerceIn(0.11f, 0.48f)
-                    Color(
-                        red = base,
-                        green = base,
-                        blue = (base + 0.025f).coerceIn(0f, 1f)
-                    )
-                } else {
-                    val base = (0.76f + 0.24f * shade + topLift).coerceIn(0.68f, 1.0f)
-                    Color(
-                        red = (base * 0.99f).coerceIn(0f, 1f),
-                        green = (base * 0.985f).coerceIn(0f, 1f),
-                        blue = (base * 0.97f).coerceIn(0f, 1f)
-                    )
-                }
-                val edgeColor = if (isDark) {
-                    Color.White.copy(alpha = if (nRot.z > 0.72f) 0.16f else 0.09f)
-                } else {
-                    Color(0xFFB8C0CE).copy(alpha = if (nRot.z > 0.72f) 0.65f else 0.85f)
-                }
-                val pipColor = if (def.value == 1 || def.value == 4) {
-                    Color(0xFFE53935)
-                } else if (isDark) {
-                    Color(0xFFF4F4F5)
-                } else {
-                    Color(0xFF1F2937)
-                }
+                val isTop = nRot.z > 0.68f
 
+                // Project slightly inset corners so thick rounded join stroke forms plump acrylic rounded edges
+                val cornerInset = 0.90f
                 val path = androidx.compose.ui.graphics.Path()
                 var avgDepth = 0f
+                var minX = Float.MAX_VALUE
+                var maxX = -Float.MAX_VALUE
+                var minY = Float.MAX_VALUE
+                var maxY = -Float.MAX_VALUE
+
                 for ((k, c) in def.corners.withIndex()) {
-                    val cr = c.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
+                    val cr = Vec3(
+                        def.normal.x + (c.x - def.normal.x) * cornerInset,
+                        def.normal.y + (c.y - def.normal.y) * cornerInset,
+                        def.normal.z + (c.z - def.normal.z) * cornerInset
+                    ).rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
                     val (pt, d) = project(
                         wx + cr.x * cubeHalfWorld,
                         wy + cr.y * cubeHalfWorld,
                         wz + cr.z * cubeHalfWorld
                     )
                     avgDepth += d
+                    if (pt.x < minX) minX = pt.x
+                    if (pt.x > maxX) maxX = pt.x
+                    if (pt.y < minY) minY = pt.y
+                    if (pt.y > maxY) maxY = pt.y
                     if (k == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
                 }
                 path.close()
                 avgDepth /= 4f
 
-                val pipOffsets = pipsForFace(def.value).map { (pu, pv) ->
-                    val localPip = Vec3(
-                        def.normal.x * 1.01f + def.uAxis.x * pu + def.vAxis.x * pv,
-                        def.normal.y * 1.01f + def.uAxis.y * pu + def.vAxis.y * pv,
-                        def.normal.z * 1.01f + def.uAxis.z * pu + def.vAxis.z * pv
+                // Original monochrome ivory-porcelain / graphite palette with smooth 3D gradient lighting
+                val hiColor: Color
+                val loColor: Color
+                val bevelColor: Color
+                val rimColor: Color
+                if (isDark) {
+                    val hiLum = (0.20f + 0.24f * shade + if (isTop) 0.08f else 0f).coerceIn(0.14f, 0.52f)
+                    val loLum = (hiLum - 0.10f).coerceIn(0.08f, 0.40f)
+                    hiColor = Color(hiLum, hiLum, (hiLum + 0.025f).coerceIn(0f, 1f))
+                    loColor = Color(loLum, loLum, (loLum + 0.020f).coerceIn(0f, 1f))
+                    bevelColor = Color(
+                        red = (hiLum * 0.90f).coerceIn(0f, 1f),
+                        green = (hiLum * 0.90f).coerceIn(0f, 1f),
+                        blue = ((hiLum + 0.025f) * 0.92f).coerceIn(0f, 1f)
                     )
-                    val pr = localPip.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
-                    project(
-                        wx + pr.x * cubeHalfWorld,
-                        wy + pr.y * cubeHalfWorld,
-                        wz + pr.z * cubeHalfWorld
-                    ).first
+                    rimColor = Color.White.copy(alpha = if (isTop) 0.24f else 0.10f)
+                } else {
+                    val hiLum = (0.86f + 0.14f * shade + if (isTop) 0.04f else -0.04f).coerceIn(0.76f, 1.0f)
+                    val loLum = (hiLum - 0.11f).coerceIn(0.68f, 0.92f)
+                    hiColor = Color(hiLum, hiLum, (hiLum * 1.005f).coerceIn(0f, 1f))
+                    loColor = Color(loLum * 0.96f, loLum * 0.97f, (loLum * 1.02f).coerceIn(0f, 1f))
+                    bevelColor = Color(
+                        red = (hiLum * 0.94f).coerceIn(0f, 1f),
+                        green = (hiLum * 0.95f).coerceIn(0f, 1f),
+                        blue = (hiLum * 0.99f).coerceIn(0f, 1f)
+                    )
+                    rimColor = Color.White.copy(alpha = if (isTop) 0.85f else 0.35f)
                 }
 
-                val pipRad = ((fovScale / avgDepth) * cubeHalfWorld * 0.21f * (0.60f + 0.40f * nRot.z))
-                    .coerceAtLeast(1.4f)
+                val fillBrush = Brush.linearGradient(
+                    colors = listOf(hiColor, loColor),
+                    start = Offset(minX, minY),
+                    end = Offset(maxX, maxY)
+                )
+
+                val pipColor = if (def.value == 1 || def.value == 4) {
+                    if (isDark) Color(0xFFF87171) else Color(0xFFE53935)
+                } else if (isDark) {
+                    Color(0xFFF4F4F5)
+                } else {
+                    Color(0xFF1F2937)
+                }
+                val pipHighlightColor = if (isDark) {
+                    Color.Black.copy(alpha = 0.25f)
+                } else {
+                    Color.White.copy(alpha = 0.45f)
+                }
+
+                // True 3D perspective-projected elliptical pips lying strictly on the face plane (never overflow)
+                val pipWorldR = if (def.value == 1) 0.26f else 0.19f
+                val pipPaths = pipsForFace(def.value).map { (pu, pv) ->
+                    val scaledU = pu * 0.94f
+                    val scaledV = pv * 0.94f
+                    val pPath = androidx.compose.ui.graphics.Path()
+                    for (s in 0 until pipSegments) {
+                        val theta = (s.toFloat() / pipSegments) * twoPi
+                        val cu = kotlin.math.cos(theta) * pipWorldR
+                        val cv = kotlin.math.sin(theta) * pipWorldR
+                        val localPt = Vec3(
+                            def.normal.x * 1.005f + def.uAxis.x * (scaledU + cu) + def.vAxis.x * (scaledV + cv),
+                            def.normal.y * 1.005f + def.uAxis.y * (scaledU + cu) + def.vAxis.y * (scaledV + cv),
+                            def.normal.z * 1.005f + def.uAxis.z * (scaledU + cu) + def.vAxis.z * (scaledV + cv)
+                        )
+                        val pr = localPt.rotateXYZ(b.rx, b.ry, b.rz).rotateX(camTiltX).rotateY(camTiltY)
+                        val pt = project(
+                            wx + pr.x * cubeHalfWorld,
+                            wy + pr.y * cubeHalfWorld,
+                            wz + pr.z * cubeHalfWorld
+                        ).first
+                        if (s == 0) pPath.moveTo(pt.x, pt.y) else pPath.lineTo(pt.x, pt.y)
+                    }
+                    pPath.close()
+                    pPath
+                }
 
                 faces.add(
                     ProjectedFace(
                         depth = avgDepth,
                         path = path,
-                        fillColor = fill,
-                        borderColor = edgeColor,
+                        fillBrush = fillBrush,
+                        bevelColor = bevelColor,
+                        rimColor = rimColor,
                         pipColor = pipColor,
-                        isOne = def.value == 1,
-                        pipCenters = pipOffsets,
-                        pipRadius = pipRad
+                        pipHighlightColor = pipHighlightColor,
+                        pipPaths = pipPaths,
+                        isTopFacing = isTop
                     )
                 )
             }
         }
 
-        // Farther faces (larger depth) drawn first
+        val bevelStrokeWidth = 6.5.dp.toPx()
+        val rimStrokeWidth = 1.dp.toPx()
+
+        // Farther faces drawn first
         faces.sortByDescending { it.depth }
         for (f in faces) {
-            drawPath(path = f.path, color = f.fillColor)
+            // Soft rounded-bevel body stroke (creates plump curved 3D corners & edges)
             drawPath(
                 path = f.path,
-                color = f.borderColor,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            for (pc in f.pipCenters) {
-                drawCircle(
-                    color = f.pipColor,
-                    radius = if (f.isOne) f.pipRadius * 1.32f else f.pipRadius,
-                    center = pc
+                color = f.bevelColor,
+                style = Stroke(
+                    width = bevelStrokeWidth,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                    cap = StrokeCap.Round
                 )
+            )
+            // Glossy shaded face fill
+            drawPath(path = f.path, brush = f.fillBrush)
+            // Subtle specular rim highlight
+            drawPath(
+                path = f.path,
+                color = f.rimColor,
+                style = Stroke(
+                    width = rimStrokeWidth,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                    cap = StrokeCap.Round
+                )
+            )
+            // Carved perspective-projected elliptical pips (double-guarded with zero-overflow clipping)
+            for (pp in f.pipPaths) {
+                drawPath(path = pp, color = f.pipColor)
             }
         }
     }
