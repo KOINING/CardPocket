@@ -72,7 +72,10 @@ object SolitaireRoguelikeEngine {
     enum class StarterDeck(val title: String, val desc: String) {
         CLASSIC("均衡牌组", "标准开局，稳定攀升"),
         ALCHEMIST("炼金牌组", "+6 初始金币，开局经济优势"),
-        TRICKSTER("魔术牌组", "+2 变色刷、+1 升点，自带变色大师")
+        TRICKSTER("魔术牌组", "+2 变色刷、+1 升点，自带变色大师"),
+        GAMBLER("长链赌徒", "结算次数 +1、初始金币 -2，自带三连节奏"),
+        ROYAL("皇家宫廷", "自带王冠加分，+1 升点，主攻 J/Q/K"),
+        ECHO("极速复触", "自带首牌二重奏与 1 张回响贴纸")
     }
 
     @Serializable
@@ -284,7 +287,8 @@ object SolitaireRoguelikeEngine {
         val perk: PerkId? = null,
         val item: PowerItemType? = null,
         val cost: Int,
-        val purchased: Boolean = false
+        val purchased: Boolean = false,
+        val locked: Boolean = false
     )
 
     @Serializable
@@ -311,7 +315,8 @@ object SolitaireRoguelikeEngine {
         val starterCoinLevel: Int = 0,   // max 3
         val discoveredPerks: Set<PerkId> = emptySet(),
         val dailyCompletedDate: String = "",
-        val dailyBestScore: Double = 0.0
+        val dailyBestScore: Double = 0.0,
+        val unlockedAchievements: Set<String> = emptySet()
     ) {
         val maxPerkSlots: Int get() = 5 + extraPerkSlotLevel.coerceIn(0, 2)
         val starterFlips: Int get() = 1 + starterFlipLevel.coerceIn(0, 2)
@@ -401,18 +406,32 @@ object SolitaireRoguelikeEngine {
 
         val initialItems = mutableMapOf(
             PowerItemType.COLOR_FLIP to (meta.starterFlips + if (deck == StarterDeck.TRICKSTER) 2 else 0),
-            PowerItemType.RANK_UP to (1 + if (deck == StarterDeck.TRICKSTER) 1 else 0),
+            PowerItemType.RANK_UP to (1 + if (deck == StarterDeck.TRICKSTER || deck == StarterDeck.ROYAL) 1 else 0),
             PowerItemType.RESHUFFLE to 1
         )
-        val initialPerks = if (deck == StarterDeck.TRICKSTER) listOf(PerkId.FLIP_MASTER) else emptyList()
-        val initialCoins = meta.starterCoins + if (deck == StarterDeck.ALCHEMIST) 6 else 0
+        if (deck == StarterDeck.ECHO) {
+            initialItems[PowerItemType.TOTEM_ECHO] = (initialItems[PowerItemType.TOTEM_ECHO] ?: 0) + 1
+        }
+        val initialPerks = when (deck) {
+            StarterDeck.TRICKSTER -> listOf(PerkId.FLIP_MASTER)
+            StarterDeck.GAMBLER -> listOf(PerkId.THREE_CHAIN_MULT)
+            StarterDeck.ROYAL -> listOf(PerkId.ROYAL_CROWN)
+            StarterDeck.ECHO -> listOf(PerkId.HEAD_RETRIGGER)
+            else -> emptyList()
+        }
+        val initialCoins = (meta.starterCoins + when (deck) {
+            StarterDeck.ALCHEMIST -> 6
+            StarterDeck.GAMBLER -> -2
+            else -> 0
+        }).coerceAtLeast(2)
+        val initialHands = 3 + if (deck == StarterDeck.GAMBLER) 1 else 0
 
         val base = RunState(
             stage = 1,
             targetScore = targetScoreForStage(1),
             currentScore = 0.0,
-            handsLeft = 3,
-            maxHands = 3,
+            handsLeft = initialHands,
+            maxHands = initialHands,
             coins = initialCoins,
             perks = initialPerks,
             maxPerkSlots = meta.maxPerkSlots,
@@ -1072,7 +1091,8 @@ object SolitaireRoguelikeEngine {
             val stageRewardCoins = 4 + (if (state.kingChallenge != null) 6 else 0) +
                 preview.bonusCoins + thriftCoins + interestCoins + ultimatumBonus + paydayCoins + bossBounty
             val metaGain = 3 + state.stage + (if (state.kingChallenge != null) 5 else 0)
-            val shopOffers = generateShopOffers(state.perks, random)
+            val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
+            val shopOffers = generateShopOffers(state.perks, random, preserved = carriedLocked)
             val nextItems = if (PerkId.START_FULL_HAND in state.perks) {
                 val randomItem = PowerItemType.entries[random.nextInt(PowerItemType.entries.size)]
                 state.items.toMutableMap().apply { put(randomItem, (get(randomItem) ?: 0) + 1) }
@@ -1093,9 +1113,11 @@ object SolitaireRoguelikeEngine {
                 bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength),
                 bossesDefeated = state.bossesDefeated + if (state.kingChallenge != null) 1 else 0
             )
+            val achieved = evaluateAchievements(next, updatedMetaBest)
             val finalMeta = updatedMetaBest.copy(
                 metaCoins = updatedMetaBest.metaCoins + metaGain,
-                dailyCompletedDate = if (state.isDaily && state.stage >= 3) state.dailySeedKey else updatedMetaBest.dailyCompletedDate
+                dailyCompletedDate = if (state.isDaily && state.stage >= 3) state.dailySeedKey else updatedMetaBest.dailyCompletedDate,
+                unlockedAchievements = achieved
             )
             return Triple(next, preview, finalMeta)
         }
@@ -1175,19 +1197,63 @@ object SolitaireRoguelikeEngine {
 
     fun generateShopOffers(
         ownedPerks: List<PerkId>,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        preserved: List<ShopOffer> = emptyList()
     ): List<ShopOffer> {
         val discount = if (PerkId.SHOP_DISCOUNT in ownedPerks) 1 else 0
-        val availablePerks = PerkId.entries.filter { it !in ownedPerks }.shuffled(random)
-        val offers = mutableListOf<ShopOffer>()
-        availablePerks.take(2).forEachIndexed { idx, p ->
-            offers.add(ShopOffer(id = "perk_${p.name}_$idx", perk = p, cost = (p.cost - discount).coerceAtLeast(2)))
+        val lockedKept = preserved.filter { it.locked && !it.purchased }.take(4)
+        val result = lockedKept.toMutableList()
+        val existingPerkIds = result.mapNotNull { it.perk }.toSet()
+        val existingItems = result.mapNotNull { it.item }.toSet()
+
+        val targetPerks = 2 - result.count { it.perk != null }
+        if (targetPerks > 0) {
+            val availablePerks = PerkId.entries
+                .filter { it !in ownedPerks && it !in existingPerkIds }
+                .shuffled(random)
+            availablePerks.take(targetPerks).forEachIndexed { idx, p ->
+                result.add(ShopOffer(id = "perk_${p.name}_${random.nextInt(10000)}_$idx", perk = p, cost = (p.cost - discount).coerceAtLeast(2)))
+            }
         }
-        val items = PowerItemType.entries.shuffled(random)
-        items.take(2).forEachIndexed { idx, item ->
-            offers.add(ShopOffer(id = "item_${item.name}_$idx", item = item, cost = (item.cost - discount).coerceAtLeast(2)))
+        val targetItems = (4 - result.size).coerceAtLeast(0)
+        if (targetItems > 0) {
+            val items = PowerItemType.entries.filter { it !in existingItems }.shuffled(random)
+            items.take(targetItems).forEachIndexed { idx, item ->
+                result.add(ShopOffer(id = "item_${item.name}_${random.nextInt(10000)}_$idx", item = item, cost = (item.cost - discount).coerceAtLeast(2)))
+            }
         }
-        return offers
+        return result.take(4)
+    }
+
+    /**
+     * Escalating lock cost: 1st lock = 1 coin, 2nd lock = 2 coins, 3rd lock = 3 coins, etc.
+     * Every lock-ON action deducts this coin cost immediately. Unlocking is free with no refund.
+     */
+    fun lockCostFor(state: RunState): Int {
+        val currentLocked = state.shopOffers.count { it.locked && !it.purchased }
+        return 1 + currentLocked
+    }
+
+    fun toggleLockOffer(state: RunState, offerId: String): RunState? {
+        if (state.phase != Phase.SHOP) return null
+        val idx = state.shopOffers.indexOfFirst { it.id == offerId }
+        if (idx < 0) return null
+        val offer = state.shopOffers[idx]
+        if (offer.purchased) return null
+        val nextOffers = state.shopOffers.toMutableList()
+        return if (offer.locked) {
+            // Unlocking is free (no coin refund)
+            nextOffers[idx] = offer.copy(locked = false)
+            state.copy(shopOffers = nextOffers)
+        } else {
+            val cost = lockCostFor(state)
+            if (state.coins < cost) return null
+            nextOffers[idx] = offer.copy(locked = true)
+            state.copy(
+                coins = state.coins - cost,
+                shopOffers = nextOffers
+            )
+        }
     }
 
     fun buyOffer(state: RunState, offerId: String): RunState? {
@@ -1198,7 +1264,7 @@ object SolitaireRoguelikeEngine {
         if (offer.purchased || state.coins < offer.cost) return null
 
         val nextOffers = state.shopOffers.toMutableList()
-        nextOffers[idx] = offer.copy(purchased = true)
+        nextOffers[idx] = offer.copy(purchased = true, locked = false)
 
         return if (offer.perk != null) {
             if (state.perks.size >= state.maxPerkSlots && offer.perk != PerkId.EXTRA_PERK_SLOT) return null
@@ -1225,20 +1291,64 @@ object SolitaireRoguelikeEngine {
     fun rerollShop(state: RunState, random: Random = Random.Default): RunState? {
         if (state.phase != Phase.SHOP || state.coins < state.rerollCost) return null
         val step = if (PerkId.CHEAP_REROLL in state.perks) 1 else 2
+        val kept = state.shopOffers.filter { it.locked && !it.purchased }
         return state.copy(
             coins = state.coins - state.rerollCost,
             rerollCost = state.rerollCost + step,
-            shopOffers = generateShopOffers(state.perks, random)
+            shopOffers = generateShopOffers(state.perks, random, preserved = kept)
         )
     }
 
     fun advanceToNextStage(state: RunState, random: Random = Random.Default): RunState {
+        val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
         val next = state.copy(
             stage = state.stage + 1,
             phase = Phase.PLAYING,
-            shopOffers = emptyList()
+            shopOffers = carriedLocked
         )
         return dealStageBoard(next, random)
+    }
+
+    /**
+     * Checks whether any legal move remains on the board (from waste or tableau).
+     * Returns true if at least one move can be made, or if stock can still be drawn/recycled.
+     */
+    fun hasAnyValidMove(state: RunState): Boolean {
+        if (state.stock.isNotEmpty()) return true
+        val canRecycle = state.waste.isNotEmpty() && (!state.limitReshuffles || state.reshufflesUsedThisStage < 2 || state.coins >= 1)
+        if (canRecycle) return true
+
+        val wasteCard = state.waste.lastOrNull()
+        if (wasteCard != null) {
+            for (c in state.tableau.indices) {
+                if (c == state.lockedColumnIndex) continue
+                if (canStackOn(wasteCard, state.tableau[c].lastOrNull(), state.perks)) return true
+            }
+        }
+        for (srcCol in state.tableau.indices) {
+            if (srcCol == state.lockedColumnIndex) continue
+            val col = state.tableau[srcCol]
+            for (r in col.indices) {
+                if (!isMovableStack(col, r, state.perks)) continue
+                val card = col[r]
+                for (dstCol in state.tableau.indices) {
+                    if (dstCol == srcCol || dstCol == state.lockedColumnIndex) continue
+                    if (canStackOn(card, state.tableau[dstCol].lastOrNull(), state.perks)) return true
+                }
+            }
+        }
+        return false
+    }
+
+    fun evaluateAchievements(state: RunState, meta: MetaProgress): Set<String> {
+        val set = meta.unlockedAchievements.toMutableSet()
+        if (state.stage >= 1 && state.phase == Phase.SHOP) set.add("FIRST_STAGE")
+        if (state.bestChainLength >= 6) set.add("CHAIN_6")
+        if (state.bestChainLength >= 8) set.add("CHAIN_8")
+        if (state.bestSingleHandScore >= 1000.0) set.add("SCORE_1000")
+        if (state.bossesDefeated >= 1) set.add("BOSS_1")
+        if ((meta.discoveredPerks + state.perks).size >= 10) set.add("PERKS_10")
+        return set
     }
 
     fun upgradeMeta(meta: MetaProgress, kind: String): MetaProgress? {
