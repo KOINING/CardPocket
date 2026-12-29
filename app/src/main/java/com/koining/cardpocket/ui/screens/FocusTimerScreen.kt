@@ -21,7 +21,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -76,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -98,6 +98,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LuminousDialog
 import com.koining.cardpocket.ui.components.LuminousRadius
+import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -379,11 +380,6 @@ fun FocusTimerScreen(
         isDarkBg -> Color.Black.copy(alpha = 0.72f)
         else -> Color(0xFFDDE2EC)
     }
-    val cardBorderColor = when {
-        pureBlackNight -> Color.White.copy(alpha = 0.06f)
-        isDarkBg -> Color.White.copy(alpha = 0.09f)
-        else -> Color.Black.copy(alpha = 0.05f)
-    }
 
     // Subtle breathing glow when countdown finishes
     val finishPulse by rememberInfiniteTransition(label = "finish_pulse").animateFloat(
@@ -606,7 +602,7 @@ fun FocusTimerScreen(
                         bottomColor = cardBottomColor,
                         digitColor = digitColor,
                         creaseColor = creaseColor,
-                        borderColor = cardBorderColor
+                        isDark = isDarkBg
                     )
                     ClockColon(
                         color = subTextColor.copy(alpha = 0.55f),
@@ -622,7 +618,7 @@ fun FocusTimerScreen(
                         bottomColor = cardBottomColor,
                         digitColor = digitColor,
                         creaseColor = creaseColor,
-                        borderColor = cardBorderColor
+                        isDark = isDarkBg
                     )
                     ClockColon(
                         color = subTextColor.copy(alpha = 0.55f),
@@ -638,7 +634,7 @@ fun FocusTimerScreen(
                         bottomColor = cardBottomColor,
                         digitColor = digitColor,
                         creaseColor = creaseColor,
-                        borderColor = cardBorderColor
+                        isDark = isDarkBg
                     )
                 }
             } else {
@@ -701,8 +697,30 @@ fun FocusTimerScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = if (isLandscape) 14.dp else 26.dp, start = 12.dp, end = 12.dp)
         ) {
-            val capsuleBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
-            val capsuleBorder = if (isDarkBg) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+            val capsuleBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
+            val outerShadowColor = if (isDarkBg) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f)
+            val contactShadowColor = if (isDarkBg) Color.Black.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.06f)
+            val capsuleModifier = Modifier
+                .shadow(
+                    elevation = 10.dp,
+                    shape = CircleShape,
+                    ambientColor = outerShadowColor,
+                    spotColor = outerShadowColor
+                )
+                .shadow(
+                    elevation = 3.dp,
+                    shape = CircleShape,
+                    ambientColor = contactShadowColor,
+                    spotColor = contactShadowColor
+                )
+                .clip(CircleShape)
+                .background(capsuleBg)
+                .luminousContourGlow(
+                    shape = CircleShape,
+                    isDark = isDarkBg,
+                    intensity = if (isDarkBg) 0.78f else 0.90f,
+                    strokeWidth = 1.dp
+                )
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -710,23 +728,39 @@ fun FocusTimerScreen(
             ) {
                 // Mode switcher pill
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(capsuleBg)
-                        .border(0.8.dp, capsuleBorder, CircleShape)
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = capsuleModifier.padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     FocusClockMode.entries.forEach { option ->
                         val selected = mode == option
+                        val pillBg = when {
+                            selected && isDarkBg -> Color.White.copy(alpha = 0.16f)
+                            selected -> Color(0xFF1C1C1E)
+                            else -> Color.Transparent
+                        }
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
+                                .then(
                                     if (selected) {
-                                        if (isDarkBg) Color.White.copy(alpha = 0.16f) else Color(0xFF18181B)
+                                        Modifier
+                                            .shadow(
+                                                elevation = 4.dp,
+                                                shape = CircleShape,
+                                                ambientColor = Color.Black.copy(alpha = if (isDarkBg) 0.35f else 0.14f),
+                                                spotColor = Color.Black.copy(alpha = if (isDarkBg) 0.35f else 0.14f)
+                                            )
+                                            .clip(CircleShape)
+                                            .background(pillBg)
+                                            .luminousContourGlow(
+                                                shape = CircleShape,
+                                                isDark = true,
+                                                intensity = if (isDarkBg) 0.65f else 0.50f,
+                                                strokeWidth = 0.9.dp
+                                            )
                                     } else {
-                                        Color.Transparent
+                                        Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.Transparent)
                                     }
                                 )
                                 .clickable(
@@ -744,7 +778,11 @@ fun FocusTimerScreen(
                                 text = option.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) Color.White else if (isDarkBg) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
+                                color = when {
+                                    selected -> Color.White
+                                    isDarkBg -> Color(0xFFE4E4E7)
+                                    else -> Color(0xFF3F3F46)
+                                }
                             )
                         }
                     }
@@ -752,10 +790,7 @@ fun FocusTimerScreen(
 
                 // Action controls capsule
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(capsuleBg)
-                        .border(0.8.dp, capsuleBorder, CircleShape)
+                    modifier = capsuleModifier
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1016,7 +1051,7 @@ private fun FlipDigitCard(
     bottomColor: Color,
     digitColor: Color,
     creaseColor: Color,
-    borderColor: Color
+    isDark: Boolean = false
 ) {
     var previousValue by remember { mutableStateOf(value) }
     var activeFlipValue by remember { mutableStateOf(value) }
@@ -1041,11 +1076,39 @@ private fun FlipDigitCard(
     val shape = RoundedCornerShape(cornerRadius)
     val density = LocalDensity.current.density
 
+    val outerShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.50f)
+    } else {
+        Color.Black.copy(alpha = 0.11f)
+    }
+    val contactShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.35f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+
     Box(
         modifier = Modifier
             .size(width = width, height = height)
+            .shadow(
+                elevation = 10.dp,
+                shape = shape,
+                ambientColor = outerShadowColor,
+                spotColor = outerShadowColor
+            )
+            .shadow(
+                elevation = 3.dp,
+                shape = shape,
+                ambientColor = contactShadowColor,
+                spotColor = contactShadowColor
+            )
             .clip(shape)
-            .border(1.dp, borderColor, shape)
+            .luminousContourGlow(
+                shape = shape,
+                isDark = isDark,
+                intensity = if (isDark) 0.72f else 0.85f,
+                strokeWidth = 1.dp
+            )
     ) {
         // Static base: top half shows NEW value, bottom half shows OLD value during flip
         HalfDigitPanel(
