@@ -54,7 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -374,208 +377,225 @@ fun AiSettingsScreen(
                             }
                         )
 
-                        // Model name input with anchored popup selector matching app's Liquid Glass design
+                        // Read-only model selector row (must pick from queried models, no manual typing)
+                        val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF5F5F7)
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            LuminousTextField(
-                                value = modelName,
-                                onValueChange = { modelName = it },
-                                label = "模型名称 (Model)",
-                                onCard = true,
-                                trailingIcon = {
-                                    Box {
-                                        Row(
-                                            modifier = Modifier
-                                                .padding(end = 6.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(
-                                                    if (isDark) Color(0xFF3A3A3C) else Color(0xFFECEEF3)
-                                                )
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {
-                                                    showModelMenu = true
-                                                    if (fetchedModels.isEmpty() && !isFetchingModels) {
-                                                        loadModels()
-                                                    }
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = "选择",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Icon(
-                                                imageVector = Icons.Filled.UnfoldMore,
-                                                contentDescription = "查询并选择模型",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(fieldBg)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        showModelMenu = true
+                                        if (fetchedModels.isEmpty() && !isFetchingModels) {
+                                            loadModels()
                                         }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "模型名称 (Model)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = modelName.ifBlank { "点击查询并选择模型" },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = if (modelName.isBlank()) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                                        DropdownMenu(
-                                            expanded = showModelMenu,
-                                            onDismissRequest = { showModelMenu = false },
-                                            shape = RoundedCornerShape(20.dp),
-                                            containerColor = if (isDark) Color(0xFF2C2C2E) else Color.White,
-                                            tonalElevation = 0.dp,
-                                            shadowElevation = 0.dp,
-                                            border = BorderStroke(
-                                                width = 1.dp,
-                                                color = if (isDark) {
-                                                    Color.White.copy(alpha = 0.14f)
-                                                } else {
-                                                    Color.Black.copy(alpha = 0.08f)
-                                                }
-                                            ),
-                                            modifier = Modifier
-                                                .widthIn(min = 268.dp, max = 268.dp)
-                                                .heightIn(min = 104.dp, max = 320.dp)
-                                        ) {
-                                            when {
-                                                isFetchingModels -> {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(min = 104.dp)
-                                                            .padding(horizontal = 16.dp, vertical = 18.dp),
-                                                        contentAlignment = Alignment.CenterStart
-                                                    ) {
-                                                        Row(
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            CircularProgressIndicator(
-                                                                modifier = Modifier.size(18.dp),
-                                                                strokeWidth = 2.dp
-                                                            )
-                                                            Text(
-                                                                text = "正在查询可用模型...",
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                Box {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isDark) Color(0xFF3A3A3C) else Color(0xFFE9EBF0)
+                                            )
+                                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "选择",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.UnfoldMore,
+                                            contentDescription = "查询并选择模型",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
 
-                                                fetchModelsError != null -> {
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(min = 104.dp)
-                                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
-                                                    ) {
-                                                        Text(
-                                                            text = fetchModelsError ?: "查询失败",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = Color(0xFFEF4444)
-                                                        )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(10.dp))
-                                                                .background(
-                                                                    if (isDark) Color(0xFF3A3A3C) else Color(0xFFF3F4F6)
-                                                                )
-                                                                .clickable { loadModels() }
-                                                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.Refresh,
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                                modifier = Modifier.size(14.dp)
-                                                            )
-                                                            Text(
-                                                                text = "重新查询",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                fontWeight = FontWeight.Medium,
-                                                                color = MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                        }
-                                                    }
-                                                }
-
-                                                fetchedModels.isNotEmpty() -> {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            text = "共 ${fetchedModels.size} 个模型",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Refresh,
-                                                            contentDescription = "刷新模型列表",
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier
-                                                                .size(16.dp)
-                                                                .clickable { loadModels() }
-                                                        )
-                                                    }
-                                                    LuminousDivider()
-                                                    fetchedModels.forEach { id ->
-                                                        val selected = modelName.trim() == id
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    text = id,
-                                                                    style = MaterialTheme.typography.bodyMedium,
-                                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    color = MaterialTheme.colorScheme.onSurface
-                                                                )
-                                                            },
-                                                            trailingIcon = if (selected) {
-                                                                {
-                                                                    Icon(
-                                                                        imageVector = Icons.Filled.Check,
-                                                                        contentDescription = null,
-                                                                        tint = MaterialTheme.colorScheme.onSurface,
-                                                                        modifier = Modifier.size(18.dp)
-                                                                    )
-                                                                }
-                                                            } else {
-                                                                null
-                                                            },
-                                                            onClick = {
-                                                                modelName = id
-                                                                showModelMenu = false
-                                                            }
-                                                        )
-                                                    }
-                                                }
-
-                                                else -> {
-                                                    DropdownMenuItem(
-                                                        text = { Text("查询模型列表") },
-                                                        trailingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.Refresh,
-                                                                contentDescription = null,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        },
-                                                        onClick = { loadModels() }
+                                    DropdownMenu(
+                                        expanded = showModelMenu,
+                                        onDismissRequest = { showModelMenu = false },
+                                        shape = RoundedCornerShape(18.dp),
+                                        containerColor = if (isDark) Color(0xFF2C2C2E) else Color.White,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = 0.dp,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (isDark) {
+                                                Color.White.copy(alpha = 0.14f)
+                                            } else {
+                                                Color(0xFFE5E7EB)
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .widthIn(min = 176.dp, max = 264.dp)
+                                            .heightIn(max = 300.dp)
+                                    ) {
+                                        when {
+                                            isFetchingModels -> {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(16.dp),
+                                                        strokeWidth = 2.dp
+                                                    )
+                                                    Text(
+                                                        text = "正在查询模型...",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
+                                            }
+
+                                            fetchModelsError != null -> {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Text(
+                                                        text = fetchModelsError ?: "查询失败",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color(0xFFEF4444)
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .background(
+                                                                if (isDark) Color(0xFF3A3A3C) else Color(0xFFF3F4F6)
+                                                            )
+                                                            .clickable { loadModels() }
+                                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Refresh,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Text(
+                                                            text = "重新查询",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            fetchedModels.isNotEmpty() -> {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "${fetchedModels.size} 个模型",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Spacer(modifier = Modifier.size(16.dp))
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Refresh,
+                                                        contentDescription = "刷新模型列表",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .clickable { loadModels() }
+                                                    )
+                                                }
+                                                LuminousDivider()
+                                                fetchedModels.forEach { id ->
+                                                    val selected = modelName.trim() == id
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = id,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        },
+                                                        trailingIcon = if (selected) {
+                                                            {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.Check,
+                                                                    contentDescription = null,
+                                                                    tint = Color(0xFF0066FF),
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onClick = {
+                                                            modelName = id
+                                                            showModelMenu = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
+                                                DropdownMenuItem(
+                                                    text = { Text("查询模型列表") },
+                                                    trailingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Refresh,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    },
+                                                    onClick = { loadModels() }
+                                                )
                                             }
                                         }
                                     }
                                 }
-                            )
+                            }
                         }
 
                         LuminousTextField(
@@ -587,30 +607,12 @@ fun AiSettingsScreen(
                             onCard = true
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "温度 (0.0–${String.format(Locale.US, "%.1f", maxTemperature)})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = String.format(Locale.US, "%.1f", temperature),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Slider(
-                                value = temperature,
-                                onValueChange = { temperature = it },
-                                valueRange = 0f..maxTemperature
-                            )
-                        }
+                        LuminousTemperatureControl(
+                            value = temperature,
+                            maxValue = maxTemperature,
+                            isDark = isDark,
+                            onValueChange = { temperature = it }
+                        )
 
                         LuminousDivider()
 
@@ -710,3 +712,194 @@ fun AiSettingsScreen(
         )
     }
 }
+
+@Composable
+private fun LuminousTemperatureControl(
+    value: Float,
+    maxValue: Float,
+    isDark: Boolean,
+    onValueChange: (Float) -> Unit
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val clamped = value.coerceIn(0f, maxValue)
+    val fraction = if (maxValue > 0f) (clamped / maxValue).coerceIn(0f, 1f) else 0f
+
+    val accentColor = when {
+        fraction < 0.35f -> Color(0xFF3B82F6)
+        fraction < 0.70f -> Color(0xFF8B5CF6)
+        else -> Color(0xFFF59E0B)
+    }
+    val trackBg = if (isDark) Color(0xFF3A3A3C) else Color(0xFFE7E9EF)
+    val pillBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF5F5F7)
+
+    fun updateFromFraction(raw: Float) {
+        val next = (((raw.coerceIn(0f, 1f) * maxValue) * 10f).toInt() / 10f).coerceIn(0f, maxValue)
+        if (kotlin.math.abs(next - clamped) >= 0.09f) {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+        onValueChange(next)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(pillBg)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "温度",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "0.0–${String.format(Locale.US, "%.1f", maxValue)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(accentColor.copy(alpha = if (isDark) 0.22f else 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%.1f", clamped),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+            }
+        }
+
+        // Custom sleek rounded track with gradient fill & circular floating thumb
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
+                .pointerInput(maxValue) {
+                    detectTapGestures { offset ->
+                        updateFromFraction(offset.x / size.width.coerceAtLeast(1))
+                    }
+                }
+                .pointerInput(maxValue) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        updateFromFraction(change.position.x / size.width.toFloat().coerceAtLeast(1f))
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val thumbSize = 20.dp
+            val trackHeight = 7.dp
+            val maxOffsetDp = (maxWidth - thumbSize).coerceAtLeast(0.dp)
+            val thumbOffset = maxOffsetDp * fraction
+
+            // Inactive track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(trackHeight)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(trackBg)
+            )
+            // Gradient active track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                    .height(trackHeight)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFFF59E0B))
+                        )
+                    )
+            )
+            // Floating circular thumb
+            Box(
+                modifier = Modifier
+                    .padding(start = thumbOffset)
+                    .size(thumbSize)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (isDark) Color(0xFFF4F4F5) else Color.White)
+                    .padding(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(accentColor.copy(alpha = 0.20f))
+                        .padding(3.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(accentColor)
+                    )
+                }
+            }
+        }
+
+        // Quick preset chips
+        val presets = listOf(0.2f to "精确", 0.7f to "均衡", 1.0f to "创意")
+            .filter { it.first <= maxValue + 0.001f }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            presets.forEach { (presetVal, label) ->
+                val selected = kotlin.math.abs(clamped - presetVal) < 0.06f
+                val chipBg = if (selected) {
+                    if (isDark) Color(0xFF48484A) else Color.White
+                } else {
+                    Color.Transparent
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(chipBg)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onValueChange(presetVal)
+                        }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$label ${String.format(Locale.US, "%.1f", presetVal)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
