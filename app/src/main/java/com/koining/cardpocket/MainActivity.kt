@@ -623,7 +623,9 @@ private fun RenderAppScreen(
 
         AppScreen.DailyFortune -> {
             com.koining.cardpocket.ui.screens.DailyFortuneScreen(
-                onBack = { viewModel.navigateBack() }
+                onBack = { viewModel.navigateBack() },
+                aiConfig = uiState.aiConfig,
+                onOpenAiSettings = { viewModel.navigateTo(AppScreen.AiSettings) }
             )
         }
     }

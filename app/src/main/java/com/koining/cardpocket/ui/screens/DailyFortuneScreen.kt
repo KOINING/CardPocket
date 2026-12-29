@@ -17,22 +17,29 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,23 +50,32 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.koining.cardpocket.R
+import com.koining.cardpocket.data.AiChatClient
+import com.koining.cardpocket.data.AiConfig
+import com.koining.cardpocket.data.GeneratedFortune
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
 import com.koining.cardpocket.ui.components.LuminousAmbientBackground
+import com.koining.cardpocket.ui.components.LuminousDivider
 import com.koining.cardpocket.ui.components.LuminousPillButton
+import com.koining.cardpocket.ui.components.LuminousTextField
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.cos
@@ -150,30 +166,130 @@ private val FORTUNE_LIST = listOf(
     FortuneItem("上上签", "吉星高照", "直觉很准的一天，放心跟着心意走。", "开启新习惯、拍一张生活照", "反复自我怀疑", Color(0xFFDB2777))
 )
 
+private fun dayOfWeekZh(dow: DayOfWeek): String = when (dow) {
+    DayOfWeek.MONDAY -> "周一"
+    DayOfWeek.TUESDAY -> "周二"
+    DayOfWeek.WEDNESDAY -> "周三"
+    DayOfWeek.THURSDAY -> "周四"
+    DayOfWeek.FRIDAY -> "周五"
+    DayOfWeek.SATURDAY -> "周六"
+    DayOfWeek.SUNDAY -> "周日"
+}
+
 @Composable
 fun DailyFortuneScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    aiConfig: AiConfig = AiConfig(),
+    onOpenAiSettings: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
+    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val scrollFraction by remember {
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
     }
 
-    val todayStr = remember { LocalDate.now().toString() }
+    val today = remember { LocalDate.now() }
+    val todayStr = remember { today.toString() }
+    val dayOfWeekLabel = remember { dayOfWeekZh(today.dayOfWeek) }
+    val aiReady = aiConfig.enabled &&
+        aiConfig.baseUrl.isNotBlank() &&
+        aiConfig.apiKey.isNotBlank() &&
+        aiConfig.modelName.isNotBlank()
+
     var drawSeed by remember { mutableIntStateOf(todayStr.hashCode()) }
     var deckThemeIndex by remember {
         mutableIntStateOf(abs(todayStr.hashCode()) % FORTUNE_DECK_STYLES.size)
     }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
 
-    val cardFortunes = remember(drawSeed) {
+    // Cache AI-generated fortunes per (drawSeed, idx) to avoid redundant API calls
+    val aiFortunes = remember { mutableStateMapOf<String, FortuneItem>() }
+    var isGeneratingFortune by remember { mutableStateOf(false) }
+    var fallbackNote by remember { mutableStateOf<String?>(null) }
+
+    // AI interpretation & follow-up Q&A state
+    var showInterpretPanel by remember { mutableStateOf(false) }
+    var isInterpreting by remember { mutableStateOf(false) }
+    var interpretText by remember { mutableStateOf<String?>(null) }
+    var interpretError by remember { mutableStateOf<String?>(null) }
+    var userQuestion by remember { mutableStateOf("") }
+
+    val baseLocalFortunes = remember(drawSeed) {
         val rng = Random(drawSeed)
         FORTUNE_LIST.shuffled(rng).take(3)
     }
+    val cardFortunes = baseLocalFortunes.mapIndexed { idx, local ->
+        aiFortunes["$drawSeed-$idx"] ?: local
+    }
     val deckStyle = FORTUNE_DECK_STYLES[deckThemeIndex % FORTUNE_DECK_STYLES.size]
+
+    fun triggerAiInterpret(fortune: FortuneItem, question: String) {
+        if (!aiReady || isInterpreting) return
+        showInterpretPanel = true
+        isInterpreting = true
+        interpretError = null
+        scope.launch {
+            val res = AiChatClient.interpretFortune(
+                config = aiConfig,
+                fortune = GeneratedFortune(
+                    level = fortune.level,
+                    title = fortune.title,
+                    quote = fortune.quote,
+                    goodFor = fortune.goodFor,
+                    avoid = fortune.avoid
+                ),
+                dateLabel = "$todayStr $dayOfWeekLabel",
+                userQuestion = question
+            )
+            res.onSuccess { reply ->
+                interpretText = reply
+                interpretError = null
+            }.onFailure { err ->
+                interpretError = err.message ?: "解签失败，请稍后重试"
+            }
+            isInterpreting = false
+        }
+    }
+
+    fun selectCard(idx: Int) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        selectedIndex = idx
+        showInterpretPanel = false
+        interpretText = null
+        interpretError = null
+        userQuestion = ""
+        fallbackNote = null
+
+        val cacheKey = "$drawSeed-$idx"
+        if (aiReady && !aiFortunes.containsKey(cacheKey) && !isGeneratingFortune) {
+            isGeneratingFortune = true
+            val accentColor = baseLocalFortunes.getOrNull(idx)?.accent ?: Color(0xFF0066FF)
+            scope.launch {
+                val res = AiChatClient.generateDailyFortune(
+                    config = aiConfig,
+                    dateLabel = todayStr,
+                    dayOfWeekLabel = dayOfWeekLabel
+                )
+                res.onSuccess { gen ->
+                    aiFortunes[cacheKey] = FortuneItem(
+                        level = gen.level,
+                        title = gen.title,
+                        quote = gen.quote,
+                        goodFor = gen.goodFor,
+                        avoid = gen.avoid,
+                        accent = accentColor
+                    )
+                    fallbackNote = null
+                }.onFailure {
+                    fallbackNote = "AI 暂不可用，已切换本地签文"
+                }
+                isGeneratingFortune = false
+            }
+        }
+    }
 
     LuminousAmbientBackground {
         ProgressiveBlurTopContainer(
@@ -191,6 +307,7 @@ fun DailyFortuneScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
+                    .imePadding()
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -201,11 +318,47 @@ fun DailyFortuneScreen(
                         .height(62.dp)
                 )
 
-                Text(
-                    text = "$todayStr · ${deckStyle.name} · 点选一张卡片翻转抽签",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Date + deck style + compact AI/Local source badge (tappable to AI settings)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$todayStr · ${deckStyle.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(
+                                if (aiReady) Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.22f else 0.12f)
+                                else if (isDark) Color(0xFF2C2C2E) else Color(0xFFE6E6EC)
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onOpenAiSettings() }
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (aiReady) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_ai_settings),
+                                contentDescription = null,
+                                tint = Color(0xFF8B5CF6),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = if (aiReady) "AI 签文" else "本地签文",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (aiReady) Color(0xFF8B5CF6) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
                 // 3-card selection row
                 Row(
@@ -256,33 +409,40 @@ fun DailyFortuneScreen(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedIndex = idx
-                                },
+                                ) { selectCard(idx) },
                             contentAlignment = Alignment.Center
                         ) {
                             if (showFront) {
-                                Column(
-                                    modifier = Modifier
-                                        .padding(10.dp)
-                                        .graphicsLayer { rotationY = 180f },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = fortune.level,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
+                                if (isPicked && isGeneratingFortune) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .graphicsLayer { rotationY = 180f },
+                                        strokeWidth = 2.dp,
                                         color = fortune.accent
                                     )
-                                    Text(
-                                        text = fortune.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center
-                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .padding(10.dp)
+                                            .graphicsLayer { rotationY = 180f },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = fortune.level,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fortune.accent
+                                        )
+                                        Text(
+                                            text = fortune.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
                                 }
                             } else {
                                 FortuneCardBackArtwork(style = deckStyle)
@@ -302,90 +462,249 @@ fun DailyFortuneScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = revealed.level,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = revealed.accent
-                            )
-                            Text(
-                                text = revealed.title,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = revealed.quote,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFF10B981).copy(alpha = 0.10f))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                            if (isGeneratingFortune) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(vertical = 24.dp)
                                 ) {
-                                    Text(
-                                        text = "宜",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF10B981)
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
                                     )
                                     Text(
-                                        text = revealed.goodFor,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = "AI 正在为你生成今日签文...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Column(
+                            } else {
+                                Text(
+                                    text = revealed.level,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = revealed.accent
+                                )
+                                Text(
+                                    text = revealed.title,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = revealed.quote,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFFEF4444).copy(alpha = 0.10f))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF10B981).copy(alpha = 0.10f))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "宜",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF10B981)
+                                        )
+                                        Text(
+                                            text = revealed.goodFor,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFFEF4444).copy(alpha = 0.10f))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "忌",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFEF4444)
+                                        )
+                                        Text(
+                                            text = revealed.avoid,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                if (fallbackNote != null) {
                                     Text(
-                                        text = "忌",
+                                        text = fallbackNote.orEmpty(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFEF4444)
-                                    )
-                                    Text(
-                                        text = revealed.avoid,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
                     }
 
-                    LuminousPillButton(
-                        text = "换一组再抽",
-                        leadingIcon = Icons.Filled.Refresh,
-                        height = 42.dp,
-                        onClick = {
-                            selectedIndex = null
-                            drawSeed = Random.nextInt()
-                            deckThemeIndex = (deckThemeIndex + 1) % FORTUNE_DECK_STYLES.size
+                    // Action pills row: AI 解签 + 换一组再抽
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (aiReady && !isGeneratingFortune) {
+                            Row(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.24f else 0.12f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (!showInterpretPanel) {
+                                            triggerAiInterpret(revealed, userQuestion)
+                                        } else if (interpretText == null && !isInterpreting) {
+                                            triggerAiInterpret(revealed, userQuestion)
+                                        } else {
+                                            showInterpretPanel = false
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_ai_settings),
+                                    contentDescription = null,
+                                    tint = Color(0xFF8B5CF6),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (showInterpretPanel) "收起解签" else "AI 解签",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF8B5CF6)
+                                )
+                            }
                         }
-                    )
+                        LuminousPillButton(
+                            text = "换一组再抽",
+                            leadingIcon = Icons.Filled.Refresh,
+                            height = 42.dp,
+                            onClick = {
+                                selectedIndex = null
+                                showInterpretPanel = false
+                                interpretText = null
+                                interpretError = null
+                                userQuestion = ""
+                                fallbackNote = null
+                                drawSeed = Random.nextInt()
+                                deckThemeIndex = (deckThemeIndex + 1) % FORTUNE_DECK_STYLES.size
+                            }
+                        )
+                    }
+
+                    // Expandable AI interpretation + lightweight follow-up question card
+                    if (showInterpretPanel && aiReady && !isGeneratingFortune) {
+                        LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_ai_settings),
+                                        contentDescription = null,
+                                        tint = Color(0xFF8B5CF6),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "AI 解签",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+
+                                when {
+                                    isInterpreting -> {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color(0xFF8B5CF6)
+                                            )
+                                            Text(
+                                                text = "正在结合今日签文解读...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+
+                                    interpretError != null -> {
+                                        Text(
+                                            text = interpretError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFFEF4444)
+                                        )
+                                    }
+
+                                    interpretText != null -> {
+                                        Text(
+                                            text = interpretText.orEmpty(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            lineHeight = 22.sp
+                                        )
+                                    }
+                                }
+
+                                LuminousDivider()
+
+                                LuminousTextField(
+                                    value = userQuestion,
+                                    onValueChange = { userQuestion = it },
+                                    label = "输入当下小困惑（可选）",
+                                    onCard = true
+                                )
+
+                                LiquidGlassPrimaryButton(
+                                    text = if (isInterpreting) "解读中..." else if (userQuestion.isBlank()) "重新解签" else "发送追问",
+                                    height = 42.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { triggerAiInterpret(revealed, userQuestion) }
+                                )
+                            }
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .height(32.dp)
+                )
             }
         }
     }

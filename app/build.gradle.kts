@@ -13,8 +13,8 @@ android {
         applicationId = "com.koining.cardpocket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 106
-        versionName = "1.2.52"
+        versionCode = 107
+        versionName = "1.2.53"
 
         ndk {
             abiFilters += "arm64-v8a"
