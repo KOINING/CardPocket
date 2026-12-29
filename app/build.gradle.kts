@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.koining.cardpocket"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.koining.cardpocket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 127
-        versionName = "1.2.73"
+        versionCode = 128
+        versionName = "1.2.74"
 
         ndk {
             abiFilters += "arm64-v8a"

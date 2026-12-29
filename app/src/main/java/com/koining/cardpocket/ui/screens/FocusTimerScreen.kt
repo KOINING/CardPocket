@@ -228,6 +228,7 @@ fun FocusTimerScreen(
         insetsController?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
+            com.koining.cardpocket.security.FocusLiveUpdateHelper.cancel(context)
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             window?.let { win ->
                 val lp = win.attributes
@@ -236,6 +237,43 @@ fun FocusTimerScreen(
             }
             insetsController?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = originalOrientation
+        }
+    }
+
+    // Automatically sync Android 16/17 promoted Live Update notification with active session
+    LaunchedEffect(mode, countdownRunning, stopwatchRunning, lastSessionWasBreak, countdownTotalMs) {
+        when {
+            mode == FocusClockMode.COUNTDOWN && countdownRunning -> {
+                val rem = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                val sec = ((rem + 999L) / 1000L).coerceAtLeast(0L)
+                val shortLabel = if (sec >= 3600L) {
+                    String.format(Locale.US, "%d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
+                } else {
+                    String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L)
+                }
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.showCountdown(
+                    context = context,
+                    title = if (lastSessionWasBreak) "休息倒计时" else "专注倒计时",
+                    remainingMs = rem,
+                    totalMs = countdownTotalMs,
+                    shortText = shortLabel
+                )
+            }
+            mode == FocusClockMode.STOPWATCH && stopwatchRunning -> {
+                val elapsed = stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs)
+                val sec = (elapsed / 1000L).coerceAtLeast(0L)
+                val shortLabel = if (sec >= 3600L) {
+                    String.format(Locale.US, "%d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
+                } else {
+                    String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L)
+                }
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.showStopwatch(
+                    context = context,
+                    elapsedMs = elapsed,
+                    shortText = shortLabel
+                )
+            }
+            else -> com.koining.cardpocket.security.FocusLiveUpdateHelper.cancel(context)
         }
     }
 
