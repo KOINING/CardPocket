@@ -57,6 +57,53 @@ object ReleaseChecker {
         )
     }
 
+    fun parseReleaseHtml(html: String, currentVersion: String): ReleaseCheckResult {
+        val titleMatch = Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE).find(html)
+        val titleText = titleMatch?.groupValues?.getOrNull(1).orEmpty()
+        val found = extractVersionTag(titleText)
+        val hasUpdate = found != null && compareSemVer(found, currentVersion) > 0
+        return ReleaseCheckResult(
+            latestVersion = found,
+            hasUpdate = hasUpdate,
+            releaseUrl = LATEST_RELEASE_URL
+        )
+    }
+
+    private fun fetchLatestReleaseViaHtml(currentVersion: String): ReleaseCheckResult {
+        val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = 8_000
+            readTimeout = 10_000
+            setRequestProperty("Accept", "text/html")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Android) CardPocket")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException(friendlyHttpError(code))
+            }
+            val html = conn.inputStream.bufferedReader().use { reader ->
+                val buf = CharArray(8192)
+                val sb = StringBuilder()
+                var read: Int
+                while (reader.read(buf).also { read = it } != -1) {
+                    sb.append(buf, 0, read)
+                    // Stop reading as soon as </title> is found to save bandwidth and time
+                    if (sb.contains("</title>", ignoreCase = true) || sb.length >= 65_536) break
+                }
+                sb.toString()
+            }
+            val result = parseReleaseHtml(html, currentVersion)
+            if (result.latestVersion == null) {
+                throw IllegalStateException("暂未获取到版本信息，请点击上方按钮前往查看")
+            }
+            return result
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     suspend fun checkLatestRelease(currentVersion: String): Result<ReleaseCheckResult> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -69,6 +116,9 @@ object ReleaseChecker {
                 }
                 try {
                     val code = conn.responseCode
+                    if (code == 403 || code == 429) {
+                        return@runCatching fetchLatestReleaseViaHtml(currentVersion)
+                    }
                     if (code !in 200..299) {
                         throw IllegalStateException(friendlyHttpError(code))
                     }

@@ -27,4 +27,12 @@ class ReleaseCheckerTest {
         assertEquals("1.2.57", res2.latestVersion)
         assertFalse(res2.hasUpdate)
     }
+
+    @Test
+    fun parseReleaseHtml_extractsVersionFromGitHubTitle() {
+        val html = "<html><head><title>Release CardPocket Debug APK (v1.2.69) · KOINING/CardPocket · GitHub</title></head></html>"
+        val res = ReleaseChecker.parseReleaseHtml(html, "1.2.66")
+        assertEquals("1.2.69", res.latestVersion)
+        assertTrue(res.hasUpdate)
+    }
 }
