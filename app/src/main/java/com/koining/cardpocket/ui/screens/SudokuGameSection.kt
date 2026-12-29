@@ -32,12 +32,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +82,7 @@ internal fun SudokuGameSection(
         }
         mutableStateOf(valid ?: SudokuEngine.newGame(SudokuEngine.Mode.EASY_9))
     }
+    var sessionId by remember { mutableIntStateOf(0) }
     var selectedIndex by remember { mutableIntStateOf(state.values.indexOfFirst { it == 0 }.coerceAtLeast(0)) }
     var noteMode by remember { mutableStateOf(false) }
     var elapsedMs by remember { mutableLongStateOf(state.elapsedMs) }
@@ -87,7 +90,7 @@ internal fun SudokuGameSection(
     var dailyStreak by remember { mutableIntStateOf(prefs.getInt(KEY_SUDOKU_DAILY_STREAK, 0)) }
     var dailyDoneToday by remember { mutableStateOf(prefs.getString(KEY_SUDOKU_DAILY_DONE_DATE, "") == today) }
 
-    val startAnchor = remember(state.isCompleted, state.isFailed, state.mode, state.puzzle) {
+    val startAnchor = remember(sessionId, state.isCompleted, state.isFailed) {
         if (!state.isCompleted && !state.isFailed) {
             SystemClock.elapsedRealtime() - elapsedMs
         } else {
@@ -100,7 +103,17 @@ internal fun SudokuGameSection(
         prefs.edit().putString(KEY_SUDOKU_SAVED_STATE, SudokuEngine.encodeState(withTime)).apply()
     }
 
-    LaunchedEffect(state.isCompleted, state.isFailed, startAnchor) {
+    val latestState by rememberUpdatedState(state)
+    val latestElapsed by rememberUpdatedState(elapsedMs)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!latestState.isCompleted && !latestState.isFailed) {
+                persist(latestState, latestElapsed)
+            }
+        }
+    }
+
+    LaunchedEffect(sessionId, state.isCompleted, state.isFailed, startAnchor) {
         while (!state.isCompleted && !state.isFailed && startAnchor > 0L) {
             elapsedMs = (SystemClock.elapsedRealtime() - startAnchor).coerceAtLeast(0L)
             delay(250L)
@@ -129,6 +142,7 @@ internal fun SudokuGameSection(
 
     fun startMode(mode: SudokuEngine.Mode) {
         elapsedMs = 0L
+        sessionId++
         noteMode = false
         flashCells = emptySet()
         val fresh = SudokuEngine.newGame(mode)
@@ -167,7 +181,9 @@ internal fun SudokuGameSection(
         persist(next)
     }
 
-    val conflicts = remember(state.values, state.mode) { SudokuEngine.conflictIndices(state) }
+    val conflicts = remember(state.values, state.solution, state.mode) {
+        SudokuEngine.conflictIndices(state) + SudokuEngine.wrongIndices(state)
+    }
     val peers = remember(selectedIndex, state.mode) { SudokuEngine.peerIndices(selectedIndex, state.mode) }
     val selectedValue = state.values.getOrNull(selectedIndex) ?: 0
     val n = state.size
@@ -395,48 +411,61 @@ internal fun SudokuGameSection(
             )
         }
 
-        // Number keypad
-        Row(
+        // Number keypad (spacious 2 rows of 5+4 for 9x9, single row for 6x6)
+        val keypadRows = remember(n) {
+            if (n == 9) listOf(1..5, 6..9) else listOf(1..n)
+        }
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(if (n == 9) 4.dp else 8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            for (digit in 1..n) {
-                val left = state.remainingCount(digit)
-                val completedDigit = left == 0 && !noteMode
-                val keyBg = if (isDark) Color(0xFF232328) else Color.White
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .luminousSurface(
-                            shape = RoundedCornerShape(12.dp),
-                            isDark = isDark,
-                            backgroundColor = keyBg,
-                            intensity = if (completedDigit) 0.28f else 0.85f
-                        )
-                        .clickable(enabled = !state.isCompleted && !state.isFailed && (!completedDigit || noteMode)) {
-                            handleDigit(digit)
-                        },
-                    contentAlignment = Alignment.Center
+            keypadRows.forEach { range ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = digit.toString(),
-                            fontSize = if (n == 9) 17.sp else 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = if (completedDigit) 0.25f else 0.95f
-                            )
-                        )
-                        if (!completedDigit && left > 0) {
-                            Text(
-                                text = left.toString(),
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                lineHeight = 9.sp
-                            )
+                    range.forEach { digit ->
+                        val left = state.remainingCount(digit)
+                        val completedDigit = left == 0 && !noteMode
+                        val keyBg = if (isDark) Color(0xFF232328) else Color.White
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .luminousSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    isDark = isDark,
+                                    backgroundColor = keyBg,
+                                    intensity = if (completedDigit) 0.28f else 0.85f
+                                )
+                                .clickable(enabled = !state.isCompleted && !state.isFailed && (!completedDigit || noteMode)) {
+                                    handleDigit(digit)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = digit.toString(),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(
+                                        alpha = if (completedDigit) 0.25f else 0.95f
+                                    )
+                                )
+                                if (!completedDigit && left > 0) {
+                                    Text(
+                                        text = left.toString(),
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        lineHeight = 9.sp
+                                    )
+                                }
+                            }
                         }
+                    }
+                    if (n == 9 && range.count() == 4) {
+                        Spacer(modifier = Modifier.weight(0.5f))
                     }
                 }
             }
@@ -454,6 +483,7 @@ internal fun SudokuGameSection(
                     height = 40.dp,
                     onClick = {
                         elapsedMs = 0L
+                        sessionId++
                         val reset = SudokuEngine.restartCurrentPuzzle(state)
                         state = reset
                         persist(reset, 0L)
@@ -468,6 +498,7 @@ internal fun SudokuGameSection(
                 onClick = {
                     if (state.mode.isDaily) {
                         elapsedMs = 0L
+                        sessionId++
                         val reset = SudokuEngine.restartCurrentPuzzle(state)
                         state = reset
                         persist(reset, 0L)

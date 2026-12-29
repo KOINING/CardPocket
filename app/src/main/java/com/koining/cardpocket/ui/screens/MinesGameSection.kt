@@ -31,11 +31,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +83,7 @@ internal fun MinesGameSection(
                 ?: MinesEngine.newGame(MinesEngine.Difficulty.STANDARD, shieldEnabled)
         )
     }
+    var sessionId by remember { mutableIntStateOf(0) }
     var flagMode by remember { mutableStateOf(false) }
     var elapsedMs by remember { mutableLongStateOf(state.elapsedMs) }
     var bestMs by remember(state.difficulty) {
@@ -87,7 +91,7 @@ internal fun MinesGameSection(
     }
     var shieldToastVisible by remember { mutableStateOf(false) }
 
-    val startAnchor = remember(state.status) {
+    val startAnchor = remember(sessionId, state.status) {
         if (state.status == MinesEngine.GameStatus.PLAYING) {
             SystemClock.elapsedRealtime() - elapsedMs
         } else {
@@ -100,7 +104,17 @@ internal fun MinesGameSection(
         prefs.edit().putString(KEY_MINES_SAVED_STATE, MinesEngine.encodeState(withTime)).apply()
     }
 
-    LaunchedEffect(state.status, startAnchor) {
+    val latestState by rememberUpdatedState(state)
+    val latestElapsed by rememberUpdatedState(elapsedMs)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (latestState.status == MinesEngine.GameStatus.PLAYING) {
+                persist(latestState, latestElapsed)
+            }
+        }
+    }
+
+    LaunchedEffect(sessionId, state.status, startAnchor) {
         while (state.status == MinesEngine.GameStatus.PLAYING && startAnchor > 0L) {
             elapsedMs = (SystemClock.elapsedRealtime() - startAnchor).coerceAtLeast(0L)
             delay(120L)
@@ -119,6 +133,7 @@ internal fun MinesGameSection(
         withShield: Boolean = shieldEnabled
     ) {
         elapsedMs = 0L
+        sessionId++
         flagMode = false
         shieldToastVisible = false
         val fresh = MinesEngine.newGame(difficulty, withShield)
@@ -347,12 +362,14 @@ internal fun MinesGameSection(
                                 val cell = state.cells[idx]
                                 val waveDist = state.lastRevealWave[idx] ?: 0
                                 val exploded = state.explodedIndex == idx
-                                val popScale = remember { Animatable(1f) }
-                                LaunchedEffect(cell.isRevealed) {
+                                val popScale = remember(sessionId, idx) { Animatable(1f) }
+                                LaunchedEffect(sessionId, cell.isRevealed) {
                                     if (cell.isRevealed && !cell.isMine && waveDist > 0) {
                                         delay((waveDist * 18L).coerceAtMost(140L))
                                         popScale.snapTo(0.84f)
                                         popScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium))
+                                    } else {
+                                        popScale.snapTo(1f)
                                     }
                                 }
 

@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,7 +81,18 @@ fun ToolsHubScreen(
         ToolsCalculator.totalPrepaidCounts(prepaidCards)
     }
     val context = LocalContext.current
-    val miniGamesSummary = remember(context) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var summaryRefreshTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                summaryRefreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val miniGamesSummary = remember(context, summaryRefreshTick) {
         val prefs = context.getSharedPreferences("cardpocket_mini_games_prefs", Context.MODE_PRIVATE)
         val best2048 = prefs.getInt("best_2048_score", 0)
         val bestSchulte5 = prefs.getLong("best_schulte_ms_5", 0L)

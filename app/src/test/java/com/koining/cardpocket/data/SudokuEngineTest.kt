@@ -78,4 +78,15 @@ class SudokuEngineTest {
         assertNull(SudokuEngine.decodeState(null))
         assertNull(SudokuEngine.decodeState("bad|raw"))
     }
+
+    @Test
+    fun wrongIndices_flagsIncorrectEntryEvenWithoutVisibleDuplicate() {
+        val state = SudokuEngine.newGame(SudokuEngine.Mode.MINI_6, random = Random(11))
+        val emptyIdx = state.values.indexOfFirst { it == 0 }
+        val answer = state.solution[emptyIdx]
+        val wrongDigit = (answer % 6) + 1
+        val (after, isCorrect) = SudokuEngine.placeDigit(state, emptyIdx, wrongDigit)
+        assertFalse(isCorrect)
+        assertTrue(emptyIdx in SudokuEngine.wrongIndices(after))
+    }
 }

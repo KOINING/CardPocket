@@ -208,6 +208,17 @@ object SudokuEngine {
         return conflicts
     }
 
+    fun wrongIndices(state: SudokuState): Set<Int> {
+        val wrong = mutableSetOf<Int>()
+        for (i in state.values.indices) {
+            val v = state.values[i]
+            if (v != 0 && !state.isGiven(i) && v != state.solution[i]) {
+                wrong.add(i)
+            }
+        }
+        return wrong
+    }
+
     fun peerIndices(index: Int, mode: Mode): Set<Int> {
         val n = mode.size
         val r = index / n

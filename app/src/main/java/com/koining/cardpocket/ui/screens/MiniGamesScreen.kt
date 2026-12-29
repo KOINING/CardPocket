@@ -206,7 +206,10 @@ fun MiniGamesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
+                    .verticalScroll(
+                        state = scrollState,
+                        enabled = activeGame != MiniGameEntry.GAME_2048
+                    )
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -222,8 +225,20 @@ fun MiniGamesScreen(
                         val best2048 = remember(refreshTick) { prefs.getInt(KEY_2048_BEST, 0) }
                         val bestSchulte5 = remember(refreshTick) { prefs.getLong("${KEY_SCHULTE_BEST_PREFIX}5", 0L) }
                         val bestMinesStd = remember(refreshTick) { prefs.getLong("${KEY_MINES_BEST_PREFIX}STANDARD", 0L) }
+                        val minesInProgress = remember(refreshTick) {
+                            com.koining.cardpocket.data.MinesEngine.decodeState(
+                                prefs.getString(KEY_MINES_SAVED_STATE, null)
+                            )?.status == com.koining.cardpocket.data.MinesEngine.GameStatus.PLAYING
+                        }
                         val sudokuDailyDone = remember(refreshTick) {
                             prefs.getString(KEY_SUDOKU_DAILY_DONE_DATE, "") == todayKey
+                        }
+                        val sudokuStreak = remember(refreshTick) {
+                            prefs.getInt(KEY_SUDOKU_DAILY_STREAK, 0)
+                        }
+                        val sudokuInProgress = remember(refreshTick) {
+                            val saved = SudokuEngine.decodeState(prefs.getString(KEY_SUDOKU_SAVED_STATE, null))
+                            saved != null && !saved.isCompleted && !saved.isFailed && saved.values != saved.puzzle
                         }
                         val has2048Saved = remember(refreshTick) {
                             !prefs.getString(KEY_2048_SAVED_STATE, null).isNullOrBlank()
@@ -252,10 +267,17 @@ fun MiniGamesScreen(
                                         MiniGameEntry.SCHULTE -> if (bestSchulte5 > 0L) {
                                             "最佳 ${MiniGamesEngine.formatElapsedSeconds(bestSchulte5)}"
                                         } else null
-                                        MiniGameEntry.MINES -> if (bestMinesStd > 0L) {
-                                            "最佳 ${MiniGamesEngine.formatElapsedSeconds(bestMinesStd)}"
-                                        } else null
-                                        MiniGameEntry.SUDOKU -> if (sudokuDailyDone) "今日已完成" else "今日一题"
+                                        MiniGameEntry.MINES -> when {
+                                            minesInProgress -> "进行中"
+                                            bestMinesStd > 0L -> "最佳 ${MiniGamesEngine.formatElapsedSeconds(bestMinesStd)}"
+                                            else -> null
+                                        }
+                                        MiniGameEntry.SUDOKU -> when {
+                                            sudokuDailyDone && sudokuStreak > 1 -> "今日✓ · 连打${sudokuStreak}天"
+                                            sudokuDailyDone -> "今日已完成"
+                                            sudokuInProgress -> "进行中"
+                                            else -> "今日一题"
+                                        }
                                     }
                                     MiniGameHubTile(
                                         entry = entry,
