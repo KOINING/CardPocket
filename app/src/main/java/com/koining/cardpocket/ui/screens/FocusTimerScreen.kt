@@ -98,6 +98,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LuminousDialog
 import com.koining.cardpocket.ui.components.LuminousRadius
+import com.koining.cardpocket.ui.components.bleedHorizontal
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
@@ -1295,8 +1296,10 @@ private fun CountdownTimePickerDialog(
         ) {
             Row(
                 modifier = Modifier
+                    .bleedHorizontal(20.dp)
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 presets.forEach { (mins, label) ->

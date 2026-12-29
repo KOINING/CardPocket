@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,8 +30,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -278,6 +281,15 @@ fun Modifier.bleedHorizontal(horizontal: Dp): Modifier = this.layout { measurabl
     layout((placeable.width - extraPx).coerceAtLeast(0), placeable.height) {
         placeable.place(-horizontal.roundToPx(), 0)
     }
+}
+
+/**
+ * Reserves the physical status bar height even while the status bar is temporarily hidden
+ * in immersive fullscreen screens, preventing top-bar and content jump on exit.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+fun Modifier.stableStatusBarsPadding(): Modifier = composed {
+    this.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
 }
 
 /**
@@ -742,7 +754,7 @@ fun FloatingIslandTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .stableStatusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1328,7 +1340,7 @@ fun CollapsingBlurTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .stableStatusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
