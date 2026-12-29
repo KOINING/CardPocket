@@ -116,6 +116,11 @@ internal const val KEY_SOLITAIRE_TABLE_THEME = "solitaire_roguelike_table_theme"
 internal const val KEY_SOLITAIRE_CARD_BACK = "solitaire_roguelike_card_back"
 internal const val KEY_SOLITAIRE_GUIDE_DONE = "solitaire_roguelike_guide_done"
 
+private val SolitairePaperSurface = Color(0xFFF5F2EB)
+private val SolitaireInkDark = Color(0xFF1F2422)
+private val SolitaireMutedInk = Color(0xFF57534E)
+private val SolitaireChipSoft = Color(0xFFE7E0D3)
+
 private enum class SolitaireRoute {
     LOBBY, SETUP, TABLE, SHOP, GAME_OVER, SOLIDEX, UPGRADES
 }
@@ -687,10 +692,7 @@ internal fun SolitaireRoguelikeScreen(
             onDismissRequest = { inspectedPerk = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(0.86f),
-                shape = RoundedCornerShape(22.dp)
-            ) {
+            SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.86f)) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -708,17 +710,19 @@ internal fun SolitaireRoguelikeScreen(
                             Text(
                                 text = if (inspectedPerkUnlocked) perk.title else "未解锁卡牌",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireInkDark
                             )
                             Text(
                                 text = if (inspectedPerkUnlocked) "${perk.category} · 价值 ${perk.cost} 金币" else "${perk.category} · 尚未发现",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (inspectedPerkUnlocked) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (inspectedPerkUnlocked) Color(0xFFD97706) else SolitaireMutedInk
                             )
                             Text(
                                 text = if (inspectedPerkUnlocked) perk.desc else "在过关商店中购入此特权卡即可解锁完整图鉴与插画。",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = SolitaireInkDark.copy(alpha = 0.88f),
                                 lineHeight = 18.sp
                             )
                         }
@@ -733,7 +737,7 @@ internal fun SolitaireRoguelikeScreen(
                                 text = "出售 (+$refund 金币)",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFEF4444),
+                                color = Color(0xFFDC2626),
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(Color(0xFFEF4444).copy(alpha = 0.12f))
@@ -749,7 +753,7 @@ internal fun SolitaireRoguelikeScreen(
                                     .padding(horizontal = 12.dp, vertical = 7.dp)
                             )
                         }
-                        LuminousPillButton(text = "知道了", height = 36.dp, onClick = { inspectedPerk = null })
+                        SolitaireDialogButton(text = "知道了", onClick = { inspectedPerk = null })
                     }
                 }
             }
@@ -762,17 +766,14 @@ internal fun SolitaireRoguelikeScreen(
             onDismissRequest = { showThemeDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(0.86f),
-                shape = RoundedCornerShape(22.dp)
-            ) {
+            SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.86f)) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("外观主题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("外观主题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("牌桌绒布：${tableTheme.title}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("牌桌绒布：${tableTheme.title}", style = MaterialTheme.typography.labelLarge, color = SolitaireMutedInk)
                         SolitaireTableThemeSwatches(
                             tableTheme = tableTheme,
                             onSelectTableTheme = { t ->
@@ -782,7 +783,7 @@ internal fun SolitaireRoguelikeScreen(
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("卡背配色：${cardBackTheme.title}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("卡背配色：${cardBackTheme.title}", style = MaterialTheme.typography.labelLarge, color = SolitaireMutedInk)
                         SolitaireCardBackSwatches(
                             cardBackTheme = cardBackTheme,
                             onSelectCardBackTheme = { b ->
@@ -792,7 +793,7 @@ internal fun SolitaireRoguelikeScreen(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        LuminousPillButton(text = "完成", height = 36.dp, onClick = { showThemeDialog = false })
+                        SolitaireDialogButton(text = "完成", onClick = { showThemeDialog = false })
                     }
                 }
             }
@@ -806,21 +807,18 @@ internal fun SolitaireRoguelikeScreen(
             onDismissRequest = { showScoreDetail = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(0.86f),
-                shape = RoundedCornerShape(22.dp)
-            ) {
+            SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.86f)) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("本轮算分明细", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("本轮算分明细", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
                     ScoreDetailLine("计分牌链", "${breakdown.chainCount} 条（最长 ${breakdown.maxChainLength} 张）")
                     ScoreDetailLine("高度档位奖励", "+${SolitaireRoguelikeEngine.formatScore(breakdown.heightBonusChips)} 底分", accent = Color(0xFFD97706))
                     ScoreDetailLine("合计基础底分", SolitaireRoguelikeEngine.formatScore(breakdown.baseChips))
                     ScoreDetailLine("基础倍率", "× ${SolitaireRoguelikeEngine.formatScore(breakdown.flatMult)}")
                     ScoreDetailLine("特权乘区", "× ${"%.2f".format(breakdown.xMult)}", accent = Color(0xFF7C3AED))
-                    ScoreDetailLine("预计本轮得分", "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}", accent = Color(0xFF10B981))
+                    ScoreDetailLine("预计本轮得分", "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}", accent = Color(0xFF059669))
                     if (breakdown.bonusCoins > 0) {
                         ScoreDetailLine("额外金币", "+${breakdown.bonusCoins} 金币", accent = Color(0xFFD97706))
                     }
@@ -828,12 +826,12 @@ internal fun SolitaireRoguelikeScreen(
                         Text(
                             text = "即将触发：${breakdown.triggeredPerks.joinToString("、") { it.title }}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = SolitaireMutedInk,
                             lineHeight = 17.sp
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        LuminousPillButton(text = "知道了", height = 36.dp, onClick = { showScoreDetail = false })
+                        SolitaireDialogButton(text = "知道了", onClick = { showScoreDetail = false })
                     }
                 }
             }
@@ -847,10 +845,7 @@ internal fun SolitaireRoguelikeScreen(
             onDismissRequest = { showStageInfo = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(0.84f),
-                shape = RoundedCornerShape(22.dp)
-            ) {
+            SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.84f)) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -859,18 +854,19 @@ internal fun SolitaireRoguelikeScreen(
                         text = boss?.let { "国王挑战 · ${it.title}" } ?: "第 ${run.stage} 关",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (boss != null) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurface
+                        color = if (boss != null) Color(0xFFDC2626) else SolitaireInkDark
                     )
                     Text(
                         text = boss?.desc ?: "常规关卡：无额外负面限制。叠出 4/6/8 张长链可触发右侧虚线高度奖励（+20/+50/+100 底分）！",
                         style = MaterialTheme.typography.bodySmall,
+                        color = SolitaireInkDark.copy(alpha = 0.88f),
                         lineHeight = 18.sp
                     )
                     ScoreDetailLine("本关目标分", SolitaireRoguelikeEngine.formatScore(run.targetScore))
                     ScoreDetailLine("剩余结算次数", "${run.handsLeft} / ${run.maxHands}")
                     ScoreDetailLine("牌库剩余张数", "${run.stock.size} 张")
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        LuminousPillButton(text = "知道了", height = 36.dp, onClick = { showStageInfo = false })
+                        SolitaireDialogButton(text = "知道了", onClick = { showStageInfo = false })
                     }
                 }
             }
@@ -883,28 +879,27 @@ internal fun SolitaireRoguelikeScreen(
             onDismissRequest = { showRules = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            LiquidGlassCard(
+            SolitaireDialogCard(
                 modifier = Modifier
                     .fillMaxWidth(0.90f)
-                    .heightIn(max = 580.dp),
-                shape = RoundedCornerShape(22.dp)
+                    .heightIn(max = 580.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("接龙奇旅 · 游戏规则与区域说明", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("接龙奇旅 · 游戏规则与区域说明", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Text("【核心玩法与胜负】用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！牌链达到 4 / 6 / 8 张越过右侧虚线时，额外加 +20 / +50 / +100 底分。过关进商店买技能卡与道具，每 3 关迎战国王；次数耗尽仍未达标则本局结束并保留「皇家徽记」。", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
-                        Text("【顶部计分区】左显示公式与总分（点击看算分明细）；右显示关卡 / 国王挑战（点击看规则）与靶心目标分。", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
-                        Text("【第二行：牌库与特权卡】点蓝色卡背发牌至手牌位；中间叠扇显示已购特权卡（会触发的自动抬升发光，点击可查看或半价出售）；右侧切换牌链紧凑/展开。", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
-                        Text("【中央 6 列牌桌】点击选牌（含下方合法顺子链），再点亮黄高亮列堆叠；再点一次选中牌可自动智能落位，空列放 K。", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
-                        Text("【下方道具与底栏】选中牌后点道具卡可改造卡牌；右下 ▶「结算本轮」计分（无分时为「弃牌重整」）；中间打开暂停菜单（换绒布/卡背、图鉴/强化/重看引导）。", style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
+                        Text("【核心玩法与胜负】用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！牌链达到 4 / 6 / 8 张越过右侧虚线时，额外加 +20 / +50 / +100 底分。过关进商店买技能卡与道具，每 3 关迎战国王；次数耗尽仍未达标则本局结束并保留「皇家徽记」。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【顶部计分区】左显示公式与总分（点击看算分明细）；右显示关卡 / 国王挑战（点击看规则）与靶心目标分。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【第二行：牌库与特权卡】点蓝色卡背发牌至手牌位；中间叠扇显示已购特权卡（会触发的自动抬升发光，点击可查看或半价出售）；右侧切换牌链紧凑/展开。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【中央 6 列牌桌】点击选牌（含下方合法顺子链），再点亮黄高亮列堆叠；再点一次选中牌可自动智能落位，空列放 K。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【下方道具与底栏】选中牌后点道具卡可改造卡牌；右下 ▶「结算本轮」计分（无分时为「弃牌重整」）；中间打开暂停菜单（换绒布/卡背、图鉴/强化/重看引导）。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                     }
                     Row(
                         modifier = Modifier
@@ -912,7 +907,7 @@ internal fun SolitaireRoguelikeScreen(
                             .padding(top = 2.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        LuminousPillButton(text = "知道了", height = 36.dp, onClick = { showRules = false })
+                        SolitaireDialogButton(text = "知道了", onClick = { showRules = false })
                     }
                 }
             }
@@ -962,7 +957,18 @@ private fun SolitaireLobbyScene(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("👑 最高第${meta.bestStage}关", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_solitaire_crown),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text("最高第${meta.bestStage}关", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
                 Text("·", color = Color.White.copy(alpha = 0.5f))
                 Text("徽记 ${meta.metaCoins}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireGlowYellow)
             }
@@ -1082,8 +1088,31 @@ private fun LobbyIconPill(icon: ImageVector, desc: String, onClick: () -> Unit) 
     Box(
         modifier = Modifier
             .size(38.dp)
+            .shadow(
+                elevation = 4.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.22f),
+                spotColor = Color.Black.copy(alpha = 0.28f)
+            )
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.24f))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.10f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.38f),
+                        Color.White.copy(alpha = 0.12f)
+                    )
+                ),
+                shape = CircleShape
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1179,7 +1208,8 @@ private fun SolitaireSetupScene(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .stableStatusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -1515,13 +1545,37 @@ private fun SolitaireTableScene(
             }
 
             // Stack Collapse / Expand button
+            val compactBtnShape = RoundedCornerShape(10.dp)
             Box(
                 modifier = Modifier
                     .width(34.dp)
                     .height(66.dp)
                     .offset(y = 4.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.22f))
+                    .shadow(
+                        elevation = 4.dp,
+                        shape = compactBtnShape,
+                        ambientColor = Color.Black.copy(alpha = 0.22f),
+                        spotColor = Color.Black.copy(alpha = 0.28f)
+                    )
+                    .clip(compactBtnShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.10f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.38f),
+                                Color.White.copy(alpha = 0.12f)
+                            )
+                        ),
+                        shape = compactBtnShape
+                    )
                     .clickable { onToggleCompact() },
                 contentAlignment = Alignment.Center
             ) {
@@ -1895,7 +1949,8 @@ private fun SolitaireShopScene(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .stableStatusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -2099,11 +2154,38 @@ private fun SolitaireShopScene(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val rerollShape = RoundedCornerShape(16.dp)
+            val canReroll = run.coins >= run.rerollCost
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black.copy(alpha = 0.26f))
-                    .clickable(enabled = run.coins >= run.rerollCost, onClick = onReroll)
+                    .shadow(
+                        elevation = if (canReroll) 4.dp else 0.dp,
+                        shape = rerollShape,
+                        ambientColor = Color.Black.copy(alpha = 0.22f),
+                        spotColor = Color.Black.copy(alpha = 0.28f)
+                    )
+                    .clip(rerollShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = if (canReroll) {
+                                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.10f))
+                            } else {
+                                listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
+                            }
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = if (canReroll) {
+                                listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.12f))
+                            } else {
+                                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f))
+                            }
+                        ),
+                        shape = rerollShape
+                    )
+                    .clickable(enabled = canReroll, onClick = onReroll)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -2111,7 +2193,7 @@ private fun SolitaireShopScene(
                     text = "刷新 (${run.rerollCost}币)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (run.coins >= run.rerollCost) Color.White else Color.White.copy(alpha = 0.4f)
+                    color = if (canReroll) Color.White else Color.White.copy(alpha = 0.42f)
                 )
             }
             Row(
@@ -2243,7 +2325,7 @@ private fun SolitaireSolidexScene(
     val scrollFraction by remember {
         derivedStateOf { (gridScroll.value / 72f).coerceIn(0f, 1f) }
     }
-    val cream = Color(0xFFF3EFE2)
+    val cream = SolitairePaperSurface
 
     Box(
         modifier = Modifier
@@ -2345,7 +2427,7 @@ private fun SolitaireSolidexScene(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Text("技能卡牌", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color(0xFF1F2422))
+                    Text("技能图鉴", fontSize = 20.sp, fontWeight = FontWeight.Black, color = SolitaireInkDark)
                 }
                 Text(
                     text = "($pct% 已发现 · ${discovered.size}/${SolitaireRoguelikeEngine.PerkId.entries.size})",
@@ -2412,7 +2494,8 @@ private fun SolitaireUpgradesScene(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .stableStatusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -2605,15 +2688,15 @@ private fun SolitairePauseMenuOverlay(
                 )
             }
 
-            PauseMenuButton(if (fastMode) "极速动画：已开启" else "极速动画：已关闭", Color(0xFFE7E0D3), Color(0xFF1F2422), onToggleFast)
-            PauseMenuButton("技能卡牌图鉴（Solidex）", Color(0xFFE7E0D3), Color(0xFF1F2422), onOpenSolidex)
-            PauseMenuButton("皇家永久强化", Color(0xFFE7E0D3), Color(0xFF1F2422), onOpenUpgrades)
+            PauseMenuButton(if (fastMode) "极速动画：已开启" else "极速动画：已关闭", SolitaireChipSoft, SolitaireInkDark, onToggleFast)
+            PauseMenuButton("技能图鉴", SolitaireChipSoft, SolitaireInkDark, onOpenSolidex)
+            PauseMenuButton("皇家强化", SolitaireChipSoft, SolitaireInkDark, onOpenUpgrades)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("游戏规则说明", Color(0xFFE7E0D3), Color(0xFF1F2422), onOpenRules)
+                    PauseMenuButton("游戏规则说明", SolitaireChipSoft, SolitaireInkDark, onOpenRules)
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("重看新手引导", Color(0xFFE7E0D3), Color(0xFF1F2422), onResetGuides)
+                    PauseMenuButton("重看新手引导", SolitaireChipSoft, SolitaireInkDark, onResetGuides)
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2621,7 +2704,7 @@ private fun SolitairePauseMenuOverlay(
                     PauseMenuButton("重开新局", Color(0xFFFEE2E2), Color(0xFFDC2626), onRestart)
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("返回大厅", Color(0xFFE7E0D3), Color(0xFF1F2422), onBackToLobby)
+                    PauseMenuButton("返回大厅", SolitaireChipSoft, SolitaireInkDark, onBackToLobby)
                 }
             }
             Text(
@@ -2656,6 +2739,55 @@ private fun PauseMenuButton(text: String, bg: Color, textColor: Color, onClick: 
 }
 
 @Composable
+private fun SolitaireDialogCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = 14.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.28f),
+                spotColor = Color.Black.copy(alpha = 0.34f)
+            )
+            .clip(shape)
+            .background(SolitairePaperSurface)
+            .border(
+                width = 1.dp,
+                color = Color.Black.copy(alpha = 0.06f),
+                shape = shape
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SolitaireDialogButton(
+    text: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(SolitaireInkDark)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = SolitaireGlowYellow
+        )
+    }
+}
+
+@Composable
 private fun ScoreDetailLine(label: String, value: String, accent: Color? = null) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2665,13 +2797,13 @@ private fun ScoreDetailLine(label: String, value: String, accent: Color? = null)
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = SolitaireMutedInk
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
-            color = accent ?: MaterialTheme.colorScheme.onSurface
+            color = accent ?: SolitaireInkDark
         )
     }
 }
