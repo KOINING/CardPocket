@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.koining.cardpocket.R
 import com.koining.cardpocket.data.AiConfig
 import com.koining.cardpocket.data.AiModelFetcher
+import com.koining.cardpocket.data.AiProviderProfile
 import com.koining.cardpocket.ui.components.CollapsingBlurTopBar
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LiquidGlassPrimaryButton
@@ -80,7 +81,9 @@ import com.koining.cardpocket.ui.components.LuminousTextField
 import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
+import java.net.URI
 import java.util.Locale
+import java.util.UUID
 
 private data class AiProviderPreset(
     val name: String,
@@ -97,6 +100,13 @@ private val AI_PROVIDER_PRESETS = listOf(
     AiProviderPreset("自定义", "", "", maxTemperature = 2.0f)
 )
 
+private fun extractHostLabel(url: String): String {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return ""
+    return runCatching { URI(trimmed).host?.takeIf { it.isNotBlank() } }.getOrNull()
+        ?: trimmed.removePrefix("https://").removePrefix("http://").substringBefore("/")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiSettingsScreen(
@@ -110,6 +120,38 @@ fun AiSettingsScreen(
     val scrollFraction by remember {
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
     }
+
+    // Backward-compatible migration: if user has legacy single config with no savedProfiles, expose it as the first saved profile
+    val migratedProfiles = remember(initialConfig) {
+        if (initialConfig.savedProfiles.isNotEmpty()) {
+            initialConfig.savedProfiles
+        } else if (initialConfig.baseUrl.isNotBlank() && initialConfig.apiKey.isNotBlank()) {
+            val legacyProvider = initialConfig.providerName.ifBlank { "OpenAI 兼容" }
+            listOf(
+                AiProviderProfile(
+                    id = initialConfig.activeProfileId ?: "legacy-${legacyProvider.hashCode()}",
+                    name = legacyProvider,
+                    providerName = legacyProvider,
+                    baseUrl = initialConfig.baseUrl,
+                    apiKey = initialConfig.apiKey,
+                    modelName = initialConfig.modelName,
+                    systemPrompt = initialConfig.systemPrompt,
+                    temperature = initialConfig.temperature
+                )
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    var savedProfiles by remember(initialConfig) { mutableStateOf(migratedProfiles) }
+    var activeProfileId by remember(initialConfig) {
+        mutableStateOf(
+            initialConfig.activeProfileId?.takeIf { id -> migratedProfiles.any { it.id == id } }
+                ?: migratedProfiles.firstOrNull()?.id
+        )
+    }
+    var profileToDelete by remember { mutableStateOf<AiProviderProfile?>(null) }
 
     var enabled by remember(initialConfig) { mutableStateOf(initialConfig.enabled) }
     val initProviderName = initialConfig.providerName.ifBlank { "OpenAI 兼容" }
@@ -273,6 +315,116 @@ fun AiSettingsScreen(
                     }
                 }
 
+                if (savedProfiles.isNotEmpty()) {
+                    Text(
+                        text = "已配置",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            savedProfiles.forEachIndexed { idx, profile ->
+                                val isActive = activeProfileId == profile.id
+                                val host = extractHostLabel(profile.baseUrl)
+                                val subParts = listOfNotNull(
+                                    profile.modelName.takeIf { it.isNotBlank() },
+                                    host.takeIf { it.isNotBlank() }
+                                )
+                                ListItem(
+                                    colors = transparentListColors,
+                                    leadingContent = {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_ai_settings),
+                                            contentDescription = null,
+                                            tint = if (isActive) Color(0xFF0066FF) else Color(0xFF8B5CF6),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(
+                                            text = profile.name.ifBlank { profile.providerName },
+                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    supportingContent = if (subParts.isNotEmpty()) {
+                                        {
+                                            Text(
+                                                text = subParts.joinToString(" · "),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    trailingContent = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            if (isActive) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "当前使用中",
+                                                    tint = Color(0xFF0066FF),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { profileToDelete = profile },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.DeleteOutline,
+                                                    contentDescription = "删除配置",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.clickable {
+                                        val presetMax = AI_PROVIDER_PRESETS
+                                            .find { it.name == profile.providerName }?.maxTemperature ?: 2.0f
+                                        activeProfileId = profile.id
+                                        providerName = profile.providerName
+                                        baseUrl = profile.baseUrl
+                                        apiKey = profile.apiKey
+                                        modelName = profile.modelName
+                                        systemPrompt = profile.systemPrompt
+                                        temperature = profile.temperature.coerceIn(0f, presetMax)
+                                        fetchedModels = emptyList()
+                                        fetchModelsError = null
+                                        connectionTestMessage = null
+                                        connectionTestOk = null
+                                        onSave(
+                                            AiConfig(
+                                                enabled = enabled,
+                                                providerName = profile.providerName,
+                                                baseUrl = profile.baseUrl,
+                                                apiKey = profile.apiKey,
+                                                modelName = profile.modelName,
+                                                systemPrompt = profile.systemPrompt,
+                                                temperature = profile.temperature.coerceIn(0f, presetMax),
+                                                activeProfileId = profile.id,
+                                                savedProfiles = savedProfiles
+                                            )
+                                        )
+                                    }
+                                )
+                                if (idx < savedProfiles.lastIndex) {
+                                    LuminousDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Text(
                     text = "服务商预设",
                     style = MaterialTheme.typography.titleSmall,
@@ -299,17 +451,26 @@ fun AiSettingsScreen(
                                     indication = null
                                 ) {
                                     providerName = preset.name
-                                    if (preset.baseUrl.isNotEmpty()) {
+                                    val existing = savedProfiles.find { it.providerName == preset.name }
+                                    if (existing != null) {
+                                        activeProfileId = existing.id
+                                        baseUrl = existing.baseUrl
+                                        apiKey = existing.apiKey
+                                        modelName = existing.modelName
+                                        systemPrompt = existing.systemPrompt
+                                        temperature = existing.temperature.coerceIn(0f, preset.maxTemperature)
+                                    } else {
+                                        activeProfileId = null
                                         baseUrl = preset.baseUrl
-                                    }
-                                    if (preset.defaultModel.isNotEmpty()) {
+                                        apiKey = ""
                                         modelName = preset.defaultModel
+                                        systemPrompt = ""
+                                        temperature = temperature.coerceIn(0f, preset.maxTemperature)
                                     }
                                     fetchedModels = emptyList()
                                     fetchModelsError = null
                                     connectionTestMessage = null
                                     connectionTestOk = null
-                                    temperature = temperature.coerceIn(0f, preset.maxTemperature)
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
@@ -666,15 +827,62 @@ fun AiSettingsScreen(
                         height = 48.dp,
                         modifier = Modifier.weight(if (hasAnyConfig) 1.4f else 1f),
                         onClick = {
+                            val cleanProvider = providerName.trim().ifBlank { "自定义" }
+                            val cleanUrl = baseUrl.trim()
+                            val cleanKey = apiKey.trim()
+                            val cleanModel = modelName.trim()
+                            val cleanPrompt = systemPrompt.trim()
+                            val cleanTemp = (temperature * 10f).toInt() / 10f
+
+                            val existingIdx = savedProfiles.indexOfFirst { p ->
+                                (activeProfileId != null && p.id == activeProfileId) ||
+                                    (p.providerName == cleanProvider && p.baseUrl.equals(cleanUrl, ignoreCase = true))
+                            }
+                            val shouldSaveProfile = cleanUrl.isNotBlank() || cleanKey.isNotBlank()
+                            val updatedProfiles = if (!shouldSaveProfile) {
+                                savedProfiles
+                            } else if (existingIdx >= 0) {
+                                val existing = savedProfiles[existingIdx]
+                                val updated = existing.copy(
+                                    name = if (cleanProvider == "自定义") extractHostLabel(cleanUrl).ifBlank { "自定义" } else cleanProvider,
+                                    providerName = cleanProvider,
+                                    baseUrl = cleanUrl,
+                                    apiKey = cleanKey,
+                                    modelName = cleanModel,
+                                    systemPrompt = cleanPrompt,
+                                    temperature = cleanTemp,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                activeProfileId = updated.id
+                                savedProfiles.toMutableList().apply { set(existingIdx, updated) }
+                            } else {
+                                val newProfile = AiProviderProfile(
+                                    id = UUID.randomUUID().toString(),
+                                    name = if (cleanProvider == "自定义") extractHostLabel(cleanUrl).ifBlank { "自定义" } else cleanProvider,
+                                    providerName = cleanProvider,
+                                    baseUrl = cleanUrl,
+                                    apiKey = cleanKey,
+                                    modelName = cleanModel,
+                                    systemPrompt = cleanPrompt,
+                                    temperature = cleanTemp,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                activeProfileId = newProfile.id
+                                listOf(newProfile) + savedProfiles
+                            }
+                            savedProfiles = updatedProfiles
+
                             onSave(
                                 AiConfig(
                                     enabled = enabled,
-                                    providerName = providerName.trim(),
-                                    baseUrl = baseUrl.trim(),
-                                    apiKey = apiKey.trim(),
-                                    modelName = modelName.trim(),
-                                    systemPrompt = systemPrompt.trim(),
-                                    temperature = (temperature * 10f).toInt() / 10f
+                                    providerName = cleanProvider,
+                                    baseUrl = cleanUrl,
+                                    apiKey = cleanKey,
+                                    modelName = cleanModel,
+                                    systemPrompt = cleanPrompt,
+                                    temperature = cleanTemp,
+                                    activeProfileId = activeProfileId,
+                                    savedProfiles = updatedProfiles
                                 )
                             )
                         }
@@ -690,22 +898,93 @@ fun AiSettingsScreen(
         }
     }
 
+    val pendingDelete = profileToDelete
+    if (pendingDelete != null) {
+        LuminousConfirmBottomSheet(
+            title = "删除「${pendingDelete.name.ifBlank { pendingDelete.providerName }}」？",
+            message = "删除后将无法一键复用该配置，其他已保存配置不受影响。",
+            confirmText = "删除",
+            isDestructive = true,
+            onConfirm = {
+                val remaining = savedProfiles.filterNot { it.id == pendingDelete.id }
+                savedProfiles = remaining
+                val nextActive = if (activeProfileId == pendingDelete.id) remaining.firstOrNull() else remaining.find { it.id == activeProfileId }
+                activeProfileId = nextActive?.id
+                if (activeProfileId == null) {
+                    val preset = AI_PROVIDER_PRESETS.find { it.name == providerName }
+                    baseUrl = preset?.baseUrl.orEmpty()
+                    apiKey = ""
+                    modelName = preset?.defaultModel.orEmpty()
+                    systemPrompt = ""
+                    temperature = 0.7f
+                } else if (nextActive != null && pendingDelete.id == initialConfig.activeProfileId) {
+                    providerName = nextActive.providerName
+                    baseUrl = nextActive.baseUrl
+                    apiKey = nextActive.apiKey
+                    modelName = nextActive.modelName
+                    systemPrompt = nextActive.systemPrompt
+                    temperature = nextActive.temperature
+                }
+                fetchedModels = emptyList()
+                fetchModelsError = null
+                connectionTestMessage = null
+                connectionTestOk = null
+                onSave(
+                    AiConfig(
+                        enabled = enabled && remaining.isNotEmpty(),
+                        providerName = nextActive?.providerName ?: providerName,
+                        baseUrl = nextActive?.baseUrl ?: "",
+                        apiKey = nextActive?.apiKey ?: "",
+                        modelName = nextActive?.modelName ?: "",
+                        systemPrompt = nextActive?.systemPrompt ?: "",
+                        temperature = nextActive?.temperature ?: 0.7f,
+                        activeProfileId = activeProfileId,
+                        savedProfiles = remaining
+                    )
+                )
+                profileToDelete = null
+            },
+            onDismissRequest = { profileToDelete = null }
+        )
+    }
+
     if (showClearConfirm) {
         LuminousConfirmBottomSheet(
-            title = "清空 AI 配置？",
-            message = "将移除本地加密保存的 API Key、接口地址和模型参数。",
+            title = "清空当前配置？",
+            message = "仅清空当前表单与正在使用的配置，其他已保存的服务商配置会保留。",
             confirmText = "清空",
             isDestructive = true,
             onConfirm = {
-                enabled = false
-                baseUrl = ""
+                val remaining = if (activeProfileId != null) {
+                    savedProfiles.filterNot { it.id == activeProfileId }
+                } else {
+                    savedProfiles
+                }
+                savedProfiles = remaining
+                activeProfileId = null
+                val preset = AI_PROVIDER_PRESETS.find { it.name == providerName }
+                baseUrl = preset?.baseUrl.orEmpty()
                 apiKey = ""
-                modelName = ""
+                modelName = preset?.defaultModel.orEmpty()
                 systemPrompt = ""
                 temperature = 0.7f
                 fetchedModels = emptyList()
                 fetchModelsError = null
-                onSave(AiConfig())
+                connectionTestMessage = null
+                connectionTestOk = null
+                onSave(
+                    AiConfig(
+                        enabled = enabled && remaining.isNotEmpty(),
+                        providerName = providerName,
+                        baseUrl = "",
+                        apiKey = "",
+                        modelName = "",
+                        systemPrompt = "",
+                        temperature = 0.7f,
+                        activeProfileId = null,
+                        savedProfiles = remaining
+                    )
+                )
                 showClearConfirm = false
             },
             onDismissRequest = { showClearConfirm = false }

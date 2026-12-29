@@ -172,6 +172,19 @@ data class LedgerEntry(
 )
 
 @Serializable
+data class AiProviderProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val providerName: String = "OpenAI 兼容",
+    val baseUrl: String = "",
+    val apiKey: String = "",
+    val modelName: String = "",
+    val systemPrompt: String = "",
+    val temperature: Float = 0.7f,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class AiConfig(
     val enabled: Boolean = false,
     val providerName: String = "OpenAI 兼容",
@@ -179,7 +192,9 @@ data class AiConfig(
     val apiKey: String = "",
     val modelName: String = "",
     val systemPrompt: String = "",
-    val temperature: Float = 0.7f
+    val temperature: Float = 0.7f,
+    val activeProfileId: String? = null,
+    val savedProfiles: List<AiProviderProfile> = emptyList()
 )
 
 @Serializable
