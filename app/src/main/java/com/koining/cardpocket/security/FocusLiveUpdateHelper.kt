@@ -16,6 +16,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.koining.cardpocket.MainActivity
 import com.koining.cardpocket.R
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import java.util.Locale
 
 /**
@@ -26,17 +29,25 @@ import java.util.Locale
  * - Uses standard Notification.ProgressStyle (countdown) / standard style (stopwatch)
  *   with zero RemoteViews, setColorized(false), and IMPORTANCE_LOW channel.
  * - Uses string extra "android.requestPromotedOngoing" = true (compatible with compileSdk 36).
- * - Uses monochrome silhouette icon (ic_focus_ring) for crisp status-bar chip rendering.
+ * - Uses minimalist monochrome ring icon (ic_focus_ring) for crisp status-bar chip rendering.
+ * - Preserves OS default paper-plane tracker icon with colored ProgressStyle segment.
  * - Omits static setShortCriticalText when setUsesChronometer(true) is active so the OS
  *   renders a live ticking timer in the status bar chip instead of a frozen string.
- * - Attaches deleteIntent via FocusLiveUpdateDismissReceiver so dismissed notifications
- *   are not reposted during the same session.
- * - Provides canPostPromotedNotifications() and openPromotionSettings() for system settings guidance.
+ * - Provides quick action buttons (暂停/继续, 结束) and deleteIntent dismissal tracking.
  */
 object FocusLiveUpdateHelper {
 
+    enum class Command {
+        TOGGLE_PAUSE,
+        STOP
+    }
+
     const val CHANNEL_ID = "cardpocket_focus_live_updates"
     const val ACTION_LIVE_UPDATE_DISMISSED = "com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_DISMISSED"
+    const val ACTION_LIVE_UPDATE_TOGGLE_PAUSE = "com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_TOGGLE_PAUSE"
+    const val ACTION_LIVE_UPDATE_STOP = "com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_STOP"
+    const val EXTRA_OPEN_FOCUS_TIMER = "com.koining.cardpocket.EXTRA_OPEN_FOCUS_TIMER"
+
     private const val CHANNEL_NAME = "专注时钟实时状态"
     private const val NOTIFICATION_ID = 20262
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
@@ -45,6 +56,13 @@ object FocusLiveUpdateHelper {
 
     @Volatile
     private var dismissedForCurrentSession: Boolean = false
+
+    private val _commands = MutableSharedFlow<Command>(extraBufferCapacity = 4)
+    val commands: SharedFlow<Command> = _commands.asSharedFlow()
+
+    fun emitCommand(command: Command) {
+        _commands.tryEmit(command)
+    }
 
     fun isEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -112,9 +130,9 @@ object FocusLiveUpdateHelper {
                 context.startActivity(intent)
                 return
             } catch (_: ActivityNotFoundException) {
-                // Try the next settings screen fallback
+                // Try next fallback
             } catch (_: SecurityException) {
-                // Try the next settings screen fallback
+                // Try next fallback
             }
         }
     }
@@ -167,7 +185,8 @@ object FocusLiveUpdateHelper {
         remainingMs: Long,
         totalMs: Long,
         shortText: String,
-        isBreak: Boolean = false
+        isBreak: Boolean = false,
+        isPaused: Boolean = false
     ) {
         if (!isEnabled(context)) return
         if (dismissedForCurrentSession) return
@@ -180,8 +199,16 @@ object FocusLiveUpdateHelper {
         val progressPerMille = ((elapsedProgress * 1000L) / safeTotal).toInt().coerceIn(0, 1000)
         val targetWhenMs = System.currentTimeMillis() + safeRem
         val contentIntent = buildLaunchIntent(context)
-        val deleteIntent = buildDeleteIntent(context)
-        val contentLabel = if (isBreak) "休息进行中 · 剩余 $shortText" else "专注进行中 · 剩余 $shortText"
+        val deleteIntent = buildBroadcastIntent(context, ACTION_LIVE_UPDATE_DISMISSED, 3)
+        val pauseResumeIntent = buildBroadcastIntent(context, ACTION_LIVE_UPDATE_TOGGLE_PAUSE, 4)
+        val stopIntent = buildBroadcastIntent(context, ACTION_LIVE_UPDATE_STOP, 5)
+        val contentLabel = when {
+            isPaused && isBreak -> "休息已暂停 · 剩余 $shortText"
+            isPaused -> "专注已暂停 · 剩余 $shortText"
+            isBreak -> "休息进行中 · 剩余 $shortText"
+            else -> "专注进行中 · 剩余 $shortText"
+        }
+        val toggleLabel = if (isPaused) "继续" else "暂停"
 
         val notification: Notification = if (Build.VERSION.SDK_INT >= 36) {
             buildApi36ProgressNotification(
@@ -192,8 +219,13 @@ object FocusLiveUpdateHelper {
                 targetWhenMs = targetWhenMs,
                 isCountdown = true,
                 isBreak = isBreak,
+                isPaused = isPaused,
+                toggleLabel = toggleLabel,
+                shortText = shortText,
                 contentIntent = contentIntent,
-                deleteIntent = deleteIntent
+                deleteIntent = deleteIntent,
+                pauseResumeIntent = pauseResumeIntent,
+                stopIntent = stopIntent
             )
         } else {
             NotificationCompat.Builder(context, CHANNEL_ID)
@@ -202,14 +234,16 @@ object FocusLiveUpdateHelper {
                 .setContentText(contentLabel)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setOngoing(true)
+                .setOngoing(!isPaused)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
-                .setUsesChronometer(true)
+                .setUsesChronometer(!isPaused)
                 .setChronometerCountDown(true)
                 .setWhen(targetWhenMs)
-                .setShowWhen(true)
+                .setShowWhen(!isPaused)
                 .setProgress(1000, progressPerMille, false)
+                .addAction(0, toggleLabel, pauseResumeIntent)
+                .addAction(0, "结束", stopIntent)
                 .setContentIntent(contentIntent)
                 .setDeleteIntent(deleteIntent)
                 .build()
@@ -222,8 +256,10 @@ object FocusLiveUpdateHelper {
 
     fun showStopwatch(
         context: Context,
+        title: String = "正向专注计时",
         elapsedMs: Long,
-        shortText: String
+        shortText: String,
+        isPaused: Boolean = false
     ) {
         if (!isEnabled(context)) return
         if (dismissedForCurrentSession) return
@@ -232,7 +268,11 @@ object FocusLiveUpdateHelper {
 
         val startWhenMs = System.currentTimeMillis() - elapsedMs.coerceAtLeast(0L)
         val contentIntent = buildLaunchIntent(context)
-        val deleteIntent = buildDeleteIntent(context)
+        val deleteIntent = buildBroadcastIntent(context, ACTION_LIVE_UPDATE_DISMISSED, 3)
+        val pauseResumeIntent = buildBroadcastIntent(context, ACTION_LIVE_UPDATE_TOGGLE_PAUSE, 4)
+        val stopIntent = buildBroadcastIntent(context, ACTION_LIVE_UPDATE_STOP, 5)
+        val contentLabel = if (isPaused) "已暂停 · 已专注 $shortText" else "正在计时 · 已专注 $shortText"
+        val toggleLabel = if (isPaused) "继续" else "暂停"
 
         val notification: Notification = if (Build.VERSION.SDK_INT >= 36) {
             val extras = Bundle().apply {
@@ -240,15 +280,22 @@ object FocusLiveUpdateHelper {
             }
             Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_focus_ring)
-                .setContentTitle("正向专注计时")
-                .setContentText("正在计时 · 已专注 $shortText")
+                .setContentTitle(title)
+                .setContentText(contentLabel)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(true)
+                .setOngoing(!isPaused)
                 .setOnlyAlertOnce(true)
-                .setUsesChronometer(true)
+                .setUsesChronometer(!isPaused)
                 .setWhen(startWhenMs)
-                .setShowWhen(true)
+                .setShowWhen(!isPaused)
+                .apply {
+                    if (isPaused) {
+                        setShortCriticalText(shortText)
+                    }
+                }
+                .addAction(Notification.Action.Builder(null, toggleLabel, pauseResumeIntent).build())
+                .addAction(Notification.Action.Builder(null, "结束", stopIntent).build())
                 .addExtras(extras)
                 .setContentIntent(contentIntent)
                 .setDeleteIntent(deleteIntent)
@@ -256,16 +303,18 @@ object FocusLiveUpdateHelper {
         } else {
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_focus_ring)
-                .setContentTitle("正向专注计时")
-                .setContentText("正在计时 · 已专注 $shortText")
+                .setContentTitle(title)
+                .setContentText(contentLabel)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setOngoing(true)
+                .setOngoing(!isPaused)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
-                .setUsesChronometer(true)
+                .setUsesChronometer(!isPaused)
                 .setWhen(startWhenMs)
-                .setShowWhen(true)
+                .setShowWhen(!isPaused)
+                .addAction(0, toggleLabel, pauseResumeIntent)
+                .addAction(0, "结束", stopIntent)
                 .setContentIntent(contentIntent)
                 .setDeleteIntent(deleteIntent)
                 .build()
@@ -291,8 +340,13 @@ object FocusLiveUpdateHelper {
         targetWhenMs: Long,
         isCountdown: Boolean,
         isBreak: Boolean,
+        isPaused: Boolean,
+        toggleLabel: String,
+        shortText: String,
         contentIntent: PendingIntent,
-        deleteIntent: PendingIntent
+        deleteIntent: PendingIntent,
+        pauseResumeIntent: PendingIntent,
+        stopIntent: PendingIntent
     ): Notification {
         val segmentColor = if (isBreak) Color.parseColor("#10B981") else Color.parseColor("#3B82F6")
         val style = Notification.ProgressStyle()
@@ -306,8 +360,8 @@ object FocusLiveUpdateHelper {
             putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
         }
 
-        // Omit static setShortCriticalText so the OS status-bar chip displays the live
-        // ticking Chronometer countdown from setWhen + setChronometerCountDown.
+        // Omit static setShortCriticalText while running so the OS status-bar chip displays
+        // the live ticking Chronometer countdown from setWhen + setChronometerCountDown.
         return Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_focus_ring)
             .setContentTitle(title)
@@ -317,10 +371,17 @@ object FocusLiveUpdateHelper {
             .setStyle(style)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setUsesChronometer(true)
+            .setUsesChronometer(!isPaused)
             .setChronometerCountDown(isCountdown)
             .setWhen(targetWhenMs)
-            .setShowWhen(true)
+            .setShowWhen(!isPaused)
+            .apply {
+                if (isPaused) {
+                    setShortCriticalText(shortText)
+                }
+            }
+            .addAction(Notification.Action.Builder(null, toggleLabel, pauseResumeIntent).build())
+            .addAction(Notification.Action.Builder(null, "结束", stopIntent).build())
             .addExtras(extras)
             .setContentIntent(contentIntent)
             .setDeleteIntent(deleteIntent)
@@ -330,6 +391,7 @@ object FocusLiveUpdateHelper {
     private fun buildLaunchIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_FOCUS_TIMER, true)
         }
         return PendingIntent.getActivity(
             context,
@@ -339,13 +401,17 @@ object FocusLiveUpdateHelper {
         )
     }
 
-    private fun buildDeleteIntent(context: Context): PendingIntent {
+    private fun buildBroadcastIntent(
+        context: Context,
+        action: String,
+        requestCode: Int
+    ): PendingIntent {
         val intent = Intent(context, FocusLiveUpdateDismissReceiver::class.java).apply {
-            action = ACTION_LIVE_UPDATE_DISMISSED
+            this.action = action
         }
         return PendingIntent.getBroadcast(
             context,
-            3,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

@@ -5,13 +5,22 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Handles manual dismissal of the FocusTimer Live Update notification so
- * we respect the user's swipe and avoid immediately reposting it.
+ * Handles manual dismissal and quick-action buttons (pause/resume, stop)
+ * from the FocusTimer Live Update notification.
  */
 class FocusLiveUpdateDismissReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action == FocusLiveUpdateHelper.ACTION_LIVE_UPDATE_DISMISSED) {
-            FocusLiveUpdateHelper.onUserDismissed()
+        when (intent?.action) {
+            FocusLiveUpdateHelper.ACTION_LIVE_UPDATE_DISMISSED -> {
+                FocusLiveUpdateHelper.onUserDismissed()
+            }
+            FocusLiveUpdateHelper.ACTION_LIVE_UPDATE_TOGGLE_PAUSE -> {
+                FocusLiveUpdateHelper.emitCommand(FocusLiveUpdateHelper.Command.TOGGLE_PAUSE)
+            }
+            FocusLiveUpdateHelper.ACTION_LIVE_UPDATE_STOP -> {
+                FocusLiveUpdateHelper.emitCommand(FocusLiveUpdateHelper.Command.STOP)
+                FocusLiveUpdateHelper.cancel(context)
+            }
         }
     }
 }

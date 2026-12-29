@@ -43,7 +43,20 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_DISMISSED" />
+                <action android:name="com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_TOGGLE_PAUSE" />
+                <action android:name="com.koining.cardpocket.ACTION_FOCUS_LIVE_UPDATE_STOP" />
             </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".widget.FocusClockWidgetProvider"
+            android:exported="true"
+            android:label="专注时钟">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/focus_clock_widget_info" />
         </receiver>
     </application>
 

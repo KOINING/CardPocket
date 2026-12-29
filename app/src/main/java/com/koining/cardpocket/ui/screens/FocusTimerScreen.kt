@@ -1,10 +1,14 @@
 package com.koining.cardpocket.ui.screens
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.BatteryManager
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -23,6 +27,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -44,13 +49,17 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -65,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,9 +88,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -98,9 +110,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.koining.cardpocket.ui.components.LiquidGlassChip
 import com.koining.cardpocket.ui.components.LuminousDialog
 import com.koining.cardpocket.ui.components.LuminousRadius
+import com.koining.cardpocket.ui.components.LuminousSwitch
 import com.koining.cardpocket.ui.components.bleedHorizontal
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
+import com.koining.cardpocket.widget.FocusClockWidgetProvider
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -118,12 +132,24 @@ private enum class FocusClockStyle(val label: String) {
     MINIMAL("极简")
 }
 
+private enum class FocusClockTheme(val label: String) {
+    AUTO("跟随"),
+    LIGHT("浅色"),
+    DARK("深色"),
+    OLED("纯黑"),
+    PAPER("暖米"),
+    AMBER("琥珀")
+}
+
 private const val FOCUS_PREFS = "cardpocket_focus_timer_prefs"
 private const val KEY_FOCUS_MINUTES_PREFIX = "focus_minutes_"
 private const val KEY_STYLE = "focus_style"
 private const val KEY_NIGHT_MODE = "focus_pure_black_night"
+private const val KEY_THEME_PALETTE = "focus_theme_palette"
 private const val KEY_COUNTDOWN_TOTAL_MS = "focus_countdown_total_ms"
 private const val KEY_USE_12H = "focus_use_12h"
+private const val KEY_TASK_LABEL = "focus_task_label"
+private const val KEY_AUTO_POMODORO = "focus_auto_pomodoro"
 
 private fun Context.findActivity(): Activity? {
     var ctx: Context? = this
@@ -137,10 +163,11 @@ private fun Context.findActivity(): Activity? {
 /**
  * Full-screen desk ornament focus clock supporting:
  * - Real-time wall clock (second-by-second flip, 12/24h toggle)
- * - Countdown timer (presets + custom HH:MM:SS, pomodoro break loop, silent haptic completion)
+ * - Countdown timer (presets + custom HH:MM:SS, task labels, auto Pomodoro loop, silent haptic completion)
  * - Stopwatch (count-up focus session)
  * Default 3D split-flap flip-clock style with optional minimal digital mode,
- * one-tap landscape/portrait switch, OLED pure black low-brightness night mode, touch lock, and ±3dp burn-in shift.
+ * 6 low-saturation desk palettes (including warm paper & bedside amber), vertical brightness drag,
+ * battery indicator, daily focus stats heatmap dialog, Live Update quick actions, and touch lock.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -158,6 +185,7 @@ fun FocusTimerScreen(
     val prefs = remember { context.getSharedPreferences(FOCUS_PREFS, Context.MODE_PRIVATE) }
     val todayKey = remember { KEY_FOCUS_MINUTES_PREFIX + LocalDate.now().toString() }
     var todayFocusMinutes by remember { mutableIntStateOf(prefs.getInt(todayKey, 0)) }
+    var showStatsDialog by remember { mutableStateOf(false) }
 
     var mode by remember { mutableStateOf(FocusClockMode.CLOCK) }
     var style by remember {
@@ -166,20 +194,57 @@ fun FocusTimerScreen(
         mutableStateOf(initial)
     }
     var use12Hour by remember { mutableStateOf(prefs.getBoolean(KEY_USE_12H, false)) }
-    var pureBlackNight by remember {
-        val initial = if (prefs.contains(KEY_NIGHT_MODE)) {
-            prefs.getBoolean(KEY_NIGHT_MODE, systemDark)
-        } else {
-            systemDark
+    var clockTheme by remember {
+        val saved = prefs.getString(KEY_THEME_PALETTE, null)
+        val initial = when {
+            saved != null -> FocusClockTheme.entries.firstOrNull { it.name == saved } ?: FocusClockTheme.AUTO
+            prefs.getBoolean(KEY_NIGHT_MODE, false) -> FocusClockTheme.OLED
+            else -> FocusClockTheme.AUTO
         }
         mutableStateOf(initial)
     }
+    var taskLabel by remember { mutableStateOf(prefs.getString(KEY_TASK_LABEL, "") ?: "") }
+    var autoPomodoro by remember { mutableStateOf(prefs.getBoolean(KEY_AUTO_POMODORO, false)) }
+    var pomodoroRound by remember { mutableIntStateOf(0) }
+
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var showTimePicker by remember { mutableStateOf(false) }
     var touchLocked by remember { mutableStateOf(false) }
     var lockHintVisible by remember { mutableStateOf(false) }
     var lastSessionWasBreak by remember { mutableStateOf(false) }
+
+    // Brightness gesture state (null = follow theme default)
+    var manualBrightness by remember { mutableStateOf<Float?>(null) }
+    var showBrightnessHud by remember { mutableStateOf(false) }
+    var brightnessHudLevel by remember { mutableFloatStateOf(0.5f) }
+
+    // Battery status for desk-stand ambient HUD
+    var batteryLevel by remember { mutableIntStateOf(-1) }
+    var isCharging by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                intent ?: return
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                if (level >= 0) {
+                    batteryLevel = ((level * 100) / scale).coerceIn(0, 100)
+                }
+                val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val sticky = context.registerReceiver(receiver, filter)
+        if (sticky != null) {
+            receiver.onReceive(context, sticky)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
 
     // Real-time wall clock state
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -246,8 +311,60 @@ fun FocusTimerScreen(
         }
     }
 
+    // Listen to Live Update quick action buttons (暂停/继续, 结束)
+    LaunchedEffect(Unit) {
+        com.koining.cardpocket.security.FocusLiveUpdateHelper.commands.collect { cmd ->
+            when (cmd) {
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.Command.TOGGLE_PAUSE -> {
+                    when (mode) {
+                        FocusClockMode.COUNTDOWN -> {
+                            countdownFinished = false
+                            if (countdownRunning) {
+                                countdownRemainingMs = (countdownEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                                countdownRunning = false
+                            } else {
+                                if (countdownRemainingMs <= 0L) countdownRemainingMs = countdownTotalMs
+                                countdownEndElapsedMs = SystemClock.elapsedRealtime() + countdownRemainingMs
+                                countdownRunning = true
+                            }
+                        }
+                        FocusClockMode.STOPWATCH -> {
+                            if (stopwatchRunning) {
+                                stopwatchAccumulatedMs += SystemClock.elapsedRealtime() - stopwatchStartElapsedMs
+                                stopwatchRunning = false
+                            } else {
+                                stopwatchStartElapsedMs = SystemClock.elapsedRealtime()
+                                stopwatchRunning = true
+                            }
+                        }
+                        FocusClockMode.CLOCK -> Unit
+                    }
+                }
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.Command.STOP -> {
+                    when (mode) {
+                        FocusClockMode.COUNTDOWN -> {
+                            countdownRunning = false
+                            countdownFinished = false
+                            countdownRemainingMs = countdownTotalMs
+                        }
+                        FocusClockMode.STOPWATCH -> {
+                            stopwatchRunning = false
+                            stopwatchAccumulatedMs = 0L
+                            lastRecordedStopwatchMin = 0
+                        }
+                        FocusClockMode.CLOCK -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    val activeTaskTitle = taskLabel.ifBlank {
+        if (lastSessionWasBreak) "休息倒计时" else "专注倒计时"
+    }
+
     // Automatically sync Android 16/17 promoted Live Update notification with active session
-    LaunchedEffect(mode, countdownRunning, stopwatchRunning, lastSessionWasBreak, countdownTotalMs) {
+    LaunchedEffect(mode, countdownRunning, stopwatchRunning, lastSessionWasBreak, countdownTotalMs, activeTaskTitle) {
         when {
             mode == FocusClockMode.COUNTDOWN && countdownRunning -> {
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()
@@ -257,15 +374,29 @@ fun FocusTimerScreen(
                     val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
                     com.koining.cardpocket.security.FocusLiveUpdateHelper.showCountdown(
                         context = context,
-                        title = if (lastSessionWasBreak) "休息倒计时" else "专注倒计时",
+                        title = activeTaskTitle,
                         remainingMs = rem,
                         totalMs = countdownTotalMs,
                         shortText = shortLabel,
-                        isBreak = lastSessionWasBreak
+                        isBreak = lastSessionWasBreak,
+                        isPaused = false
                     )
                     if (rem <= 0L) break
                     delay(com.koining.cardpocket.security.FocusLiveUpdateHelper.adaptiveRefreshIntervalMs(countdownTotalMs))
                 }
+            }
+            mode == FocusClockMode.COUNTDOWN && !countdownRunning && !countdownFinished && countdownRemainingMs < countdownTotalMs && countdownRemainingMs > 0L -> {
+                val sec = ((countdownRemainingMs + 999L) / 1000L).coerceAtLeast(0L)
+                val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.showCountdown(
+                    context = context,
+                    title = activeTaskTitle,
+                    remainingMs = countdownRemainingMs,
+                    totalMs = countdownTotalMs,
+                    shortText = shortLabel,
+                    isBreak = lastSessionWasBreak,
+                    isPaused = true
+                )
             }
             mode == FocusClockMode.STOPWATCH && stopwatchRunning -> {
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.resetDismissed()
@@ -274,20 +405,43 @@ fun FocusTimerScreen(
                 val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
                 com.koining.cardpocket.security.FocusLiveUpdateHelper.showStopwatch(
                     context = context,
+                    title = taskLabel.ifBlank { "正向专注计时" },
                     elapsedMs = elapsed,
-                    shortText = shortLabel
+                    shortText = shortLabel,
+                    isPaused = false
+                )
+            }
+            mode == FocusClockMode.STOPWATCH && !stopwatchRunning && stopwatchAccumulatedMs > 0L -> {
+                val sec = (stopwatchAccumulatedMs / 1000L).coerceAtLeast(0L)
+                val shortLabel = com.koining.cardpocket.security.FocusLiveUpdateHelper.formatShortDuration(sec)
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.showStopwatch(
+                    context = context,
+                    title = taskLabel.ifBlank { "正向专注计时" },
+                    elapsedMs = stopwatchAccumulatedMs,
+                    shortText = shortLabel,
+                    isPaused = true
                 )
             }
             else -> com.koining.cardpocket.security.FocusLiveUpdateHelper.cancel(context)
         }
     }
 
-    // Automatically dim window brightness in pure black OLED night mode for comfortable bedside use
-    LaunchedEffect(pureBlackNight, activity) {
+    val isNightDimPalette = clockTheme == FocusClockTheme.OLED || clockTheme == FocusClockTheme.AMBER
+
+    // Automatically dim window brightness in OLED / Amber bedside mode unless user dragged manually
+    LaunchedEffect(isNightDimPalette, manualBrightness, activity) {
         val win = activity?.window ?: return@LaunchedEffect
         val lp = win.attributes
-        lp.screenBrightness = if (pureBlackNight) 0.08f else originalBrightness
+        lp.screenBrightness = manualBrightness ?: if (isNightDimPalette) 0.08f else originalBrightness
         win.attributes = lp
+    }
+
+    // Auto-hide brightness HUD after drag ends
+    LaunchedEffect(showBrightnessHud, brightnessHudLevel) {
+        if (showBrightnessHud) {
+            delay(1_200L)
+            showBrightnessHud = false
+        }
     }
 
     // Auto-hide touch-lock hint whisper after 1.5s
@@ -298,23 +452,24 @@ fun FocusTimerScreen(
         }
     }
 
-    // Auto-hide controls after 3s of inactivity (keep visible while time picker dialog is open)
-    LaunchedEffect(controlsVisible, interactionTick, showTimePicker) {
-        if (controlsVisible && !showTimePicker) {
+    // Auto-hide controls after 3s of inactivity (keep visible while dialogs are open)
+    LaunchedEffect(controlsVisible, interactionTick, showTimePicker, showStatsDialog) {
+        if (controlsVisible && !showTimePicker && !showStatsDialog) {
             delay(3_000L)
             controlsVisible = false
         }
     }
 
-    // Helper to persist earned focus minutes locally
+    // Helper to persist earned focus minutes locally and update home-screen widget
     fun addFocusMinutes(mins: Int) {
         if (mins <= 0) return
         todayFocusMinutes += mins
         prefs.edit().putInt(todayKey, todayFocusMinutes).apply()
+        FocusClockWidgetProvider.updateAll(context)
     }
 
-    // Unified accurate tick loop + 60s anti-burn-in shift
-    LaunchedEffect(mode, countdownRunning, stopwatchRunning) {
+    // Unified accurate tick loop + 60s anti-burn-in shift + optional auto-Pomodoro loop
+    LaunchedEffect(mode, countdownRunning, stopwatchRunning, autoPomodoro) {
         var lastShiftMinute = -1
         while (true) {
             val currentNow = LocalDateTime.now()
@@ -329,14 +484,29 @@ fun FocusTimerScreen(
                 countdownRemainingMs = rem
                 if (rem <= 0L) {
                     countdownRunning = false
-                    countdownFinished = true
-                    controlsVisible = true
-                    interactionTick += 1
-                    addFocusMinutes((countdownTotalMs / 60_000L).toInt().coerceAtLeast(1))
+                    if (!lastSessionWasBreak) {
+                        addFocusMinutes((countdownTotalMs / 60_000L).toInt().coerceAtLeast(1))
+                        pomodoroRound += 1
+                    }
                     // Silent gentle multi-pulse vibration (no sound)
                     repeat(3) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         delay(220L)
+                    }
+                    if (autoPomodoro) {
+                        delay(600L)
+                        val nextMinutes = if (lastSessionWasBreak) 25 else 5
+                        val nextMs = nextMinutes * 60L * 1000L
+                        lastSessionWasBreak = !lastSessionWasBreak
+                        countdownTotalMs = nextMs
+                        countdownRemainingMs = nextMs
+                        countdownFinished = false
+                        countdownEndElapsedMs = SystemClock.elapsedRealtime() + nextMs
+                        countdownRunning = true
+                    } else {
+                        countdownFinished = true
+                        controlsVisible = true
+                        interactionTick += 1
                     }
                 }
             }
@@ -356,33 +526,55 @@ fun FocusTimerScreen(
         }
     }
 
-    val isDarkBg = pureBlackNight || systemDark
-    val bgColor = when {
-        pureBlackNight -> Color.Black
-        systemDark -> Color(0xFF0A0A0C)
-        else -> Color(0xFFF3F4F8)
+    val effectiveDark = when (clockTheme) {
+        FocusClockTheme.AUTO -> systemDark
+        FocusClockTheme.LIGHT, FocusClockTheme.PAPER -> false
+        FocusClockTheme.DARK, FocusClockTheme.OLED, FocusClockTheme.AMBER -> true
     }
-    val cardTopColor = when {
-        pureBlackNight -> Color(0xFF17171A)
-        systemDark -> Color(0xFF202024)
-        else -> Color.White
+    val isDarkBg = effectiveDark
+    val bgColor = when (clockTheme) {
+        FocusClockTheme.OLED -> Color.Black
+        FocusClockTheme.AMBER -> Color(0xFF0A0704)
+        FocusClockTheme.PAPER -> Color(0xFFF4EFE6)
+        FocusClockTheme.DARK -> Color(0xFF0A0A0C)
+        FocusClockTheme.LIGHT -> Color(0xFFF3F4F8)
+        FocusClockTheme.AUTO -> if (systemDark) Color(0xFF0A0A0C) else Color(0xFFF3F4F8)
     }
-    val cardBottomColor = when {
-        pureBlackNight -> Color(0xFF121215)
-        systemDark -> Color(0xFF1A1A1E)
-        else -> Color(0xFFF6F7FB)
+    val cardTopColor = when (clockTheme) {
+        FocusClockTheme.OLED -> Color(0xFF17171A)
+        FocusClockTheme.AMBER -> Color(0xFF1B140C)
+        FocusClockTheme.PAPER -> Color(0xFFFAF6EE)
+        FocusClockTheme.DARK -> Color(0xFF202024)
+        FocusClockTheme.LIGHT -> Color.White
+        FocusClockTheme.AUTO -> if (systemDark) Color(0xFF202024) else Color.White
     }
-    val digitColor = when {
-        pureBlackNight -> Color(0xFFE4E4E7)
-        systemDark -> Color(0xFFF4F4F5)
-        else -> Color(0xFF18181B)
+    val cardBottomColor = when (clockTheme) {
+        FocusClockTheme.OLED -> Color(0xFF121215)
+        FocusClockTheme.AMBER -> Color(0xFF150F09)
+        FocusClockTheme.PAPER -> Color(0xFFEDE6D9)
+        FocusClockTheme.DARK -> Color(0xFF1A1A1E)
+        FocusClockTheme.LIGHT -> Color(0xFFF6F7FB)
+        FocusClockTheme.AUTO -> if (systemDark) Color(0xFF1A1A1E) else Color(0xFFF6F7FB)
     }
-    val subTextColor = when {
-        pureBlackNight -> Color(0xFF71717A)
-        systemDark -> Color(0xFFA1A1AA)
-        else -> Color(0xFF6B7280)
+    val digitColor = when (clockTheme) {
+        FocusClockTheme.OLED -> Color(0xFFE4E4E7)
+        FocusClockTheme.AMBER -> Color(0xFFE59A3C)
+        FocusClockTheme.PAPER -> Color(0xFF2F2A24)
+        FocusClockTheme.DARK -> Color(0xFFF4F4F5)
+        FocusClockTheme.LIGHT -> Color(0xFF18181B)
+        FocusClockTheme.AUTO -> if (systemDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    }
+    val subTextColor = when (clockTheme) {
+        FocusClockTheme.OLED -> Color(0xFF71717A)
+        FocusClockTheme.AMBER -> Color(0xFF9C6D32)
+        FocusClockTheme.PAPER -> Color(0xFF7A7064)
+        FocusClockTheme.DARK -> Color(0xFFA1A1AA)
+        FocusClockTheme.LIGHT -> Color(0xFF6B7280)
+        FocusClockTheme.AUTO -> if (systemDark) Color(0xFFA1A1AA) else Color(0xFF6B7280)
     }
     val creaseColor = when {
+        clockTheme == FocusClockTheme.PAPER -> Color(0xFFD8CEBC)
+        clockTheme == FocusClockTheme.AMBER -> Color.Black.copy(alpha = 0.80f)
         isDarkBg -> Color.Black.copy(alpha = 0.72f)
         else -> Color(0xFFDDE2EC)
     }
@@ -478,6 +670,19 @@ fun FocusTimerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
+            .pointerInput(touchLocked, isNightDimPalette) {
+                if (touchLocked) return@pointerInput
+                detectVerticalDragGestures(
+                    onVerticalDrag = { _, dragAmount ->
+                        val base = manualBrightness
+                            ?: if (isNightDimPalette) 0.08f else 0.55f
+                        val next = (base - dragAmount / 650f).coerceIn(0.02f, 1.0f)
+                        manualBrightness = next
+                        brightnessHudLevel = next
+                        showBrightnessHud = true
+                    }
+                )
+            }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -503,7 +708,112 @@ fun FocusTimerScreen(
             )
             .safeDrawingPadding()
     ) {
-        // Subtle date / focus status caption + Pomodoro one-tap next cycle button
+        // Floating top-left back button (auto-hides with controls)
+        AnimatedVisibility(
+            visible = controlsVisible && !touchLocked,
+            enter = fadeIn(animationSpec = tween(200)),
+            exit = fadeOut(animationSpec = tween(260)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = if (isLandscape) 18.dp else 14.dp, top = if (isLandscape) 10.dp else 18.dp)
+        ) {
+            val btnBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .shadow(
+                        elevation = 6.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDarkBg) 0.45f else 0.10f),
+                        spotColor = Color.Black.copy(alpha = if (isDarkBg) 0.45f else 0.10f)
+                    )
+                    .clip(CircleShape)
+                    .background(btnBg)
+                    .luminousContourGlow(
+                        shape = CircleShape,
+                        isDark = isDarkBg,
+                        intensity = if (isDarkBg) 0.72f else 0.85f,
+                        strokeWidth = 0.9.dp
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = digitColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // Subtle ambient battery indicator (top-right, ideal for desk-stand landscape mode)
+        if (batteryLevel in 0..100) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = if (isLandscape) 20.dp else 16.dp, top = if (isLandscape) 16.dp else 26.dp)
+                    .alpha(if (controlsVisible) 0.80f else 0.40f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(
+                    imageVector = if (isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd,
+                    contentDescription = null,
+                    tint = if (isCharging) Color(0xFF10B981) else subTextColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "$batteryLevel%",
+                    fontSize = 11.sp,
+                    color = subTextColor,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Transient brightness slider feedback HUD
+        AnimatedVisibility(
+            visible = showBrightnessHud,
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(220)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isLandscape) 54.dp else 88.dp)
+        ) {
+            val hudBg = if (isDarkBg) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(hudBg)
+                    .luminousContourGlow(
+                        shape = CircleShape,
+                        isDark = isDarkBg,
+                        intensity = 0.7f,
+                        strokeWidth = 0.9.dp
+                    )
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LightMode,
+                    contentDescription = null,
+                    tint = if (clockTheme == FocusClockTheme.AMBER) Color(0xFFE59A3C) else Color(0xFFF59E0B),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "亮度 ${(brightnessHudLevel * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = digitColor
+                )
+            }
+        }
+
+        // Subtle date / focus status caption + clickable stats chip + Pomodoro one-tap next cycle button
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -519,19 +829,29 @@ fun FocusTimerScreen(
                     mode == FocusClockMode.COUNTDOWN -> if (countdownFinished) {
                         if (lastSessionWasBreak) "休息结束，准备开始专注" else "专注完成，休息一下吧"
                     } else {
-                        if (lastSessionWasBreak) "休息倒计时" else "专注倒计时"
+                        if (pomodoroRound > 0 && !lastSessionWasBreak) "$activeTaskTitle · 第 ${pomodoroRound + 1} 轮" else activeTaskTitle
                     }
-                    else -> "正向专注计时"
+                    else -> taskLabel.ifBlank { "正向专注计时" }
                 },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
                 color = if (countdownFinished || lockHintVisible) Color(0xFF0066FF) else subTextColor
             )
-            if (controlsVisible && todayFocusMinutes > 0 && !countdownFinished) {
+            if (controlsVisible && !countdownFinished) {
                 Text(
-                    text = "今日已专注 $todayFocusMinutes 分钟",
+                    text = if (todayFocusMinutes > 0) "今日已专注 $todayFocusMinutes 分钟 · 统计" else "专注统计",
                     style = MaterialTheme.typography.labelSmall,
-                    color = subTextColor.copy(alpha = 0.8f)
+                    color = subTextColor.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            bumpInteraction()
+                            showStatsDialog = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
                 )
             }
             if (mode == FocusClockMode.COUNTDOWN && countdownFinished && !touchLocked) {
@@ -802,15 +1122,6 @@ fun FocusTimerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = digitColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
                     if (mode == FocusClockMode.COUNTDOWN) {
                         IconButton(
                             onClick = {
@@ -976,21 +1287,41 @@ fun FocusTimerScreen(
                         )
                     }
 
-                    // Pure black OLED night mode toggle
-                    IconButton(
-                        onClick = {
-                            bumpInteraction()
-                            val nextNight = !pureBlackNight
-                            pureBlackNight = nextNight
-                            prefs.edit().putBoolean(KEY_NIGHT_MODE, nextNight).apply()
-                        },
-                        modifier = Modifier.size(38.dp)
+                    // 6-palette desk theme cycler (跟随 / 浅色 / 深色 / 纯黑 / 暖米 / 琥珀)
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                bumpInteraction()
+                                val entries = FocusClockTheme.entries
+                                val nextTheme = entries[(clockTheme.ordinal + 1) % entries.size]
+                                clockTheme = nextTheme
+                                manualBrightness = null
+                                prefs.edit().putString(KEY_THEME_PALETTE, nextTheme.name).apply()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = if (pureBlackNight) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                            contentDescription = "切换纯黑夜览",
-                            tint = if (pureBlackNight) Color(0xFFF59E0B) else digitColor,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = "切换配色主题",
+                            tint = when (clockTheme) {
+                                FocusClockTheme.AMBER -> Color(0xFFE59A3C)
+                                FocusClockTheme.PAPER -> Color(0xFFB59F82)
+                                FocusClockTheme.OLED -> Color(0xFFF59E0B)
+                                else -> digitColor
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = clockTheme.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = digitColor
                         )
                     }
                 }
@@ -998,20 +1329,42 @@ fun FocusTimerScreen(
         }
     }
 
+    if (showStatsDialog) {
+        val minutesMap = remember(todayFocusMinutes) {
+            FocusStatsCalculator.parseMinutesMap(prefs.all)
+        }
+        FocusStatsDialog(
+            minutesByDate = minutesMap,
+            onDismiss = {
+                showStatsDialog = false
+                bumpInteraction()
+            }
+        )
+    }
+
     if (showTimePicker) {
         CountdownTimePickerDialog(
             initialTotalSeconds = (countdownTotalMs / 1000L).toInt(),
+            initialTaskLabel = taskLabel,
+            initialAutoPomodoro = autoPomodoro,
             onDismiss = {
                 showTimePicker = false
                 bumpInteraction()
             },
-            onConfirm = { totalSeconds ->
+            onConfirm = { totalSeconds, newTaskLabel, newAutoPomodoro ->
                 val ms = totalSeconds.toLong().coerceAtLeast(10L) * 1000L
+                val trimmedTask = newTaskLabel.trim().take(10)
                 countdownRunning = false
                 countdownFinished = false
                 countdownTotalMs = ms
                 countdownRemainingMs = ms
-                prefs.edit().putLong(KEY_COUNTDOWN_TOTAL_MS, ms).apply()
+                taskLabel = trimmedTask
+                autoPomodoro = newAutoPomodoro
+                prefs.edit()
+                    .putLong(KEY_COUNTDOWN_TOTAL_MS, ms)
+                    .putString(KEY_TASK_LABEL, trimmedTask)
+                    .putBoolean(KEY_AUTO_POMODORO, newAutoPomodoro)
+                    .apply()
                 showTimePicker = false
                 bumpInteraction()
             }
@@ -1276,14 +1629,20 @@ private fun HalfDigitPanel(
 @Composable
 private fun CountdownTimePickerDialog(
     initialTotalSeconds: Int,
+    initialTaskLabel: String,
+    initialAutoPomodoro: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit
+    onConfirm: (totalSeconds: Int, taskLabel: String, autoPomodoro: Boolean) -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
     var hours by remember { mutableIntStateOf((initialTotalSeconds / 3600).coerceIn(0, 23)) }
     var minutes by remember { mutableIntStateOf(((initialTotalSeconds % 3600) / 60).coerceIn(0, 59)) }
     var seconds by remember { mutableIntStateOf((initialTotalSeconds % 60).coerceIn(0, 59)) }
+    var taskText by remember { mutableStateOf(initialTaskLabel) }
+    var autoPomodoro by remember { mutableStateOf(initialAutoPomodoro) }
 
     val presets = listOf(5 to "5分", 15 to "15分", 25 to "25分", 45 to "45分", 60 to "60分")
+    val taskPresets = listOf("阅读", "写代码", "学习", "运动", "冥想", "工作")
 
     LuminousDialog(
         title = "设置倒计时",
@@ -1292,12 +1651,12 @@ private fun CountdownTimePickerDialog(
         confirmEnabled = (hours * 3600 + minutes * 60 + seconds) >= 10,
         dismissText = "取消",
         onConfirm = {
-            onConfirm(hours * 3600 + minutes * 60 + seconds)
+            onConfirm(hours * 3600 + minutes * 60 + seconds, taskText, autoPomodoro)
         }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -1329,6 +1688,75 @@ private fun CountdownTimePickerDialog(
                 TimeUnitStepper("时", hours, 0, 23) { hours = it }
                 TimeUnitStepper("分", minutes, 0, 59) { minutes = it }
                 TimeUnitStepper("秒", seconds, 0, 59) { seconds = it }
+            }
+
+            // Task label presets (edge-to-edge scrolling) + custom short input
+            Row(
+                modifier = Modifier
+                    .bleedHorizontal(20.dp)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                taskPresets.forEach { label ->
+                    val selected = taskText == label
+                    LiquidGlassChip(
+                        label = label,
+                        selected = selected,
+                        onClick = {
+                            taskText = if (selected) "" else label
+                        }
+                    )
+                }
+            }
+
+            val fieldBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF3F4F8)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(LuminousRadius.Inner))
+                    .background(fieldBg)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (taskText.isEmpty()) {
+                    Text(
+                        text = "自定义任务名（可选，同步到实况通知）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+                BasicTextField(
+                    value = taskText,
+                    onValueChange = { if (it.length <= 10) taskText = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(Color(0xFF0066FF)),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Auto Pomodoro loop toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "自动循环番茄钟（25 / 5 分）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                LuminousSwitch(
+                    checked = autoPomodoro,
+                    onCheckedChange = { autoPomodoro = it }
+                )
             }
         }
     }

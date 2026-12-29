@@ -69,10 +69,30 @@ class MainActivity : FragmentActivity() {
 
     private val viewModel: VaultViewModel by viewModels()
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleFocusTimerIntent(intent)
+    }
+
+    private fun handleFocusTimerIntent(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(
+                com.koining.cardpocket.security.FocusLiveUpdateHelper.EXTRA_OPEN_FOCUS_TIMER,
+                false
+            ) == true
+        ) {
+            intent.removeExtra(com.koining.cardpocket.security.FocusLiveUpdateHelper.EXTRA_OPEN_FOCUS_TIMER)
+            if (viewModel.uiState.value.isUnlocked) {
+                viewModel.navigateTo(AppScreen.FocusTimer)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.koining.cardpocket.ui.components.ActiveVaultSessionBridge.attach(viewModel)
+        handleFocusTimerIntent(intent)
 
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->

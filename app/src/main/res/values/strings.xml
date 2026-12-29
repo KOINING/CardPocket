@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">CardPocket</string>
+    <string name="focus_widget_description">桌面极简时钟与今日专注分钟数</string>
 </resources>
