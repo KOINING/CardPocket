@@ -40,15 +40,20 @@ class FocusClockWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        fun buildPreviewRemoteViews(context: Context): RemoteViews {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val todayKey = FocusStatsCalculator.KEY_FOCUS_MINUTES_PREFIX + LocalDate.now().toString()
+            val minutes = prefs.getInt(todayKey, 0)
+            return RemoteViews(context.packageName, R.layout.widget_focus_clock).apply {
+                setTextViewText(R.id.widget_focus_minutes, "今日专注 $minutes 分钟")
+            }
+        }
+
         private fun updateWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val todayKey = FocusStatsCalculator.KEY_FOCUS_MINUTES_PREFIX + LocalDate.now().toString()
-            val minutes = prefs.getInt(todayKey, 0)
-
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(FocusLiveUpdateHelper.EXTRA_OPEN_FOCUS_TIMER, true)
@@ -60,8 +65,7 @@ class FocusClockWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val views = RemoteViews(context.packageName, R.layout.widget_focus_clock).apply {
-                setTextViewText(R.id.widget_focus_minutes, "今日专注 $minutes 分钟")
+            val views = buildPreviewRemoteViews(context).apply {
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             }
 
