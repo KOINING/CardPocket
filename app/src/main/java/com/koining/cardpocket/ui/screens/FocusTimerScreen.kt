@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1074,13 +1075,13 @@ private fun FlipDigitCard(
                 bgColor = topColor,
                 digitColor = digitColor,
                 height = height,
-                shadowAlpha = foldFraction * 0.24f,
+                shadowAlpha = foldFraction * 0.18f,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0.5f, 1f)
                         rotationX = angle
-                        cameraDistance = 12f * density
+                        cameraDistance = 16f * density
                     }
             )
         }
@@ -1096,13 +1097,13 @@ private fun FlipDigitCard(
                 bgColor = bottomColor,
                 digitColor = digitColor,
                 height = height,
-                shadowAlpha = (1f - unfoldFraction) * 0.22f,
+                shadowAlpha = (1f - unfoldFraction) * 0.16f,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0.5f, 0f)
                         rotationX = angle
-                        cameraDistance = 12f * density
+                        cameraDistance = 16f * density
                     }
             )
         }
@@ -1111,7 +1112,7 @@ private fun FlipDigitCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.8.dp)
+                .height(1.4.dp)
                 .align(Alignment.Center)
                 .background(creaseColor)
         )
@@ -1148,29 +1149,53 @@ private fun HalfDigitPanel(
             .fillMaxWidth()
             .height(height / 2)
             .clipToBounds()
-            .background(bgColor),
-        contentAlignment = if (isTop) Alignment.TopCenter else Alignment.BottomCenter
+            .background(bgColor)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .wrapContentHeight(
+                    align = if (isTop) Alignment.Top else Alignment.Bottom,
+                    unbounded = true
+                )
                 .height(height),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = text,
                 fontSize = fontSize,
+                lineHeight = fontSize,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
+                style = androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                        includeFontPadding = false
+                    )
+                ),
                 color = digitColor,
                 maxLines = 1
             )
         }
         if (shadowAlpha > 0.005f) {
+            val shadowBrush = if (isTop) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = shadowAlpha * 0.25f),
+                        Color.Black.copy(alpha = shadowAlpha)
+                    )
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = shadowAlpha),
+                        Color.Black.copy(alpha = shadowAlpha * 0.20f)
+                    )
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = shadowAlpha))
+                    .background(shadowBrush)
             )
         }
     }
