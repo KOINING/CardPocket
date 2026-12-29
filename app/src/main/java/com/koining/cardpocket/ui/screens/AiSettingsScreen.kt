@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -382,10 +381,10 @@ fun AiSettingsScreen(
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.Close,
+                                                    painter = painterResource(id = R.drawable.ic_remove_circle),
                                                     contentDescription = "移除配置",
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }
