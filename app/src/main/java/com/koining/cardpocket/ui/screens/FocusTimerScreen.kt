@@ -113,6 +113,9 @@ private enum class FocusClockStyle(val label: String) {
 
 private const val FOCUS_PREFS = "cardpocket_focus_timer_prefs"
 private const val KEY_FOCUS_MINUTES_PREFIX = "focus_minutes_"
+private const val KEY_STYLE = "focus_style"
+private const val KEY_NIGHT_MODE = "focus_pure_black_night"
+private const val KEY_COUNTDOWN_TOTAL_MS = "focus_countdown_total_ms"
 
 private fun Context.findActivity(): Activity? {
     var ctx: Context? = this
@@ -148,8 +151,19 @@ fun FocusTimerScreen(
     var todayFocusMinutes by remember { mutableIntStateOf(prefs.getInt(todayKey, 0)) }
 
     var mode by remember { mutableStateOf(FocusClockMode.CLOCK) }
-    var style by remember { mutableStateOf(FocusClockStyle.FLIP) }
-    var pureBlackNight by remember { mutableStateOf(systemDark) }
+    var style by remember {
+        val saved = prefs.getString(KEY_STYLE, FocusClockStyle.FLIP.name)
+        val initial = FocusClockStyle.entries.firstOrNull { it.name == saved } ?: FocusClockStyle.FLIP
+        mutableStateOf(initial)
+    }
+    var pureBlackNight by remember {
+        val initial = if (prefs.contains(KEY_NIGHT_MODE)) {
+            prefs.getBoolean(KEY_NIGHT_MODE, systemDark)
+        } else {
+            systemDark
+        }
+        mutableStateOf(initial)
+    }
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -158,8 +172,11 @@ fun FocusTimerScreen(
     var now by remember { mutableStateOf(LocalDateTime.now()) }
 
     // Countdown state (elapsedRealtime-anchored for drift-free accuracy)
-    var countdownTotalMs by remember { mutableLongStateOf(25L * 60L * 1000L) }
-    var countdownRemainingMs by remember { mutableLongStateOf(25L * 60L * 1000L) }
+    val initialCountdownMs = remember {
+        prefs.getLong(KEY_COUNTDOWN_TOTAL_MS, 25L * 60L * 1000L).coerceIn(10_000L, 24L * 3600L * 1000L)
+    }
+    var countdownTotalMs by remember { mutableLongStateOf(initialCountdownMs) }
+    var countdownRemainingMs by remember { mutableLongStateOf(initialCountdownMs) }
     var countdownEndElapsedMs by remember { mutableLongStateOf(0L) }
     var countdownRunning by remember { mutableStateOf(false) }
     var countdownFinished by remember { mutableStateOf(false) }
@@ -719,7 +736,9 @@ fun FocusTimerScreen(
                                 indication = null
                             ) {
                                 bumpInteraction()
-                                style = if (style == FocusClockStyle.FLIP) FocusClockStyle.MINIMAL else FocusClockStyle.FLIP
+                                val nextStyle = if (style == FocusClockStyle.FLIP) FocusClockStyle.MINIMAL else FocusClockStyle.FLIP
+                                style = nextStyle
+                                prefs.edit().putString(KEY_STYLE, nextStyle.name).apply()
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -741,7 +760,9 @@ fun FocusTimerScreen(
                     IconButton(
                         onClick = {
                             bumpInteraction()
-                            pureBlackNight = !pureBlackNight
+                            val nextNight = !pureBlackNight
+                            pureBlackNight = nextNight
+                            prefs.edit().putBoolean(KEY_NIGHT_MODE, nextNight).apply()
                         },
                         modifier = Modifier.size(38.dp)
                     ) {
@@ -770,6 +791,7 @@ fun FocusTimerScreen(
                 countdownFinished = false
                 countdownTotalMs = ms
                 countdownRemainingMs = ms
+                prefs.edit().putLong(KEY_COUNTDOWN_TOTAL_MS, ms).apply()
                 showTimePicker = false
                 bumpInteraction()
             }
@@ -866,9 +888,10 @@ private fun FlipDigitCard(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
-        // Animated upper flap folding down (0f -> 0.5f)
+        // Animated upper flap folding down (0f -> 0.5f) with progressive angle-based shadow
         if (isFlipping && progress < 0.5f) {
-            val angle = -(progress / 0.5f) * 90f
+            val foldFraction = (progress / 0.5f).coerceIn(0f, 1f)
+            val angle = -foldFraction * 90f
             HalfDigitPanel(
                 text = previousValue,
                 fontSize = fontSize,
@@ -876,6 +899,7 @@ private fun FlipDigitCard(
                 bgColor = topColor,
                 digitColor = digitColor,
                 height = height,
+                shadowAlpha = foldFraction * 0.24f,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
@@ -886,9 +910,10 @@ private fun FlipDigitCard(
             )
         }
 
-        // Animated lower flap unfolding down (0.5f -> 1f)
+        // Animated lower flap unfolding down (0.5f -> 1f) with receding angle-based shadow
         if (isFlipping && progress >= 0.5f) {
-            val angle = (1f - (progress - 0.5f) / 0.5f) * 90f
+            val unfoldFraction = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+            val angle = (1f - unfoldFraction) * 90f
             HalfDigitPanel(
                 text = activeFlipValue,
                 fontSize = fontSize,
@@ -896,6 +921,7 @@ private fun FlipDigitCard(
                 bgColor = bottomColor,
                 digitColor = digitColor,
                 height = height,
+                shadowAlpha = (1f - unfoldFraction) * 0.22f,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
@@ -906,12 +932,26 @@ private fun FlipDigitCard(
             )
         }
 
-        // Center split-flap hinge crease
+        // Center split-flap hinge crease + subtle side hinge notches
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.8.dp)
                 .align(Alignment.Center)
+                .background(creaseColor)
+        )
+        Box(
+            modifier = Modifier
+                .size(width = 4.dp, height = 10.dp)
+                .align(Alignment.CenterStart)
+                .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
+                .background(creaseColor)
+        )
+        Box(
+            modifier = Modifier
+                .size(width = 4.dp, height = 10.dp)
+                .align(Alignment.CenterEnd)
+                .clip(RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp))
                 .background(creaseColor)
         )
     }
@@ -925,6 +965,7 @@ private fun HalfDigitPanel(
     bgColor: Color,
     digitColor: Color,
     height: Dp,
+    shadowAlpha: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -948,6 +989,13 @@ private fun HalfDigitPanel(
                 fontFamily = FontFamily.Monospace,
                 color = digitColor,
                 maxLines = 1
+            )
+        }
+        if (shadowAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = shadowAlpha))
             )
         }
     }
