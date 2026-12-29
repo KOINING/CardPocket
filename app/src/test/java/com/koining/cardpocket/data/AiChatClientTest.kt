@@ -66,4 +66,27 @@ class AiChatClientTest {
             AiChatClient.friendlyExceptionMessage(java.net.SocketTimeoutException("timeout"))
         )
     }
+
+    @Test
+    fun parseFortuneJson_handlesThinkBlocksAndArrayFields() {
+        val raw = """
+            <think>
+            思考一下今天的签文 {注意不是最终结果}
+            </think>
+            {
+              "level": "顺心签",
+              "title": "清风徐来",
+              "quote": "“把节奏放稳，好消息会在路上。”",
+              "good_for": ["散步", "早睡"],
+              "avoid": ["熬夜"]
+            }
+        """.trimIndent()
+        val parsed = AiChatClient.parseFortuneJson(raw)
+        assertNotNull(parsed)
+        assertEquals("顺心签", parsed?.level)
+        assertEquals("清风徐来", parsed?.title)
+        assertEquals("把节奏放稳，好消息会在路上。", parsed?.quote)
+        assertEquals("散步、早睡", parsed?.goodFor)
+        assertEquals("熬夜", parsed?.avoid)
+    }
 }

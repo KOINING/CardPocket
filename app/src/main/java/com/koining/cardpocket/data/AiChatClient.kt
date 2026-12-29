@@ -48,7 +48,9 @@ object AiChatClient {
     }
 
     fun extractJsonObject(raw: String): String {
-        val stripped = raw
+        val withoutThink = raw
+            .replace(Regex("<think>.*?</think>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
+        val stripped = withoutThink
             .replace(Regex("```json\\s*", RegexOption.IGNORE_CASE), "")
             .replace("```", "")
             .trim()
@@ -57,15 +59,30 @@ object AiChatClient {
         return if (start >= 0 && end > start) stripped.substring(start, end + 1) else stripped
     }
 
+    private fun readFieldAsText(obj: kotlinx.serialization.json.JsonObject, vararg keys: String): String {
+        for (key in keys) {
+            val el = obj[key] ?: continue
+            val text = when (el) {
+                is kotlinx.serialization.json.JsonPrimitive -> el.content
+                is kotlinx.serialization.json.JsonArray -> el.mapNotNull {
+                    (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                }.filter { it.isNotEmpty() }.joinToString("、")
+                else -> ""
+            }.trim()
+            if (text.isNotEmpty()) return text
+        }
+        return ""
+    }
+
     fun parseFortuneJson(raw: String): GeneratedFortune? {
         return runCatching {
             val obj = json.parseToJsonElement(extractJsonObject(raw)).jsonObject
-            val level = obj["level"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val title = obj["title"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val quote = obj["quote"]?.jsonPrimitive?.content?.trim()
-                ?.removePrefix("「")?.removeSuffix("」")?.trim().orEmpty()
-            val goodFor = obj["goodFor"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val avoid = obj["avoid"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val level = readFieldAsText(obj, "level", "grade", "签级")
+            val title = readFieldAsText(obj, "title", "name", "签题")
+            val quote = readFieldAsText(obj, "quote", "content", "text", "签语")
+                .trim('「', '」', '"', '“', '”', ' ')
+            val goodFor = readFieldAsText(obj, "goodFor", "good_for", "good", "yi", "宜")
+            val avoid = readFieldAsText(obj, "avoid", "bad", "ji", "忌")
             if (level.isBlank() || title.isBlank() || quote.isBlank()) {
                 null
             } else {
@@ -229,7 +246,7 @@ object AiChatClient {
             {"level":"上上签/上签/顺心签/中上签 之一","title":"4字签题","quote":"一句温柔有节奏感、不陈词滥调、不加引号或「」的签语（12~26字）","goodFor":"1~2件具体宜做的日常小事，顿号分隔","avoid":"1件具体忌做的小事"}
         """.trimIndent()
         val prompt = "今天是 $dateLabel（$dayOfWeekLabel），请为我生成一张今日签文。"
-        return chatCompletion(config, system, prompt, maxTokens = 240).mapCatching { text ->
+        return chatCompletion(config, system, prompt, maxTokens = 600).mapCatching { text ->
             parseFortuneJson(text) ?: throw IllegalStateException("签文格式解析失败")
         }
     }
@@ -257,6 +274,6 @@ object AiChatClient {
                 appendLine("请帮我解读这张签，并给今天一点实用的小建议。")
             }
         }
-        return chatCompletion(config, system, prompt, maxTokens = 320)
+        return chatCompletion(config, system, prompt, maxTokens = 500)
     }
 }

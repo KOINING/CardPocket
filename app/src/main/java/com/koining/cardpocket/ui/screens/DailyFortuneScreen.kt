@@ -283,8 +283,13 @@ fun DailyFortuneScreen(
                         accent = accentColor
                     )
                     fallbackNote = null
-                }.onFailure {
-                    fallbackNote = "AI 暂不可用，已切换本地签文"
+                }.onFailure { err ->
+                    val reason = err.message?.trim()?.take(20)?.takeIf { it.isNotEmpty() }
+                    fallbackNote = if (reason != null) {
+                        "AI 暂不可用（$reason），已切换本地签文"
+                    } else {
+                        "AI 暂不可用，已切换本地签文"
+                    }
                 }
                 isGeneratingFortune = false
             }

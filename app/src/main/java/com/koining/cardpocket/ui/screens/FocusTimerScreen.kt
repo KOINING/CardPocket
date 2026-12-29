@@ -680,8 +680,8 @@ fun FocusTimerScreen(
                     onDragStart = { offset ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
                         val h = size.height.toFloat().coerceAtLeast(1f)
-                        val inHorizontalEdge = offset.x <= w * 0.24f || offset.x >= w * 0.76f
-                        val inVerticalMiddle = offset.y in (h * 0.20f)..(h * 0.80f)
+                        val inHorizontalEdge = offset.x <= w * 0.16f || offset.x >= w * 0.84f
+                        val inVerticalMiddle = offset.y in (h * 0.25f)..(h * 0.75f)
                         inEdgeZone = inHorizontalEdge && inVerticalMiddle
                     },
                     onDragEnd = { inEdgeZone = false },
