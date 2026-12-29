@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -112,6 +113,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -136,6 +138,7 @@ import com.koining.cardpocket.data.SolitaireSfx
 import com.koining.cardpocket.data.SolitaireSfxPlayer
 import com.koining.cardpocket.ui.components.LiquidGlassCard
 import com.koining.cardpocket.ui.components.LuminousPillButton
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
 import com.koining.cardpocket.ui.components.luminousContourGlow
 import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
@@ -791,6 +794,10 @@ internal fun SolitaireRoguelikeScreen(
 
                     SolitaireRoute.UPGRADES -> SolitaireUpgradesScene(
                         meta = meta,
+                        feltTopColor = tableTheme.resolveForStage(run.stage).top.let { c ->
+                            val dim = if (isDark) 0.78f else 1f
+                            Color(c.red * dim, c.green * dim, c.blue * dim, 1f)
+                        },
                         onUpgrade = { kind ->
                             SolitaireRoguelikeEngine.upgradeMeta(meta, kind)?.let { upgraded ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -874,18 +881,11 @@ internal fun SolitaireRoguelikeScreen(
             if (showPauseMenu) {
                 SolitairePauseMenuOverlay(
                     fastMode = fastMode,
-                    tableTheme = tableTheme,
-                    onSelectTableTheme = { nextTheme ->
-                        tableTheme = nextTheme
-                        prefs.edit().putString(KEY_SOLITAIRE_TABLE_THEME, nextTheme.name).apply()
-                    },
-                    cardBackTheme = cardBackTheme,
-                    onSelectCardBackTheme = { nextBack ->
-                        cardBackTheme = nextBack
-                        prefs.edit().putString(KEY_SOLITAIRE_CARD_BACK, nextBack.name).apply()
-                    },
                     onResume = { showPauseMenu = false },
-                    bgmTrackTitle = bgmTrack.title,
+                    onOpenTheme = {
+                        showPauseMenu = false
+                        showThemeDialog = true
+                    },
                     onOpenMusic = {
                         showPauseMenu = false
                         showMusicDialog = true
@@ -893,14 +893,6 @@ internal fun SolitaireRoguelikeScreen(
                     onToggleFast = {
                         fastMode = !fastMode
                         prefs.edit().putBoolean(KEY_SOLITAIRE_FAST_MODE, fastMode).apply()
-                    },
-                    onOpenSolidex = {
-                        showPauseMenu = false
-                        navigate(SolitaireRoute.SOLIDEX)
-                    },
-                    onOpenUpgrades = {
-                        showPauseMenu = false
-                        navigate(SolitaireRoute.UPGRADES)
                     },
                     onOpenRules = {
                         showPauseMenu = false
@@ -1779,7 +1771,25 @@ private fun SolitaireSetupScene(
         derivedStateOf { (listScroll.value / 72f).coerceIn(0f, 1f) }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    ProgressiveBlurTopContainer(
+        blurStrength = scrollFraction,
+        scrollSignal = { listScroll.value },
+        tintColor = feltTopColor,
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .stableStatusBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
+                Text("选择起始牌组", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+    ) {
         // Scrollable full-bleed deck list
         Column(
             modifier = Modifier
@@ -1883,34 +1893,6 @@ private fun SolitaireSetupScene(
                     .navigationBarsPadding()
                     .height(104.dp)
             )
-        }
-
-        // Smooth 6-stop eased frosted header overlay on scroll (no hard cut line)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to feltTopColor.copy(alpha = 0.96f * scrollFraction + 0.10f * (1f - scrollFraction)),
-                        0.48f to feltTopColor.copy(alpha = 0.92f * scrollFraction),
-                        0.68f to feltTopColor.copy(alpha = 0.68f * scrollFraction),
-                        0.82f to feltTopColor.copy(alpha = 0.36f * scrollFraction),
-                        0.93f to feltTopColor.copy(alpha = 0.12f * scrollFraction),
-                        1.0f to Color.Transparent
-                    )
-                )
-                .stableStatusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
-                Text("选择起始牌组", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            }
         }
 
         // Floating bottom Start button
@@ -3588,6 +3570,7 @@ private fun SolitaireShopScene(
                                 if (!offer.purchased) {
                                     Row(
                                         modifier = Modifier
+                                            .height(20.dp)
                                             .clip(CircleShape)
                                             .background(
                                                 when {
@@ -3602,7 +3585,7 @@ private fun SolitaireShopScene(
                                                 shape = CircleShape
                                             )
                                             .clickable { onToggleLock(offer.id) }
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                            .padding(horizontal = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
@@ -3619,7 +3602,11 @@ private fun SolitaireShopScene(
                                         Text(
                                             text = if (offer.locked) "已锁定" else "锁定 ${nextLockCost}币",
                                             fontSize = 9.sp,
+                                            lineHeight = 10.sp,
                                             fontWeight = FontWeight.Bold,
+                                            style = LocalTextStyle.current.copy(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            ),
                                             color = when {
                                                 offer.locked -> SolitaireGlowYellow
                                                 canAffordLock -> SolitaireInkDark
@@ -3895,16 +3882,10 @@ private fun SummaryRow(label: String, value: String, highlight: Boolean = false)
 @Composable
 private fun SolitairePauseMenuOverlay(
     fastMode: Boolean,
-    tableTheme: SolitaireTableTheme,
-    onSelectTableTheme: (SolitaireTableTheme) -> Unit,
-    cardBackTheme: SolitaireCardBackTheme,
-    onSelectCardBackTheme: (SolitaireCardBackTheme) -> Unit,
     onResume: () -> Unit,
-    bgmTrackTitle: String,
+    onOpenTheme: () -> Unit,
     onOpenMusic: () -> Unit,
     onToggleFast: () -> Unit,
-    onOpenSolidex: () -> Unit,
-    onOpenUpgrades: () -> Unit,
     onOpenRules: () -> Unit,
     onResetGuides: () -> Unit,
     onRestart: () -> Unit,
@@ -3977,49 +3958,52 @@ private fun SolitairePauseMenuOverlay(
             }
             PauseMenuButton("继续牌局", Color(0xFF1F2422), SolitaireGlowYellow, onResume)
 
-            // Tabletop felt color swatches
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "牌桌绒布：${tableTheme.title}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF57534E)
-                )
-                SolitaireTableThemeSwatches(
-                    tableTheme = tableTheme,
-                    onSelectTableTheme = onSelectTableTheme
-                )
-            }
-
-            // Card back color swatches
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "卡背配色：${cardBackTheme.title}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF57534E)
-                )
-                SolitaireCardBackSwatches(
-                    cardBackTheme = cardBackTheme,
-                    onSelectCardBackTheme = onSelectCardBackTheme
-                )
-            }
-
-            PauseMenuButton("背景音乐：$bgmTrackTitle", SolitaireChipSoft, SolitaireInkDark, onOpenMusic)
-            PauseMenuButton(if (fastMode) "极速动画：已开启" else "极速动画：已关闭", SolitaireChipSoft, SolitaireInkDark, onToggleFast)
-            PauseMenuButton("技能图鉴", SolitaireChipSoft, SolitaireInkDark, onOpenSolidex)
-            PauseMenuButton("皇家强化", SolitaireChipSoft, SolitaireInkDark, onOpenUpgrades)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("游戏规则说明", SolitaireChipSoft, SolitaireInkDark, onOpenRules)
+                    PauseMenuButton("外观主题", SolitaireChipSoft, SolitaireInkDark, onOpenTheme)
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("重看新手引导", SolitaireChipSoft, SolitaireInkDark, onResetGuides)
+                    PauseMenuButton("音频设置", SolitaireChipSoft, SolitaireInkDark, onOpenMusic)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SolitaireChipSoft)
+                    .clickable(onClick = onToggleFast)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("极速动画", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (fastMode) SolitaireInkDark else Color(0xFFD6CEC0))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (fastMode) "已开启" else "已关闭",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (fastMode) SolitaireGlowYellow else SolitaireMutedInk
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("规则说明", SolitaireChipSoft, SolitaireInkDark, onOpenRules)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("重看引导", SolitaireChipSoft, SolitaireInkDark, onResetGuides)
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("重开新局", Color(0xFFFEE2E2), Color(0xFFDC2626), onRestart)
+                    PauseMenuButton("重开新局", Color(0xFFF6E3E3), Color(0xFF9E3E41), onRestart)
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     PauseMenuButton("返回大厅", SolitaireChipSoft, SolitaireInkDark, onBackToLobby)
@@ -4035,7 +4019,7 @@ private fun SolitairePauseMenuOverlay(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(onClick = onExitAppGame)
-                    .padding(vertical = 10.dp)
+                    .padding(vertical = 8.dp)
             )
         }
     }

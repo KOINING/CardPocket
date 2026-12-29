@@ -1417,11 +1417,12 @@ fun ProgressiveBlurTopContainer(
     blurStrength: Float,
     modifier: Modifier = Modifier,
     scrollSignal: () -> Any = { Unit },
+    tintColor: Color? = null,
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    val canvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF0F0F3)
+    val canvasColor = tintColor ?: if (isDark) Color(0xFF000000) else Color(0xFFF0F0F3)
     val view = LocalView.current
     val density = LocalDensity.current
     val canUseRealBlurApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view.isHardwareAccelerated
