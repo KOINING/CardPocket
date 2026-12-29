@@ -505,12 +505,12 @@ private fun createInitialBodies(count: Int, values: List<Int>): MutableList<Dice
 @Composable
 private fun DiceRollerSection(isDark: Boolean) {
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
 
     var diceCount by remember { mutableIntStateOf(2) }
     var values by remember { mutableStateOf(listOf(6, 6)) }
     var isRolling by remember { mutableStateOf(false) }
-    var frameTick by remember { mutableIntStateOf(0) }
+    var rollTrigger by remember { mutableIntStateOf(0) }
+    val frameTickState = remember { mutableIntStateOf(0) }
     val bodies = remember { createInitialBodies(2, listOf(6, 6)) }
 
     fun resetBodies(count: Int) {
@@ -518,41 +518,42 @@ private fun DiceRollerSection(isDark: Boolean) {
         values = nextVals
         bodies.clear()
         bodies.addAll(createInitialBodies(count, nextVals))
-        frameTick++
+        frameTickState.intValue++
     }
 
     fun rollDice() {
         if (isRolling) return
         isRolling = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        rollTrigger++
+    }
 
-        val finalVals = List(diceCount) { Random.nextInt(1, 7) }
-        val targetSpots = initialRestingPositions(diceCount).shuffled()
+    androidx.compose.runtime.LaunchedEffect(rollTrigger) {
+        if (rollTrigger == 0) return@LaunchedEffect
+        try {
+            val finalVals = List(diceCount) { Random.nextInt(1, 7) }
+            val targetSpots = initialRestingPositions(diceCount).shuffled()
+            val boundX = 0.72f
+            val boundY = 0.44f
+            val dieRadius = 0.175f
 
-        // Launch all dice simultaneously into the center arena with swirling 3D momentum
-        val boundX = 0.72f
-        val boundY = 0.44f
-        val dieRadius = 0.165f
+            for (i in 0 until diceCount) {
+                val b = bodies[i]
+                val (tx, ty) = targetAnglesForFace(finalVals[i])
+                val dest = targetSpots[i]
+                b.value = finalVals[i]
+                b.vx = (dest.first - b.x) * 2.6f + (Random.nextFloat() - 0.5f) * 4.8f
+                b.vy = (dest.second - b.y) * 2.6f + (Random.nextFloat() - 0.5f) * 3.6f
+                b.vz = 4.2f + Random.nextFloat() * 1.8f
+                b.wx = (Random.nextFloat() * 8f + 9f) * (if (Random.nextBoolean()) 1f else -1f)
+                b.wy = (Random.nextFloat() * 8f + 9f) * (if (Random.nextBoolean()) 1f else -1f)
+                b.wz = (Random.nextFloat() * 6f + 4f) * (if (Random.nextBoolean()) 1f else -1f)
+                b.targetRx = nearestFullTurnTarget(b.rx, tx, if (b.wx >= 0) 2 else -2)
+                b.targetRy = nearestFullTurnTarget(b.ry, ty, if (b.wy >= 0) 2 else -2)
+                b.targetRz = (Random.nextFloat() - 0.5f) * 0.55f
+            }
 
-        for (i in 0 until diceCount) {
-            val b = bodies[i]
-            val (tx, ty) = targetAnglesForFace(finalVals[i])
-            val dest = targetSpots[i]
-            b.value = finalVals[i]
-            // Start slightly tossed from edges/spread so they collide & mix in the middle
-            b.vx = (dest.first - b.x) * 2.2f + (Random.nextFloat() - 0.5f) * 3.8f
-            b.vy = (dest.second - b.y) * 2.2f + (Random.nextFloat() - 0.5f) * 2.9f
-            b.vz = 3.2f + Random.nextFloat() * 1.9f
-            b.wx = (Random.nextFloat() * 8f + 6f) * (if (Random.nextBoolean()) 1f else -1f)
-            b.wy = (Random.nextFloat() * 8f + 6f) * (if (Random.nextBoolean()) 1f else -1f)
-            b.wz = (Random.nextFloat() * 6f + 3f) * (if (Random.nextBoolean()) 1f else -1f)
-            b.targetRx = nearestFullTurnTarget(b.rx, tx, if (b.wx >= 0) 2 else -2)
-            b.targetRy = nearestFullTurnTarget(b.ry, ty, if (b.wy >= 0) 2 else -2)
-            b.targetRz = (Random.nextFloat() - 0.5f) * 0.55f
-        }
-
-        scope.launch {
-            val totalDuration = 1.28f
+            val totalDuration = 1.32f
             var elapsed = 0f
             var lastNanos = 0L
             var bouncedOnce = false
@@ -561,16 +562,16 @@ private fun DiceRollerSection(isDark: Boolean) {
                 androidx.compose.runtime.withFrameNanos { nanos ->
                     if (lastNanos == 0L) {
                         lastNanos = nanos
+                        frameTickState.intValue++
                         return@withFrameNanos
                     }
                     val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.032f)
                     lastNanos = nanos
                     elapsed += dt
 
-                    val gravity = 15.5f
-                    val settleStart = 0.72f
+                    val gravity = 16.5f
+                    val settleStart = 0.78f
 
-                    // Step physics for each die
                     for (i in bodies.indices) {
                         val b = bodies[i]
                         b.vz -= gravity * dt
@@ -578,51 +579,48 @@ private fun DiceRollerSection(isDark: Boolean) {
                         b.y += b.vy * dt
                         b.z += b.vz * dt
 
-                        // Floor bounce
                         if (b.z < 0f) {
                             b.z = 0f
-                            if (abs(b.vz) > 0.65f) {
-                                b.vz = -b.vz * 0.46f
+                            if (abs(b.vz) > 0.6f) {
+                                b.vz = -b.vz * 0.48f
                                 b.vx *= 0.80f
                                 b.vy *= 0.80f
-                                b.wx *= 0.76f
-                                b.wy *= 0.76f
-                                b.wz *= 0.76f
+                                b.wx *= 0.78f
+                                b.wy *= 0.78f
+                                b.wz *= 0.78f
                                 if (!bouncedOnce) {
                                     bouncedOnce = true
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             } else {
                                 b.vz = 0f
-                                b.vx *= 0.86f
-                                b.vy *= 0.86f
+                                b.vx *= 0.85f
+                                b.vy *= 0.85f
                             }
                         }
 
-                        // Tray wall collisions
                         if (b.x < -boundX) {
                             b.x = -boundX
-                            b.vx = abs(b.vx) * 0.72f
+                            b.vx = abs(b.vx) * 0.74f
                         } else if (b.x > boundX) {
                             b.x = boundX
-                            b.vx = -abs(b.vx) * 0.72f
+                            b.vx = -abs(b.vx) * 0.74f
                         }
                         if (b.y < -boundY) {
                             b.y = -boundY
-                            b.vy = abs(b.vy) * 0.72f
+                            b.vy = abs(b.vy) * 0.74f
                         } else if (b.y > boundY) {
                             b.y = boundY
-                            b.vy = -abs(b.vy) * 0.72f
+                            b.vy = -abs(b.vy) * 0.74f
                         }
 
-                        // Rotation: free physics tumble, then smooth orientation settle onto target face
                         if (elapsed < settleStart) {
                             b.rx += b.wx * dt
                             b.ry += b.wy * dt
                             b.rz += b.wz * dt
                         } else {
                             val blend = ((elapsed - settleStart) / (totalDuration - settleStart)).coerceIn(0f, 1f)
-                            val k = 1f - kotlin.math.exp(-dt * (6f + blend * 10f))
+                            val k = 1f - kotlin.math.exp(-dt * (6f + blend * 11f))
                             b.rx += (b.targetRx - b.rx) * k
                             b.ry += (b.targetRy - b.ry) * k
                             b.rz += (b.targetRz - b.rz) * k
@@ -630,7 +628,6 @@ private fun DiceRollerSection(isDark: Boolean) {
                         }
                     }
 
-                    // Die-to-die elastic collisions so they physically mix & separate
                     val minDist = dieRadius * 2.02f
                     for (i in 0 until bodies.size) {
                         for (j in i + 1 until bodies.size) {
@@ -639,7 +636,7 @@ private fun DiceRollerSection(isDark: Boolean) {
                             val dx = c.x - a.x
                             val dy = c.y - a.y
                             val dz = c.z - a.z
-                            val distSq = dx * dx + dy * dy + dz * dz * 0.5f
+                            val distSq = dx * dx + dy * dy + dz * dz * 0.4f
                             if (distSq in 0.00001f..(minDist * minDist)) {
                                 val dist = kotlin.math.sqrt(distSq)
                                 val nx = dx / dist
@@ -653,7 +650,7 @@ private fun DiceRollerSection(isDark: Boolean) {
                                 val rvy = c.vy - a.vy
                                 val relNormal = rvx * nx + rvy * ny
                                 if (relNormal < 0f) {
-                                    val impulse = -1.45f * relNormal * 0.5f
+                                    val impulse = -1.5f * relNormal * 0.5f
                                     a.vx -= impulse * nx
                                     a.vy -= impulse * ny
                                     c.vx += impulse * nx
@@ -663,11 +660,10 @@ private fun DiceRollerSection(isDark: Boolean) {
                         }
                     }
 
-                    frameTick++
+                    frameTickState.intValue++
                 }
             }
 
-            // Final crisp snap onto exact winning faces
             for (b in bodies) {
                 val (tx, ty) = targetAnglesForFace(b.value)
                 b.z = 0f
@@ -679,7 +675,8 @@ private fun DiceRollerSection(isDark: Boolean) {
                 b.rz = b.targetRz
             }
             values = finalVals
-            frameTick++
+            frameTickState.intValue++
+        } finally {
             isRolling = false
         }
     }
@@ -739,7 +736,7 @@ private fun DiceRollerSection(isDark: Boolean) {
             // Recessed 3D Dice Tray Arena
             DiceArena3D(
                 bodies = bodies,
-                frameTick = frameTick,
+                frameTick = { frameTickState.intValue },
                 isDark = isDark,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -783,26 +780,25 @@ private data class ProjectedFace(
 @Composable
 private fun DiceArena3D(
     bodies: List<DiceBody>,
-    frameTick: Int,
+    frameTick: () -> Int,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
-    // Reading frameTick triggers smooth per-frame redraws
-    @Suppress("UNUSED_EXPRESSION")
-    frameTick
-
     val trayOuter = if (isDark) Color(0xFF1A1A1E) else Color(0xFFECEEF3)
     val trayCenter = if (isDark) Color(0xFF26262C) else Color(0xFFF6F7FA)
     val trayBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
     Canvas(modifier = modifier) {
+        // Read tick strictly inside Canvas draw lambda so Compose invalidates the draw phase every frame
+        if (frameTick() < 0) return@Canvas
+
         val w = size.width
         val h = size.height
         val cx = w / 2f
         val cy = h / 2f
         val arenaHalfW = w * 0.44f
         val arenaHalfH = h * 0.44f
-        val cubeHalfWorld = 0.145f
+        val cubeHalfWorld = 0.16f
         val camDist = 2.65f
         val fovScale = minOf(w, h) * 1.15f
 
