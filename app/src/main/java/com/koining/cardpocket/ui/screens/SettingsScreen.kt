@@ -431,7 +431,6 @@ fun SettingsScreen(
                         ListItem(
                             colors = transparentListColors,
                             headlineContent = { Text("锁定与安全保护") },
-                            supportingContent = { Text("自动锁定、防截屏、剪贴板清理与解锁记录") },
                             leadingContent = {
                                 SettingsIconBadge(
                                     icon = Icons.Filled.PhonelinkLock,

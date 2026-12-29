@@ -8,7 +8,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -290,9 +289,6 @@ object FocusLiveUpdateHelper {
                 listOf(Notification.ProgressStyle.Segment(1000).setColor(segmentColor))
             )
             .setProgress(progress)
-            .setProgressTrackerIcon(
-                Icon.createWithResource(context, R.drawable.ic_focus_tracker_dot)
-            )
 
         val extras = Bundle().apply {
             putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
