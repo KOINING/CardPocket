@@ -950,35 +950,6 @@ private fun LedgerEditorDialog(
                 label = "备注（可选）",
                 onCard = isDark
             )
-
-            if (bankCardTitles.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "关联银行卡（可选）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        LiquidGlassChip(
-                            label = "不关联",
-                            selected = linkedCard.isBlank(),
-                            onClick = { linkedCard = "" }
-                        )
-                        bankCardTitles.forEach { cardTitle ->
-                            LiquidGlassChip(
-                                label = cardTitle,
-                                selected = linkedCard == cardTitle,
-                                onClick = { linkedCard = cardTitle }
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
