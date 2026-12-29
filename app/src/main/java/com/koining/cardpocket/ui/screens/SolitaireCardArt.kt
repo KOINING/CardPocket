@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -202,14 +203,25 @@ internal fun SolitairePlayingCardFace(
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.05f else 1f,
-        animationSpec = tween(120),
+        targetValue = if (isSelected) 1.06f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.62f,
+            stiffness = 460f
+        ),
         label = "solitaire_card_scale"
+    )
+    val liftDp by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isSelected) (-4).dp else 0.dp,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.66f,
+            stiffness = 440f
+        ),
+        label = "solitaire_card_lift"
     )
 
     if (!card.faceUp) {
         SolitaireBlueCardBack(
-            modifier = modifier.scale(scale),
+            modifier = modifier.offset(y = liftDp).scale(scale),
             cornerRadius = cornerRadius,
             stackLayers = 0,
             backColor = backColor
@@ -239,6 +251,7 @@ internal fun SolitairePlayingCardFace(
 
     Box(
         modifier = modifier
+            .offset(y = liftDp)
             .scale(scale)
             .shadow(
                 elevation = if (isSelected) 8.dp else 3.dp,

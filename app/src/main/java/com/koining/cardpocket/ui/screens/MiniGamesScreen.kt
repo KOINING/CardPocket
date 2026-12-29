@@ -100,10 +100,10 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_2048,
         accent = Color(0xFFF59E0B),
         rules = listOf(
-            "【顶部数据区】左侧显示「当前分」，中间为历史「最高分」，右侧为已合成的「最大块」。",
-            "【中央棋盘区】在 4×4 棋盘内上下左右滑动，所有方块会朝滑动方向移到底，相邻且数字相同的方块会合并并翻倍；每次有效移动后在空位随机生成 2 或 4。",
-            "【底部操作栏】点击「撤销」可回退最近 3 步（误滑时可救场）；点击「新开一局」重置棋盘并自动保存最高分。",
-            "【胜利与存档】合成 2048 即算通关，可继续冲更高分；棋盘填满且无相邻可合并方块时结束。退出页面会自动存档。"
+            "【核心玩法】滑动合并相同数字（2+2→4，4+4→8…），凑出 2048 即通关（也可继续冲分）；棋盘填满且无相邻相同数字时结束。",
+            "【顶部数据区】依次显示当前分、历史最高分与本局最大块。",
+            "【中央棋盘区】上下左右滑动，所有方块移到底并合并；每次有效移动会在空位生成新的 2 或 4。",
+            "【底部操作栏】「撤销」可回退最近 3 步；「新开一局」重置棋盘并保留最高分，退出自动存档。"
         )
     ),
     SCHULTE(
@@ -112,10 +112,10 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_schulte,
         accent = Color(0xFF0EA5E9),
         rules = listOf(
-            "【顶部难度栏】可切换 4×4（1~16）或 5×5（1~25）规格，不同难度独立记录最佳成绩。",
-            "【中间状态栏】显示当前需要寻找的「目标」数字、本局实时「用时」及该难度的历史「最佳」。",
-            "【中央方格区】从 1 开始按从小到大的顺序依次点击；点击 1 的瞬间自动开始计时，点错会轻震提示但不中断计时。",
-            "【底部操作区】点击「重新洗牌」可立即打乱数字重开一局。建议视线固定在中心，用余光扫视全盘提升专注力。"
+            "【核心玩法】从 1 开始按从小到大顺序点到最大数字（16 或 25），用时越短越好；点错会轻震提示但不中断计时。",
+            "【顶部难度栏】切换 4×4 或 5×5 规格，独立记录最佳用时。",
+            "【中间状态栏】显示当前目标数字、本局实时用时与历史最佳。",
+            "【中央方格与底部】建议视线放中心用余光扫视全盘；点击「重新洗牌」立即重开。"
         )
     ),
     MINES(
@@ -124,11 +124,10 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_mines,
         accent = Color(0xFFEF4444),
         rules = listOf(
-            "【顶部难度栏】切换初级 / 中级 / 高级棋盘尺寸与地雷数量；对局中切换会弹窗确认。",
-            "【数据状态栏】显示「剩余雷数」（总雷数 − 已插旗数；允许超额插旗试探，超出后会显示负数并提示「多插旗数」）、实时「用时」与「最佳」。",
-            "【模式与护盾栏】左侧胶囊在「翻开」与「插旗」间切换——插旗模式下可无限次标记疑似雷格（不受剩余雷数限制），再次点击已插旗格即可拔旗；在翻开模式下也可长按格子插旗。右侧「护盾」默认开启，可免死挡下 1 次误踩地雷并自动插旗。",
-            "【中央雷区】首次点击必然安全（排除点击格及周围 8 格）。数字表示周围 8 格内隐藏的地雷总数；点击已翻开的数字格时，若其周围插旗数等于该数字，会自动翻开其余未插旗邻居（智能排雷）。",
-            "【底部按钮区】点击「新开一局」随时重开；踩雷后红叉表示误插的旗帜。退出页面会自动存档。"
+            "【核心玩法】根据数字推理地雷位置并翻开所有安全格即胜利；数字表示周围 8 格内隐藏的地雷总数。踩到地雷（无护盾时）失败。",
+            "【顶部难度与数据栏】切换难度并显示「剩余雷数」（允许超额插旗试探，超出时显示负数「多插旗数」）、用时与最佳。",
+            "【模式与护盾栏】切换「翻开 / 插旗」模式（插旗可无限标记，再点拔旗；翻开模式下也可长按插旗）；默认开启 1 次「免死护盾」挡雷并自动插旗。",
+            "【智能排雷】首击必然安全；点击已翻开数字格，若周围旗数等于该数字会自动翻开其余邻居。踩雷后红叉标出误旗。"
         )
     ),
     SUDOKU(
@@ -137,11 +136,10 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_sudoku,
         accent = Color(0xFF6366F1),
         rules = listOf(
-            "【顶部模式栏】切换 6×6 入门、9×9 经典及「今日一题」（按日期生成固定题，通关可累计连续打卡天数）。",
-            "【数据状态栏】显示「容错」剩余次数（每局 3 次）、本局「用时」以及「连续打卡 / 提示次数」。",
-            "【中央棋盘区】点击任意空格选中（高亮同行、同列、同宫及相同数字）。每行、每列、每个粗线宫内 1~9（6×6 为 1~6）各出现一次；冲突数字以红色预警，题干数字不可修改。",
-            "【功能工具栏】「撤销」回退上一步填写；「擦除」清空选中格的数字或草稿；「草稿」切换候选标记模式（键盘变为紫色），填入正确正式数字时会自动清除同行同列同宫的对应草稿；「提示」直接揭晓选中格正确答案（每局 3 次）。",
-            "【底部数字键盘】点选数字即可填入当前格（正式填写或切换草稿）；若某个数字已在全盘填满会自动淡化。退出页面自动存档。"
+            "【核心玩法】在空格中填入数字，使每行、每列及每个粗线宫内 1~9（6×6 为 1~6）恰好各出现一次，全部填对即通关；每局 3 次容错。",
+            "【顶部模式与数据栏】切换 6×6 / 9×9 /「今日一题」（按日期生成固定题，可累计连打天数），查看容错、用时与提示次数。",
+            "【中央棋盘区】点格选中并高亮同行同列同宫与相同数字，冲突会标红提示，题干不可改。",
+            "【工具栏与键盘】「草稿」标记候选数（填入正确数会自动清理相关草稿）；「撤销 / 擦除 / 提示」辅助解题；数字填满全盘会自动淡化，退出自动存档。"
         )
     ),
     SOLITAIRE(
@@ -150,11 +148,11 @@ private enum class MiniGameEntry(
         iconRes = R.drawable.ic_game_solitaire,
         accent = Color(0xFFD97706),
         rules = listOf(
-            "【顶部状态栏】左侧返回；中间显示当前「关卡 / 国王挑战」、实时「进度条」与本关目标分；右侧显示「金币」、本局已购「特权卡」数量及徽章提示。",
-            "【左侧牌库与道具栏】上方点击牌堆「发牌」到「手牌区」；选中牌后点击下方「变色刷 / 升点 / 降点 / 重洗」道具即可直接改造卡牌，帮助接出更长连锁。",
-            "【中央 6 列牌桌】点击选中一张牌（或其下方的整条合法顺子链），再点击高亮绿框的目标列完成堆叠；基础规则为红黑交替、点数降序，空列可放 K（持有对应特权卡可改写规则）。",
-            "【右侧算分与操作栏】上方实时拆解「基础分 × 倍率 × 乘区」三段公式；点击「结算本轮」立即计分并消耗 1 次结算机会（无牌可动时显示「弃牌重整」）；下方图标依次为：撤销、极速动画、牌卡图鉴（Solidex）、牌局菜单（重开/每日挑战/永久强化）、规则说明。",
-            "【商店与国王挑战】每过 1 关进入商店购买特权卡（133 张）、图腾与道具，点击已拥有特权卡可半价出售；每 3 关迎来国王挑战（附带锁定列或特殊限制）。失败后保留「皇家徽记」，用于永久强化初始属性。"
+            "【核心玩法】用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！牌链越长，越过右侧虚线（4/6/8 张）额外加 +20/+50/+100 底分。过关进商店买技能卡与道具，每 3 关迎战国王；次数耗尽仍未达标则结束并保留「皇家徽记」。",
+            "【顶部计分区】左显示公式与总分（点击看算分明细）；右显示关卡/国王挑战（点击看规则）与靶心目标分。",
+            "【第二行：牌库与特权卡】点蓝色卡背发牌至手牌位；中间叠扇显示已购特权卡（会触发的自动抬升发光，点击可查看/半价出售）。",
+            "【中央 6 列牌桌】点击选牌再点亮黄目标列堆叠（再点选中牌可自动智能落位），空列放 K。",
+            "【底部操作与道具】选中牌后点道具卡可改造卡牌；右下 ▶「结算本轮」计分（无分时变为「弃牌重整」），中为暂停菜单（可换绒布/卡背、去图鉴/强化/重看引导）。"
         )
     )
 }
@@ -384,8 +382,8 @@ private fun MiniGameRulesDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +392,7 @@ private fun MiniGameRulesDialog(
                     Icon(
                         imageVector = ImageVector.vectorResource(entry.iconRes),
                         contentDescription = entry.title,
-                        tint = entry.accent,
+                        tint = if (entry == MiniGameEntry.SOLITAIRE) Color.Unspecified else entry.accent,
                         modifier = Modifier.size(26.dp)
                     )
                     Text(
@@ -408,9 +406,9 @@ private fun MiniGameRulesDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = 520.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     entry.rules.forEachIndexed { idx, line ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -430,14 +428,15 @@ private fun MiniGameRulesDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
                     LuminousPillButton(
                         text = "知道了",
-                        height = 38.dp,
+                        height = 36.dp,
                         onClick = onDismiss
                     )
                 }
