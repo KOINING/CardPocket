@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,7 +170,7 @@ fun MiniGamesScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(MINI_GAMES_PREFS, Context.MODE_PRIVATE) }
-    var activeGame by remember { mutableStateOf<MiniGameEntry?>(null) }
+    var activeGame by rememberSaveable { mutableStateOf<MiniGameEntry?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var showRulesDialog by remember { mutableStateOf(false) }
 

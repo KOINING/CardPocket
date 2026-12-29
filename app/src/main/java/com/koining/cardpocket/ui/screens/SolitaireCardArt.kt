@@ -546,45 +546,66 @@ internal fun SolitairePerkArtCard(
         label = "perk_trigger_scale"
     )
 
+    val outerPaper = Color(0xFFFAF7F0)
+    val lockedTint = when (perk.category) {
+        "筹码" -> Color(0xFF334E5E) to Color(0xFF233642)
+        "倍率" -> Color(0xFF5A3742) to Color(0xFF40252E)
+        "乘区" -> Color(0xFF4A3D5C) to Color(0xFF342A42)
+        "成长" -> Color(0xFF2F4E45) to Color(0xFF203730)
+        "复触" -> Color(0xFF3B435E) to Color(0xFF272D42)
+        "规则" -> Color(0xFF2F4D54) to Color(0xFF1F353A)
+        "经济" -> Color(0xFF594932) to Color(0xFF3F3322)
+        else -> Color(0xFF3A413E) to Color(0xFF262C29)
+    }
+
     Box(
         modifier = modifier
             .scale(triggerScale)
-            .shadow(if (isTriggered) 7.dp else if (unlocked) 3.dp else 1.dp, shape)
+            .shadow(
+                elevation = if (isTriggered) 7.dp else if (unlocked) 3.dp else 2.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.16f),
+                spotColor = Color.Black.copy(alpha = 0.20f)
+            )
             .clip(shape)
             .background(
                 if (unlocked) Brush.verticalGradient(listOf(bgTop, bgBottom))
-                else Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF334155)))
+                else Brush.verticalGradient(listOf(outerPaper, Color(0xFFEAE2D3)))
             )
             .border(
                 width = if (isTriggered) 2.dp else 1.dp,
                 color = when {
                     isTriggered -> SolitaireGlowYellow
                     unlocked -> Color.White.copy(alpha = 0.28f)
-                    else -> Color.White.copy(alpha = 0.12f)
+                    else -> Color(0xFFD6CCBA)
                 },
                 shape = shape
             )
     ) {
-        // Illustrated flat geometric poster art
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = if (showLabel) 14.dp else 0.dp)
-        ) {
-            if (unlocked) {
-                drawPerkArtwork(perk.ordinal, accent)
-            } else {
-                // Mystery locked silhouette
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.16f),
-                    radius = size.minDimension * 0.24f,
-                    center = Offset(size.width * 0.5f, size.height * 0.45f)
-                )
-            }
-        }
-
-        // Tiny top corner dot markers like collectible cards in ref 4
         if (unlocked) {
+            // Semantic flat-geometric poster art tied to perk family & role
+            val centerGlyph = perkCenterGlyph(perk)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (showLabel) 14.dp else 0.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawPerkArtwork(perk, accent)
+                }
+                if (centerGlyph != null) {
+                    Text(
+                        text = centerGlyph,
+                        fontSize = if (centerGlyph.length >= 2) 13.sp else 16.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF1F2422),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Tiny top-left dot marker like collectible cards in ref 4
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -593,33 +614,146 @@ internal fun SolitairePerkArtCard(
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.72f))
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.72f))
-            )
-        }
 
-        if (showLabel) {
+            if (showLabel) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = perk.title,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            // solitaire(ish)-inspired framed collectible mystery card back
+            val innerRadius = (cornerRadius - 3.dp).coerceAtLeast(4.dp)
+            val innerShape = RoundedCornerShape(innerRadius)
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.34f))
-                    .padding(horizontal = 3.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .padding(4.dp)
+                    .clip(innerShape)
+                    .background(Brush.verticalGradient(listOf(lockedTint.first, lockedTint.second)))
+                    .border(
+                        width = 0.8.dp,
+                        color = Color.White.copy(alpha = 0.16f),
+                        shape = innerShape
+                    )
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val lineColor = Color(0xFFF5F2EB).copy(alpha = 0.085f)
+                    val accentFaint = Color(0xFFF5F2EB).copy(alpha = 0.24f)
+
+                    // Subtle diagonal diamond lattice (printed card-back texture)
+                    val step = (w * 0.24f).coerceAtLeast(10f)
+                    var d = -h
+                    while (d < w + h) {
+                        drawLine(lineColor, Offset(d, 0f), Offset(d + h, h), strokeWidth = 1f)
+                        drawLine(lineColor, Offset(d, h), Offset(d + h, 0f), strokeWidth = 1f)
+                        d += step
+                    }
+
+                    // Delicate inner hairline frame
+                    val inset = w * 0.10f
+                    drawRoundRect(
+                        color = Color(0xFFF5F2EB).copy(alpha = 0.22f),
+                        topLeft = Offset(inset, inset),
+                        size = Size(w - inset * 2f, h - inset * 2f),
+                        cornerRadius = CornerRadius(inset * 0.7f, inset * 0.7f),
+                        style = Stroke(width = 1f)
+                    )
+
+                    // 4 miniature corner diamond pips (signature solitaire(ish) geometric charm)
+                    val pipOffset = inset + w * 0.08f
+                    val pipR = (w * 0.045f).coerceAtLeast(2f)
+                    val corners = listOf(
+                        Offset(pipOffset, pipOffset),
+                        Offset(w - pipOffset, pipOffset),
+                        Offset(pipOffset, h - pipOffset),
+                        Offset(w - pipOffset, h - pipOffset)
+                    )
+                    corners.forEach { c ->
+                        val dp = Path().apply {
+                            moveTo(c.x, c.y - pipR)
+                            lineTo(c.x + pipR, c.y)
+                            lineTo(c.x, c.y + pipR)
+                            lineTo(c.x - pipR, c.y)
+                            close()
+                        }
+                        drawPath(dp, color = Color(0xFFF5F2EB).copy(alpha = 0.42f))
+                    }
+
+                    // Central diamond-framed medallion seal
+                    val cx = w * 0.5f
+                    val cy = if (showLabel) h * 0.44f else h * 0.5f
+                    val mr = minOf(w, h) * 0.26f
+                    val outerDiamond = Path().apply {
+                        moveTo(cx, cy - mr * 1.18f)
+                        lineTo(cx + mr * 1.18f, cy)
+                        lineTo(cx, cy + mr * 1.18f)
+                        lineTo(cx - mr * 1.18f, cy)
+                        close()
+                    }
+                    drawPath(outerDiamond, color = lockedTint.second.copy(alpha = 0.72f))
+                    drawPath(outerDiamond, color = accentFaint, style = Stroke(width = 1.2f))
+
+                    drawCircle(
+                        color = Color(0xFFF5F2EB).copy(alpha = 0.14f),
+                        radius = mr * 0.78f,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = Color(0xFFF5F2EB).copy(alpha = 0.40f),
+                        radius = mr * 0.78f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.1f)
+                    )
+                }
+
+                // Crisp geometric question mark centered in medallion
                 Text(
-                    text = if (unlocked) perk.title else "???",
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "?",
+                    fontSize = if (showLabel) 15.sp else 12.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFF5F2EB).copy(alpha = 0.82f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = if (showLabel) (-6).dp else 0.dp)
                 )
+
+                // Soft understated bottom label for Solidex grid
+                if (showLabel) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 5.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.24f))
+                            .padding(horizontal = 7.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "未发现",
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            color = Color(0xFFF5F2EB).copy(alpha = 0.76f),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
@@ -668,125 +802,389 @@ private fun perkPalette(perk: SolitaireRoguelikeEngine.PerkId): PerkPalette {
     return palettes[perk.ordinal % palettes.size]
 }
 
-private fun DrawScope.drawPerkArtwork(seed: Int, accent: Color) {
+private fun perkCenterGlyph(perk: SolitaireRoguelikeEngine.PerkId): String? = when {
+    perk.name.startsWith("RANK_A") || perk.name.startsWith("ACE_") && perk != SolitaireRoguelikeEngine.PerkId.ACE_WRAP -> "A"
+    perk.name.startsWith("RANK_2") || perk.name.startsWith("TWO_") -> "2"
+    perk.name.startsWith("RANK_3") || perk.name.startsWith("THREE_GROWER") || perk.name.startsWith("THREE_RETRIGGER") -> "3"
+    perk.name.startsWith("RANK_4") || perk.name.startsWith("FOUR_GROWER") || perk.name.startsWith("FOUR_RETRIGGER") -> "4"
+    perk.name.startsWith("RANK_5") || perk.name.startsWith("FIVE_GROWER") || perk.name.startsWith("FIVE_RETRIGGER") -> "5"
+    perk.name.startsWith("RANK_6") || perk.name.startsWith("SIX_") -> "6"
+    perk.name.startsWith("RANK_7") || perk.name.startsWith("SEVEN_WONDERS") || perk.name.startsWith("SEVEN_MULT") || perk.name.startsWith("SEVEN_RETRIGGER") -> "7"
+    perk.name.startsWith("RANK_8") || perk.name.startsWith("EIGHT_GROWER") -> "8"
+    perk.name.startsWith("RANK_9") || perk.name.startsWith("NINE_GROWER") -> "9"
+    perk.name.startsWith("RANK_10") || perk.name.startsWith("TEN_") && perk != SolitaireRoguelikeEngine.PerkId.TEN_PLUS -> "10"
+    perk.name.startsWith("JACK_") -> "J"
+    perk.name.startsWith("QUEEN_") -> "Q"
+    perk.name.startsWith("RANK_K") || perk.name.startsWith("KING_") -> "K"
+    perk == SolitaireRoguelikeEngine.PerkId.PAIR_MULTI || perk == SolitaireRoguelikeEngine.PerkId.SHORT_BURST_MULT -> "2"
+    perk == SolitaireRoguelikeEngine.PerkId.THREE_CHAIN_MULT -> "3"
+    perk == SolitaireRoguelikeEngine.PerkId.LONG_CHAIN_PRO || perk == SolitaireRoguelikeEngine.PerkId.CHAIN4_GOLD -> "4"
+    perk == SolitaireRoguelikeEngine.PerkId.HIGH_STACK_CHIPS || perk == SolitaireRoguelikeEngine.PerkId.FIVE_CHAIN_X -> "5"
+    perk == SolitaireRoguelikeEngine.PerkId.ULTRA_CHAIN || perk == SolitaireRoguelikeEngine.PerkId.CHAIN6_GOLD -> "6"
+    perk == SolitaireRoguelikeEngine.PerkId.SEVEN_CHAIN_X -> "7"
+    perk == SolitaireRoguelikeEngine.PerkId.EIGHT_CHAIN -> "8"
+    perk == SolitaireRoguelikeEngine.PerkId.NINE_CHAIN_X -> "9"
+    else -> null
+}
+
+private fun DrawScope.drawPerkArtwork(perk: SolitaireRoguelikeEngine.PerkId, accent: Color) {
     val w = size.width
     val h = size.height
     val cx = w * 0.5f
     val cy = h * 0.5f
     val r = size.minDimension * 0.28f
+    val name = perk.name
+    val cream = Color(0xFFFAF7F0)
+    val darkInk = Color(0xFF1F2422)
 
-    when (seed % 10) {
-        0 -> { // Wax seal circle with crown notch
-            drawCircle(accent, radius = r * 1.15f, center = Offset(cx, cy))
-            drawCircle(Color.Black.copy(alpha = 0.16f), radius = r * 0.85f, center = Offset(cx, cy), style = Stroke(w * 0.04f))
-            val crown = Path().apply {
-                moveTo(cx - r * 0.45f, cy + r * 0.28f)
-                lineTo(cx - r * 0.5f, cy - r * 0.2f)
-                lineTo(cx - r * 0.15f, cy + r * 0.02f)
-                lineTo(cx, cy - r * 0.34f)
-                lineTo(cx + r * 0.15f, cy + r * 0.02f)
-                lineTo(cx + r * 0.5f, cy - r * 0.2f)
-                lineTo(cx + r * 0.45f, cy + r * 0.28f)
+    // Subtle concentric category backdrop halo for role differentiation
+    when (perk.category) {
+        "乘区" -> drawCircle(accent.copy(alpha = 0.20f), radius = r * 1.48f, center = Offset(cx, cy))
+        "复触" -> drawCircle(accent.copy(alpha = 0.24f), radius = r * 1.42f, center = Offset(cx, cy), style = Stroke(width = w * 0.045f))
+        "成长" -> drawLine(
+            color = accent.copy(alpha = 0.26f),
+            start = Offset(cx - r * 1.1f, cy + r * 1.1f),
+            end = Offset(cx + r * 1.1f, cy - r * 1.1f),
+            strokeWidth = w * 0.08f,
+            cap = StrokeCap.Round
+        )
+        "经济" -> drawCircle(Color(0xFFFDE047).copy(alpha = 0.28f), radius = r * 1.44f, center = Offset(cx, cy))
+    }
+
+    when {
+        // 1. Suit Family (shared suit glyph + role accent)
+        name.startsWith("HEART_") || name == "NO_BLACK_BONUS" -> {
+            drawCircle(cream.copy(alpha = 0.90f), radius = r * 1.24f, center = Offset(cx, cy))
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.HEARTS, Color(0xFFEF3455), cx, cy + r * 0.04f, r * 0.84f)
+        }
+        name.startsWith("SPADE_") || name == "NO_RED_BONUS" -> {
+            drawCircle(cream.copy(alpha = 0.90f), radius = r * 1.24f, center = Offset(cx, cy))
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.SPADES, darkInk, cx, cy, r * 0.84f)
+        }
+        name.startsWith("DIAMOND_") -> {
+            drawCircle(cream.copy(alpha = 0.90f), radius = r * 1.24f, center = Offset(cx, cy))
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.DIAMONDS, Color(0xFFEF3455), cx, cy, r * 0.86f)
+        }
+        name.startsWith("CLUB_") -> {
+            drawCircle(cream.copy(alpha = 0.90f), radius = r * 1.24f, center = Offset(cx, cy))
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.CLUBS, darkInk, cx, cy, r * 0.84f)
+        }
+        name == "FOUR_SUITS_X" || name == "SUIT_MIX_MULT" -> {
+            val d = r * 0.54f
+            drawCircle(cream.copy(alpha = 0.92f), radius = r * 1.32f, center = Offset(cx, cy))
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.SPADES, darkInk, cx - d, cy - d, r * 0.42f)
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.HEARTS, Color(0xFFEF3455), cx + d, cy - d, r * 0.42f)
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.DIAMONDS, Color(0xFFEF3455), cx - d, cy + d, r * 0.42f)
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.CLUBS, darkInk, cx + d, cy + d, r * 0.42f)
+        }
+        name == "FLUSH_PAIR_MULT" -> {
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.HEARTS, cream.copy(alpha = 0.72f), cx - r * 0.34f, cy - r * 0.14f, r * 0.68f)
+            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.HEARTS, accent, cx + r * 0.28f, cy + r * 0.16f, r * 0.68f)
+        }
+
+        // 2. Rank Family (crisp shield/medallion behind centered rank text)
+        perkCenterGlyph(perk) != null && !name.contains("CHAIN") && !name.startsWith("PAIR_") && !name.startsWith("SHORT_BURST") && name != "HIGH_STACK_CHIPS" && name != "ULTRA_CHAIN" -> {
+            if (perk.category == "乘区") {
+                val diamond = Path().apply {
+                    moveTo(cx, cy - r * 1.35f)
+                    lineTo(cx + r * 1.25f, cy)
+                    lineTo(cx, cy + r * 1.35f)
+                    lineTo(cx - r * 1.25f, cy)
+                    close()
+                }
+                drawPath(diamond, color = cream.copy(alpha = 0.94f))
+                drawPath(diamond, color = accent, style = Stroke(width = w * 0.055f))
+            } else {
+                drawRoundRect(
+                    color = cream.copy(alpha = 0.95f),
+                    topLeft = Offset(cx - r * 0.96f, cy - r * 1.06f),
+                    size = Size(r * 1.92f, r * 2.12f),
+                    cornerRadius = CornerRadius(r * 0.42f, r * 0.42f)
+                )
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.85f),
+                    topLeft = Offset(cx - r * 0.96f, cy - r * 1.06f),
+                    size = Size(r * 1.92f, r * 2.12f),
+                    cornerRadius = CornerRadius(r * 0.42f, r * 0.42f),
+                    style = Stroke(width = w * 0.045f)
+                )
+            }
+            if (perk.category == "成长") {
+                val up = Path().apply {
+                    moveTo(cx - r * 0.36f, cy - r * 1.22f)
+                    lineTo(cx, cy - r * 1.56f)
+                    lineTo(cx + r * 0.36f, cy - r * 1.22f)
+                }
+                drawPath(up, Color(0xFFFDE047), style = Stroke(w * 0.06f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+
+        // 3. Chain Length & Multi-Table Family (cascading stacked mini-cards!)
+        name.contains("CHAIN") || name.startsWith("PAIR_") || name.startsWith("SHORT_BURST") ||
+            name == "HIGH_STACK_CHIPS" || name == "ULTRA_CHAIN" || name == "COMBO_GROWER" ||
+            name == "BIG_TABLE" || name == "TRIPLE_TABLE" || name == "FULL_HOUSE_FEEL" -> {
+            val layers = when {
+                name.contains("NINE") -> 4
+                name.contains("EIGHT") || name.contains("SEVEN") -> 4
+                name.contains("SIX") || name == "ULTRA_CHAIN" || name.contains("FIVE") || name == "HIGH_STACK_CHIPS" -> 3
+                else -> 3
+            }
+            for (i in 0 until layers) {
+                val frac = i - (layers - 1) * 0.5f
+                val ox = frac * r * 0.32f
+                val oy = frac * r * 0.34f
+                val fill = if (i == layers - 1) cream else accent.copy(alpha = 0.55f + 0.16f * i)
+                drawRoundRect(
+                    color = fill,
+                    topLeft = Offset(cx - r * 0.68f + ox, cy - r * 0.88f + oy),
+                    size = Size(r * 1.36f, r * 1.76f),
+                    cornerRadius = CornerRadius(r * 0.24f, r * 0.24f)
+                )
+            }
+        }
+
+        // 4. Red / Black / Color-Flip Family
+        name.startsWith("RED_") -> {
+            drawCircle(Color(0xFFEF3455), radius = r * 1.18f, center = Offset(cx, cy))
+            drawCircle(Color.White.copy(alpha = 0.82f), radius = r * 0.52f, center = Offset(cx, cy))
+        }
+        name.startsWith("BLACK_") -> {
+            drawCircle(Color(0xFF1C1F21), radius = r * 1.18f, center = Offset(cx, cy))
+            drawCircle(accent, radius = r * 0.52f, center = Offset(cx, cy))
+        }
+        name == "RAINBOW_MULT" || name.startsWith("FLIP_") || name == "COLOR_FLIP_CHIPS" -> {
+            drawCircle(Color(0xFFEF3455), radius = r * 1.16f, center = Offset(cx, cy))
+            drawArc(
+                color = Color(0xFF1C1F21),
+                startAngle = 45f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(cx - r * 1.16f, cy - r * 1.16f),
+                size = Size(r * 2.32f, r * 2.32f)
+            )
+            drawCircle(Color(0xFFFDE047), radius = r * 0.56f, center = Offset(cx, cy), style = Stroke(width = w * 0.07f))
+        }
+
+        // 5. Parity / Range / Prime Family
+        name.startsWith("EVEN_") -> {
+            drawRoundRect(cream, Offset(cx - r * 0.92f, cy - r * 0.92f), Size(r * 1.84f, r * 1.84f), CornerRadius(r * 0.34f, r * 0.34f))
+            val d = r * 0.42f
+            listOf(Offset(cx - d, cy - d), Offset(cx + d, cy - d), Offset(cx - d, cy + d), Offset(cx + d, cy + d))
+                .forEach { drawCircle(Color(0xFF0EA5E9), r * 0.2f, it) }
+        }
+        name.startsWith("ODD_") -> {
+            drawRoundRect(cream, Offset(cx - r * 0.92f, cy - r * 0.92f), Size(r * 1.84f, r * 1.84f), CornerRadius(r * 0.34f, r * 0.34f))
+            val d = r * 0.44f
+            listOf(Offset(cx - d, cy - d), Offset(cx, cy), Offset(cx + d, cy + d))
+                .forEach { drawCircle(Color(0xFFDC2626), r * 0.2f, it) }
+        }
+        name == "PRIME_MULT" -> {
+            val star = Path().apply {
+                for (i in 0 until 10) {
+                    val rad = if (i % 2 == 0) r * 1.24f else r * 0.52f
+                    val a = (-90 + i * 36) * PI / 180.0
+                    val sx = cx + (cos(a) * rad).toFloat()
+                    val sy = cy + (sin(a) * rad).toFloat()
+                    if (i == 0) moveTo(sx, sy) else lineTo(sx, sy)
+                }
                 close()
             }
-            drawPath(crown, Color.White.copy(alpha = 0.92f))
+            drawPath(star, accent)
+            drawCircle(cream, radius = r * 0.28f, center = Offset(cx, cy))
         }
-        1 -> { // Rising chart & coins
-            drawRoundRect(
-                Color.White.copy(alpha = 0.92f),
-                topLeft = Offset(cx - r * 1.0f, cy - r * 0.72f),
-                size = Size(r * 2.0f, r * 1.35f),
-                cornerRadius = CornerRadius(4f, 4f)
-            )
-            val line = Path().apply {
-                moveTo(cx - r * 0.75f, cy + r * 0.35f)
-                lineTo(cx - r * 0.2f, cy + r * 0.0f)
-                lineTo(cx + r * 0.25f, cy + r * 0.18f)
-                lineTo(cx + r * 0.75f, cy - r * 0.45f)
+        name.startsWith("LOW_") || name == "MIDDLE_CORE" || name.startsWith("HIGH_RUN") || name == "TEN_PLUS" -> {
+            val heights = when {
+                name.startsWith("LOW_") -> listOf(1.1f, 0.72f, 0.42f)
+                name == "MIDDLE_CORE" -> listOf(0.55f, 1.15f, 0.55f)
+                else -> listOf(0.45f, 0.80f, 1.22f)
             }
-            drawPath(line, Color(0xFFEF4444), style = Stroke(w * 0.06f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawCircle(Color(0xFFFACC15), radius = r * 0.32f, center = Offset(cx + r * 0.55f, cy + r * 0.55f))
+            val bw = r * 0.48f
+            heights.forEachIndexed { idx, hf ->
+                val bh = r * 1.25f * hf
+                val bx = cx + (idx - 1) * (bw + r * 0.16f) - bw * 0.5f
+                drawRoundRect(
+                    color = if (hf > 1.0f) accent else cream.copy(alpha = 0.86f),
+                    topLeft = Offset(bx, cy + r * 0.68f - bh),
+                    size = Size(bw, bh),
+                    cornerRadius = CornerRadius(4f, 4f)
+                )
+            }
         }
-        2 -> { // Firework starburst
+
+        // 6. Royal / Boss Family (geometric crown!)
+        name.startsWith("ROYAL_") || name.startsWith("BOSS_") || name.startsWith("FACE_") -> {
+            val crown = Path().apply {
+                moveTo(cx - r * 1.02f, cy + r * 0.62f)
+                lineTo(cx - r * 1.10f, cy - r * 0.46f)
+                lineTo(cx - r * 0.36f, cy + r * 0.04f)
+                lineTo(cx, cy - r * 0.78f)
+                lineTo(cx + r * 0.36f, cy + r * 0.04f)
+                lineTo(cx + r * 1.10f, cy - r * 0.46f)
+                lineTo(cx + r * 1.02f, cy + r * 0.62f)
+                close()
+            }
+            drawPath(crown, Color(0xFFFDE047))
+            drawCircle(Color(0xFFDC2626), radius = r * 0.18f, center = Offset(cx, cy + r * 0.24f))
+        }
+
+        // 7. Head / Tail / First / Last Card Family
+        name.startsWith("HEAD_") || name.startsWith("FIRST_") || name.startsWith("TAIL_") || name.startsWith("LAST_") -> {
+            val isFirst = name.startsWith("HEAD_") || name.startsWith("FIRST_")
+            drawRoundRect(
+                color = if (isFirst) accent else cream.copy(alpha = 0.48f),
+                topLeft = Offset(cx - r * 0.92f, cy - r * 0.82f),
+                size = Size(r * 1.05f, r * 1.48f),
+                cornerRadius = CornerRadius(r * 0.22f, r * 0.22f)
+            )
+            drawRoundRect(
+                color = if (!isFirst) accent else cream.copy(alpha = 0.48f),
+                topLeft = Offset(cx - r * 0.12f, cy - r * 0.56f),
+                size = Size(r * 1.05f, r * 1.48f),
+                cornerRadius = CornerRadius(r * 0.22f, r * 0.22f)
+            )
+        }
+
+        // 8. Empty Slot / Deck / Waste / Rule Family
+        name.startsWith("EMPTY_COL") || name == "ANY_ON_EMPTY" || name == "EXTRA_PERK_SLOT" -> {
+            drawRoundRect(
+                color = cream.copy(alpha = 0.92f),
+                topLeft = Offset(cx - r * 0.86f, cy - r * 1.06f),
+                size = Size(r * 1.72f, r * 2.12f),
+                cornerRadius = CornerRadius(r * 0.28f, r * 0.28f),
+                style = Stroke(width = w * 0.065f)
+            )
+            drawLine(accent, Offset(cx - r * 0.42f, cy), Offset(cx + r * 0.42f, cy), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+            drawLine(accent, Offset(cx, cy - r * 0.42f), Offset(cx, cy + r * 0.42f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+        }
+        name == "STOCK_CHIPS" || name == "WASTE_CHIPS" || name == "LUCKY_DRAW" || name == "CHEAP_REROLL" -> {
+            drawArc(cream, startAngle = -45f, sweepAngle = 250f, useCenter = false, topLeft = Offset(cx - r * 0.95f, cy - r * 0.95f), size = Size(r * 1.9f, r * 1.9f), style = Stroke(w * 0.09f, cap = StrokeCap.Round))
+            val tip = Path().apply {
+                moveTo(cx + r * 0.55f, cy - r * 1.15f)
+                lineTo(cx + r * 0.98f, cy - r * 0.52f)
+                lineTo(cx + r * 0.28f, cy - r * 0.50f)
+                close()
+            }
+            drawPath(tip, accent)
+        }
+        name == "ACE_WRAP" -> {
+            drawCircle(accent, radius = r * 0.58f, center = Offset(cx - r * 0.52f, cy), style = Stroke(w * 0.085f))
+            drawCircle(cream, radius = r * 0.58f, center = Offset(cx + r * 0.52f, cy), style = Stroke(w * 0.085f))
+        }
+
+        // 9. Totem / Shield / Glass / Echo Family
+        name == "TOTEM_RETRIGGER" || name == "ECHO_CARD_X" -> {
+            drawCircle(accent.copy(alpha = 0.42f), radius = r * 1.25f, center = Offset(cx, cy), style = Stroke(w * 0.06f))
+            drawCircle(accent.copy(alpha = 0.78f), radius = r * 0.80f, center = Offset(cx, cy), style = Stroke(w * 0.065f))
+            drawCircle(cream, radius = r * 0.34f, center = Offset(cx, cy))
+        }
+        name == "IRON_CARD_X" -> {
+            val shield = Path().apply {
+                moveTo(cx, cy - r * 1.12f)
+                lineTo(cx + r * 0.92f, cy - r * 0.68f)
+                lineTo(cx + r * 0.82f, cy + r * 0.25f)
+                lineTo(cx, cy + r * 1.18f)
+                lineTo(cx - r * 0.82f, cy + r * 0.25f)
+                lineTo(cx - r * 0.92f, cy - r * 0.68f)
+                close()
+            }
+            drawPath(shield, accent)
+            drawPath(shield, cream, style = Stroke(w * 0.055f, join = StrokeJoin.Round))
+        }
+        name == "TOTEM_CHIPS" -> {
+            val gem = Path().apply {
+                moveTo(cx, cy - r * 1.22f)
+                lineTo(cx + r * 0.95f, cy)
+                lineTo(cx, cy + r * 1.22f)
+                lineTo(cx - r * 0.95f, cy)
+                close()
+            }
+            drawPath(gem, accent)
+            drawPath(gem, cream, style = Stroke(w * 0.055f))
+        }
+
+        // 10. Economy / Coins / Stage / Clutch Family
+        name.contains("GOLD") || name.startsWith("RICH_") || name == "MIDAS_TOUCH" ||
+            name == "THRIFT_BONUS" || name == "STAGE_PAYDAY" || name == "SHOP_DISCOUNT" -> {
+            drawCircle(Color(0xFFFDE047), radius = r * 1.06f, center = Offset(cx, cy))
+            drawCircle(Color(0xFFB45309).copy(alpha = 0.65f), radius = r * 0.78f, center = Offset(cx, cy), style = Stroke(w * 0.055f))
+            val d = Path().apply {
+                moveTo(cx, cy - r * 0.42f)
+                lineTo(cx + r * 0.34f, cy)
+                lineTo(cx, cy + r * 0.42f)
+                lineTo(cx - r * 0.34f, cy)
+                close()
+            }
+            drawPath(d, Color(0xFFB45309).copy(alpha = 0.82f))
+        }
+        name == "STAGE_GROWER" || name == "EXTRA_HAND" || name == "START_FULL_HAND" -> {
+            val up = Path().apply {
+                moveTo(cx - r * 0.86f, cy + r * 0.35f)
+                lineTo(cx, cy - r * 0.78f)
+                lineTo(cx + r * 0.86f, cy + r * 0.35f)
+            }
+            drawPath(up, cream, style = Stroke(w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawLine(accent, Offset(cx, cy - r * 0.55f), Offset(cx, cy + r * 0.95f), strokeWidth = w * 0.10f, cap = StrokeCap.Round)
+        }
+        else -> {
+            // Clutch / Underdog / Overkill / Perk count sunburst emblem
             for (i in 0 until 8) {
                 val a = (i * 45.0) * PI / 180.0
                 drawLine(
                     color = accent,
                     start = Offset(cx, cy),
-                    end = Offset(cx + (cos(a) * r * 1.25f).toFloat(), cy + (sin(a) * r * 1.25f).toFloat()),
-                    strokeWidth = w * 0.055f,
+                    end = Offset(cx + (cos(a) * r * 1.22f).toFloat(), cy + (sin(a) * r * 1.22f).toFloat()),
+                    strokeWidth = w * 0.06f,
                     cap = StrokeCap.Round
                 )
             }
-            drawCircle(Color.White, radius = r * 0.32f, center = Offset(cx, cy))
+            drawCircle(cream, radius = r * 0.36f, center = Offset(cx, cy))
         }
-        3 -> { // Diamond ring
-            drawCircle(accent, radius = r * 0.85f, center = Offset(cx, cy + r * 0.18f), style = Stroke(w * 0.1f))
-            val gem = Path().apply {
-                moveTo(cx, cy - r * 1.05f)
-                lineTo(cx + r * 0.5f, cy - r * 0.55f)
-                lineTo(cx, cy - r * 0.2f)
-                lineTo(cx - r * 0.5f, cy - r * 0.55f)
+    }
+
+    // Top-right mini role badge so cards inside the same family clearly differ by effect type
+    drawPerkRoleBadge(perk.category, w * 0.82f, h * 0.15f, (w * 0.075f).coerceAtLeast(3.2f))
+}
+
+private fun DrawScope.drawPerkRoleBadge(category: String, bx: Float, by: Float, br: Float) {
+    val badgeCol = Color.White.copy(alpha = 0.88f)
+    val sw = (br * 0.42f).coerceAtLeast(1.4f)
+    when (category) {
+        "倍率" -> {
+            drawLine(badgeCol, Offset(bx - br, by), Offset(bx + br, by), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(badgeCol, Offset(bx, by - br), Offset(bx, by + br), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        "乘区" -> {
+            val d = br * 0.82f
+            drawLine(Color(0xFFFDE047), Offset(bx - d, by - d), Offset(bx + d, by + d), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(Color(0xFFFDE047), Offset(bx + d, by - d), Offset(bx - d, by + d), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        "成长" -> {
+            val up = Path().apply {
+                moveTo(bx - br * 0.85f, by + br * 0.45f)
+                lineTo(bx, by - br * 0.65f)
+                lineTo(bx + br * 0.85f, by + br * 0.45f)
+            }
+            drawPath(up, Color(0xFF4ADE80), style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        "复触" -> {
+            drawCircle(badgeCol, radius = br * 0.9f, center = Offset(bx, by), style = Stroke(sw * 0.8f))
+            drawCircle(badgeCol, radius = br * 0.35f, center = Offset(bx, by))
+        }
+        "经济" -> {
+            drawCircle(Color(0xFFFDE047), radius = br * 0.85f, center = Offset(bx, by))
+        }
+        "规则" -> {
+            val d = Path().apply {
+                moveTo(bx, by - br)
+                lineTo(bx + br, by)
+                lineTo(bx, by + br)
+                lineTo(bx - br, by)
                 close()
             }
-            drawPath(gem, Color.White)
+            drawPath(d, badgeCol, style = Stroke(sw * 0.85f))
         }
-        4 -> { // Four-leaf clover
-            val off = r * 0.48f
-            drawCircle(accent, radius = r * 0.52f, center = Offset(cx - off, cy - off * 0.8f))
-            drawCircle(accent, radius = r * 0.52f, center = Offset(cx + off, cy - off * 0.8f))
-            drawCircle(accent, radius = r * 0.52f, center = Offset(cx - off, cy + off * 0.6f))
-            drawCircle(accent, radius = r * 0.52f, center = Offset(cx + off, cy + off * 0.6f))
-            drawLine(accent, Offset(cx, cy + r * 0.5f), Offset(cx + r * 0.25f, cy + r * 1.35f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
-        }
-        5 -> { // Bold flaming spade / emblem
-            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.SPADES, accent, cx, cy + r * 0.15f, r * 0.9f)
-            drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.22f, center = Offset(cx, cy + r * 0.15f))
-        }
-        6 -> { // Dice face
-            drawRoundRect(
-                Color.White,
-                topLeft = Offset(cx - r * 0.95f, cy - r * 0.95f),
-                size = Size(r * 1.9f, r * 1.9f),
-                cornerRadius = CornerRadius(r * 0.35f, r * 0.35f)
-            )
-            val dotR = r * 0.18f
-            listOf(
-                Offset(cx - r * 0.45f, cy - r * 0.45f),
-                Offset(cx + r * 0.45f, cy + r * 0.45f),
-                Offset(cx, cy),
-                Offset(cx + r * 0.45f, cy - r * 0.45f),
-                Offset(cx - r * 0.45f, cy + r * 0.45f)
-            ).forEach { drawCircle(Color(0xFFDC2626), dotR, it) }
-        }
-        7 -> { // Rainbow target wheel
-            val colors = listOf(Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFA855F7))
-            colors.forEachIndexed { idx, c ->
-                drawCircle(
-                    color = c,
-                    radius = r * (1.25f - idx * 0.22f),
-                    center = Offset(cx, cy)
-                )
-            }
-            drawCircle(Color.White, radius = r * 0.22f, center = Offset(cx, cy))
-        }
-        8 -> { // Twin diagonal cards
-            drawRoundRect(
-                Color.White.copy(alpha = 0.55f),
-                topLeft = Offset(cx - r * 0.95f, cy - r * 0.85f),
-                size = Size(r * 1.15f, r * 1.55f),
-                cornerRadius = CornerRadius(6f, 6f)
-            )
-            drawRoundRect(
-                accent,
-                topLeft = Offset(cx - r * 0.2f, cy - r * 0.6f),
-                size = Size(r * 1.15f, r * 1.55f),
-                cornerRadius = CornerRadius(6f, 6f)
-            )
-        }
-        else -> { // Royal sunburst crown
-            drawCircle(accent.copy(alpha = 0.28f), radius = r * 1.25f, center = Offset(cx, cy))
-            drawSuitGlyph(SolitaireRoguelikeEngine.Suit.HEARTS, accent, cx, cy, r * 0.92f)
+        else -> {
+            drawCircle(badgeCol, radius = br * 0.72f, center = Offset(bx, by))
         }
     }
 }
@@ -916,3 +1314,251 @@ internal fun DrawScope.drawSuitGlyph(
         }
     }
 }
+
+/**
+ * Collectible flat-geometric card poster for every PowerItemType so Shop items match
+ * the exact vertical card silhouette and craft of SolitairePerkArtCard.
+ */
+@Composable
+internal fun SolitairePowerItemArtCard(
+    item: SolitaireRoguelikeEngine.PowerItemType,
+    dimmed: Boolean = false,
+    cornerRadius: Dp = 8.dp,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val (topCol, botCol, accentCol) = when (item) {
+        SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP ->
+            Triple(Color(0xFFEF3455), Color(0xFF1F2422), Color(0xFFFDE047))
+        SolitaireRoguelikeEngine.PowerItemType.RANK_UP ->
+            Triple(Color(0xFF10B981), Color(0xFF047857), Color(0xFFFFFBEB))
+        SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN ->
+            Triple(Color(0xFFF97316), Color(0xFFC2410C), Color(0xFFFFFBEB))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD ->
+            Triple(Color(0xFFF59E0B), Color(0xFFB45309), Color(0xFFFEF08A))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS ->
+            Triple(Color(0xFF38BDF8), Color(0xFF0369A1), Color(0xFFE0F2FE))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO ->
+            Triple(Color(0xFFA855F7), Color(0xFF6B21A8), Color(0xFFF3E8FF))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON ->
+            Triple(Color(0xFF64748B), Color(0xFF334155), Color(0xFFE2E8F0))
+        SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE ->
+            Triple(Color(0xFF6366F1), Color(0xFF3730A3), Color(0xFFE0E7FF))
+    }
+    val alphaMul = if (dimmed) 0.56f else 1f
+
+    Box(
+        modifier = modifier
+            .shadow(if (dimmed) 0.dp else 3.dp, shape)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        topCol.copy(alpha = alphaMul),
+                        botCol.copy(alpha = alphaMul)
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(120f, 180f)
+                )
+            )
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (dimmed) 0.18f else 0.30f),
+                shape = shape
+            )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val r = minOf(w, h) * 0.27f
+            val strokeW = (w * 0.085f).coerceAtLeast(3f)
+
+            when (item) {
+                SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
+                    // Split diagonal red/black card emblem + bright swap ring
+                    val half = Path().apply {
+                        moveTo(w, 0f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(half, color = Color(0xFF1C1F21).copy(alpha = alphaMul))
+                    drawCircle(
+                        color = accentCol.copy(alpha = alphaMul),
+                        radius = r * 1.15f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = strokeW * 0.85f)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.90f * alphaMul),
+                        radius = r * 0.42f,
+                        center = Offset(cx, cy)
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
+                    // Crisp stacked upward chevrons
+                    for (i in 0..1) {
+                        val yOff = if (i == 0) -r * 0.45f else r * 0.35f
+                        val chev = Path().apply {
+                            moveTo(cx - r * 0.95f, cy + yOff + r * 0.42f)
+                            lineTo(cx, cy + yOff - r * 0.48f)
+                            lineTo(cx + r * 0.95f, cy + yOff + r * 0.42f)
+                        }
+                        drawPath(
+                            chev,
+                            color = accentCol.copy(alpha = (if (i == 0) 0.95f else 0.55f) * alphaMul),
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                }
+                SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
+                    // Crisp stacked downward chevrons
+                    for (i in 0..1) {
+                        val yOff = if (i == 0) r * 0.45f else -r * 0.35f
+                        val chev = Path().apply {
+                            moveTo(cx - r * 0.95f, cy + yOff - r * 0.42f)
+                            lineTo(cx, cy + yOff + r * 0.48f)
+                            lineTo(cx + r * 0.95f, cy + yOff - r * 0.42f)
+                        }
+                        drawPath(
+                            chev,
+                            color = accentCol.copy(alpha = (if (i == 0) 0.95f else 0.55f) * alphaMul),
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD -> {
+                    // Golden seal coin with diamond cutout
+                    drawCircle(
+                        color = accentCol.copy(alpha = alphaMul),
+                        radius = r * 1.18f,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = Color(0xFFB45309).copy(alpha = 0.55f * alphaMul),
+                        radius = r * 0.85f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.2f)
+                    )
+                    val d = Path().apply {
+                        moveTo(cx, cy - r * 0.48f)
+                        lineTo(cx + r * 0.40f, cy)
+                        lineTo(cx, cy + r * 0.48f)
+                        lineTo(cx - r * 0.40f, cy)
+                        close()
+                    }
+                    drawPath(d, color = Color(0xFFB45309).copy(alpha = 0.82f * alphaMul))
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> {
+                    // Faceted translucent glass crystal prism
+                    val crystal = Path().apply {
+                        moveTo(cx, cy - r * 1.32f)
+                        lineTo(cx + r * 0.96f, cy)
+                        lineTo(cx, cy + r * 1.32f)
+                        lineTo(cx - r * 0.96f, cy)
+                        close()
+                    }
+                    drawPath(crystal, color = accentCol.copy(alpha = 0.82f * alphaMul))
+                    drawPath(
+                        crystal,
+                        color = Color.White.copy(alpha = 0.92f * alphaMul),
+                        style = Stroke(width = 2.2f)
+                    )
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.72f * alphaMul),
+                        start = Offset(cx - r * 0.48f, cy - r * 0.48f),
+                        end = Offset(cx + r * 0.25f, cy - r * 0.05f),
+                        strokeWidth = 2.5f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> {
+                    // Concentric echo ripple rings
+                    drawCircle(
+                        color = accentCol.copy(alpha = 0.34f * alphaMul),
+                        radius = r * 1.36f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = strokeW * 0.55f)
+                    )
+                    drawCircle(
+                        color = accentCol.copy(alpha = 0.65f * alphaMul),
+                        radius = r * 0.88f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = strokeW * 0.68f)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.92f * alphaMul),
+                        radius = r * 0.36f,
+                        center = Offset(cx, cy)
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> {
+                    // Bold geometric shield emblem
+                    val shield = Path().apply {
+                        moveTo(cx, cy - r * 1.18f)
+                        lineTo(cx + r * 0.98f, cy - r * 0.72f)
+                        lineTo(cx + r * 0.86f, cy + r * 0.28f)
+                        lineTo(cx, cy + r * 1.24f)
+                        lineTo(cx - r * 0.86f, cy + r * 0.28f)
+                        lineTo(cx - r * 0.98f, cy - r * 0.72f)
+                        close()
+                    }
+                    drawPath(shield, color = accentCol.copy(alpha = 0.88f * alphaMul))
+                    drawPath(
+                        shield,
+                        color = Color.White.copy(alpha = 0.92f * alphaMul),
+                        style = Stroke(width = 2.2f, join = StrokeJoin.Round)
+                    )
+                    drawLine(
+                        color = Color(0xFF334155).copy(alpha = 0.45f * alphaMul),
+                        start = Offset(cx, cy - r * 0.72f),
+                        end = Offset(cx, cy + r * 0.82f),
+                        strokeWidth = 2.5f
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> {
+                    // Clean twin recycle arcs
+                    drawArc(
+                        color = accentCol.copy(alpha = 0.92f * alphaMul),
+                        startAngle = -55f,
+                        sweepAngle = 145f,
+                        useCenter = false,
+                        topLeft = Offset(cx - r, cy - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = strokeW * 0.82f, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = accentCol.copy(alpha = 0.65f * alphaMul),
+                        startAngle = 125f,
+                        sweepAngle = 145f,
+                        useCenter = false,
+                        topLeft = Offset(cx - r, cy - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = strokeW * 0.82f, cap = StrokeCap.Round)
+                    )
+                }
+            }
+        }
+
+        // Tiny top corner dot markers matching SolitairePerkArtCard
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(4.dp)
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.72f * alphaMul))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.72f * alphaMul))
+        )
+    }
+}
+
