@@ -34,7 +34,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1230,22 +1229,6 @@ internal fun SolitaireDeckViewerDialog(
                             text = "牌库 ${run.stock.size} · 废牌 ${run.waste.size} · 牌桌 ${run.tableau.sumOf { it.size }} · 暂存 ${run.holdCards.size}",
                             fontSize = 11.sp,
                             color = SolitaireDialogMutedInk
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(SolitaireDialogChipSoft)
-                            .border(0.8.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "关闭",
-                            tint = SolitaireDialogInkDark,
-                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }

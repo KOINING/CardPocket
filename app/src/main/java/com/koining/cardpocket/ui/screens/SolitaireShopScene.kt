@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -759,14 +761,12 @@ private fun ShopOfferDetailDialog(
     val ribbonColor = if (isTotemItem) Color(0xFF7E22CE) else Color(0xFF0F766E)
     val categoryLabel = if (isTotemItem) "图腾" else "消耗道具"
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(80f)
+            .background(Color.Black.copy(alpha = 0.72f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -877,18 +877,26 @@ private fun ShopOfferDetailDialog(
                     textAlign = TextAlign.Center
                 )
 
-                // Action Row: Lock + Buy
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!offer.purchased) {
+            }
+
+            // Unified bottom floating pill bar matching the skill card inspector overlay
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 12.dp, bottom = 36.dp),
+                horizontalArrangement = if (!offer.purchased) Arrangement.SpaceBetween else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!offer.purchased) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             modifier = Modifier
-                                .height(42.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -903,7 +911,7 @@ private fun ShopOfferDetailDialog(
                                     shape = CircleShape
                                 )
                                 .clickable(onClick = onToggleLock)
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -915,76 +923,72 @@ private fun ShopOfferDetailDialog(
                             )
                             Text(
                                 text = if (offer.locked) "已锁定" else "锁定 $nextLockCost",
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (offer.locked) SolitaireGlowYellow else Color.White
                             )
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    offer.purchased -> Color(0xFF065F46)
-                                    affordable -> SolitaireInkDark
-                                    else -> Color.White.copy(alpha = 0.14f)
-                                }
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = when {
-                                    offer.purchased -> Color(0xFF34D399)
-                                    affordable -> SolitaireGlowYellow
-                                    else -> Color.White.copy(alpha = 0.24f)
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (affordable) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (affordable) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.14f),
+                                    CircleShape
+                                )
+                                .clickable(enabled = affordable, onClick = onBuy)
+                                .padding(horizontal = 20.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    blockedBySlotFull -> "槽位已满"
+                                    coins < offer.cost -> "金币不足"
+                                    else -> "购买"
                                 },
-                                shape = CircleShape
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (affordable) Color.White else Color.White.copy(alpha = 0.48f)
                             )
-                            .clickable(enabled = affordable, onClick = onBuy),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = when {
-                                offer.purchased -> "已购入"
-                                blockedBySlotFull -> "技能槽已满"
-                                coins < offer.cost -> "金币不足 (${offer.cost})"
-                                else -> "购买 (${offer.cost} 金币)"
-                            },
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = when {
-                                offer.purchased -> Color(0xFFA7F3D0)
-                                affordable -> SolitaireGlowYellow
-                                else -> Color.White.copy(alpha = 0.62f)
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(if (affordable) SolitaireGlowYellow else Color.White.copy(alpha = 0.24f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${offer.cost}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = SolitaireInkDark
+                                )
                             }
-                        )
+                        }
                     }
                 }
-            }
-
-            // Bottom Close Pill matching 10782.jpg
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 30.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "关闭",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 24.dp, vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "关闭",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
-    }
 }
 
 @Composable
