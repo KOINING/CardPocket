@@ -797,7 +797,7 @@ private fun perkCenterGlyph(perk: SolitaireRoguelikeEngine.PerkId): String? = wh
     perk.name.startsWith("RANK_4") || perk.name.startsWith("FOUR_GROWER") || perk.name.startsWith("FOUR_RETRIGGER") -> "4"
     perk.name.startsWith("RANK_5") || perk.name.startsWith("FIVE_GROWER") || perk.name.startsWith("FIVE_RETRIGGER") -> "5"
     perk.name.startsWith("RANK_6") || perk.name.startsWith("SIX_") -> "6"
-    perk.name.startsWith("RANK_7") || perk.name.startsWith("SEVEN_WONDERS") || perk.name.startsWith("SEVEN_MULT") || perk.name.startsWith("SEVEN_RETRIGGER") -> "7"
+    perk.name.startsWith("RANK_7") || perk.name.startsWith("SEVEN_") -> "7"
     perk.name.startsWith("RANK_8") || perk.name.startsWith("EIGHT_GROWER") -> "8"
     perk.name.startsWith("RANK_9") || perk.name.startsWith("NINE_GROWER") -> "9"
     perk.name.startsWith("RANK_10") || perk.name.startsWith("TEN_") && perk != SolitaireRoguelikeEngine.PerkId.TEN_PLUS -> "10"

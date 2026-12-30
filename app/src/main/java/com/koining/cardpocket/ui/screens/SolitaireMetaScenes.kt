@@ -428,11 +428,14 @@ internal fun SolitaireUpgradesScene(
 @Composable
 internal fun SolitaireAchievementsScene(
     meta: SolitaireRoguelikeEngine.MetaProgress,
+    classicStats: com.koining.cardpocket.data.ClassicSolitaireEngine.Stats = com.koining.cardpocket.data.ClassicSolitaireEngine.Stats(),
     feltTopColor: Color,
     onBack: () -> Unit
 ) {
     val filters = listOf("全部", "已解锁", "未解锁")
-    val categories = listOf("全部", "闯关", "连链", "高分", "收集", "经济")
+    val categories = listOf("全部", "闯关", "连链", "高分", "收集", "经济", "经典")
+    val recordModes = listOf("奇旅", "每日", "经典")
+    var selectedRecordMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("奇旅") }
     var selectedFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
     var selectedCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
 
@@ -561,6 +564,76 @@ internal fun SolitaireAchievementsScene(
                     .stableStatusBarsPadding()
                     .height(136.dp)
             )
+
+            // Local personal records card filterable by mode (奇旅 / 每日 / 经典)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.24f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "个人最佳纪录",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        recordModes.forEach { mode ->
+                            val active = selectedRecordMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.12f))
+                                    .clickable { selectedRecordMode = mode }
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = mode,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (selectedRecordMode) {
+                        "奇旅" -> {
+                            RecordStatTile("最高关卡", "第 ${meta.bestStage} 关", Modifier.weight(1f))
+                            RecordStatTile("单轮最高", SolitaireRoguelikeEngine.formatScore(meta.bestSingleScore), Modifier.weight(1f))
+                            RecordStatTile("最长牌链", "${meta.bestChainLength} 连", Modifier.weight(1f))
+                        }
+                        "每日" -> {
+                            val dailyBestStage = meta.recentRuns.filter { it.isDaily }.maxOfOrNull { it.stage } ?: 0
+                            RecordStatTile("最高分", SolitaireRoguelikeEngine.formatScore(meta.dailyBestScore), Modifier.weight(1f))
+                            RecordStatTile("最高关卡", if (dailyBestStage > 0) "第 $dailyBestStage 关" else "—", Modifier.weight(1f))
+                            RecordStatTile("连续打卡", "${meta.dailyStreak} 天", Modifier.weight(1f))
+                        }
+                        else -> {
+                            val bestTime = if (classicStats.bestTimeSec in 1 until Int.MAX_VALUE) {
+                                String.format(java.util.Locale.US, "%d:%02d", classicStats.bestTimeSec / 60, classicStats.bestTimeSec % 60)
+                            } else "—"
+                            val bestMoves = if (classicStats.fewestMoves > 0) "${classicStats.fewestMoves} 步" else "—"
+                            RecordStatTile("总胜场", "${classicStats.wins} 胜", Modifier.weight(1f))
+                            RecordStatTile("最短用时", bestTime, Modifier.weight(1f))
+                            RecordStatTile("最少步数", bestMoves, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
 
             if (filtered.isEmpty()) {
                 Box(
@@ -792,3 +865,31 @@ private fun UpgradeCardRow(
         }
     }
 }
+
+@Composable
+private fun RecordStatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Black,
+            color = SolitaireGlowYellow,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.72f),
+            maxLines = 1
+        )
+    }
+}
+

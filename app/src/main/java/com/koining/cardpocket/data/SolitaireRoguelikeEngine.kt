@@ -245,7 +245,9 @@ object SolitaireRoguelikeEngine {
         HEART_GOLD("红心馈赠", "每满 2 张红心结算 +1 金币", 6, "经济"),
         SPADE_GOLD("黑桃掠夺", "每满 2 张黑桃结算 +1 金币", 6, "经济"),
         STAGE_PAYDAY("发薪日", "每次通关额外发放 +5 金币", 7, "经济"),
-        BOSS_BOUNTY("弑王赏金", "击败国王挑战额外 +10 金币", 8, "经济")
+        BOSS_BOUNTY("弑王赏金", "击败国王挑战额外 +10 金币", 8, "经济"),
+        SEVEN_CROWN("七星乘区", "链内包含 7 时乘区 ×1.35", 8, "乘区"),
+        SEVEN_GOLD("七福临门", "每结算 1 张 7 额外 +1 金币", 7, "经济")
     }
 
     @Serializable
@@ -387,7 +389,9 @@ object SolitaireRoguelikeEngine {
         val bossesDefeated: Int = 0,
         val limitReshuffles: Boolean = false,
         val reshufflesUsedThisStage: Int = 0,
-        val lastStageReward: StageRewardBreakdown? = null
+        val lastStageReward: StageRewardBreakdown? = null,
+        val isEndless: Boolean = false,
+        val honorCleared18: Boolean = false
     )
 
     @Serializable
@@ -423,15 +427,25 @@ object SolitaireRoguelikeEngine {
         return cards.shuffled(random) to id
     }
 
+    const val MAX_FINITE_SCORE: Double = 1.0e18
+
     fun targetScoreForStage(stage: Int): Double {
-        val base = when (stage) {
+        val safeStage = stage.coerceAtLeast(1)
+        val raw = when (safeStage) {
             1 -> 180.0
             2 -> 340.0
             3 -> 620.0
-            else -> 620.0 * Math.pow(1.48, (stage - 3).toDouble())
+            else -> 620.0 * Math.pow(1.48, (safeStage - 3).toDouble())
         }
-        val rounded = (base / 10.0).roundToLong() * 10L
-        return rounded.coerceAtLeast(100L).toDouble()
+        if (!raw.isFinite() || raw >= MAX_FINITE_SCORE) {
+            return MAX_FINITE_SCORE
+        }
+        return if (raw > 1.0e15) {
+            floor(raw / 1000.0) * 1000.0
+        } else {
+            val rounded = (raw / 10.0).roundToLong() * 10L
+            rounded.coerceAtLeast(100L).toDouble()
+        }
     }
 
     fun kingChallengeForStage(stage: Int, random: Random = Random.Default): KingChallenge? {
@@ -957,6 +971,10 @@ object SolitaireRoguelikeEngine {
                 flatMult += 0.8
                 triggered.add(PerkId.ACE_CHAIN_MULT)
             }
+            if (PerkId.SEVEN_CROWN in state.perks && chain.any { it.rank == 7 }) {
+                xMult *= 1.35
+                triggered.add(PerkId.SEVEN_CROWN)
+            }
             if (PerkId.EVEN_CHAIN_MULT in state.perks && chain.count { it.rank % 2 == 0 } >= 2) {
                 flatMult += 0.5
                 triggered.add(PerkId.EVEN_CHAIN_MULT)
@@ -1098,6 +1116,7 @@ object SolitaireRoguelikeEngine {
                         7 -> {
                             if (PerkId.RANK_7_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_7_CHIPS) }
                             if (PerkId.SEVEN_MULT in state.perks) { flatMult += 0.5; triggered.add(PerkId.SEVEN_MULT) }
+                            if (PerkId.SEVEN_GOLD in state.perks) { bonusCoins += 1; triggered.add(PerkId.SEVEN_GOLD) }
                         }
                         8 -> if (PerkId.RANK_8_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_8_CHIPS) }
                         9 -> if (PerkId.RANK_9_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_9_CHIPS) }
@@ -1261,7 +1280,7 @@ object SolitaireRoguelikeEngine {
             } else state.items
             val nextRerollCost = if (PerkId.CHEAP_REROLL in state.perks) 2 else 3
             val next = state.copy(
-                currentScore = newScore,
+                currentScore = if (newScore.isFinite()) newScore.coerceAtMost(MAX_FINITE_SCORE) else MAX_FINITE_SCORE,
                 handsLeft = remainingHands,
                 coins = state.coins + stageRewardCoins,
                 items = nextItems,
@@ -1274,7 +1293,8 @@ object SolitaireRoguelikeEngine {
                 bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
                 bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength),
                 bossesDefeated = state.bossesDefeated + if (state.kingChallenge != null) 1 else 0,
-                lastStageReward = stageReward
+                lastStageReward = stageReward,
+                honorCleared18 = state.honorCleared18 || (!state.isEndless && state.stage == 18)
             )
             val (rewardedMeta, _) = applyAchievementRewards(next, updatedMetaBest.copy(metaCoins = updatedMetaBest.metaCoins + metaGain))
             val finalMeta = if (state.isDaily && state.stage >= 3) {
@@ -1485,6 +1505,26 @@ object SolitaireRoguelikeEngine {
             shopOffers = carriedLocked
         )
         return dealStageBoard(next, random)
+    }
+
+    /**
+     * Marks a Stage 18-cleared run as continuing into Endless mode.
+     */
+    fun continueEndless(state: RunState): RunState =
+        state.copy(isEndless = true)
+
+    /**
+     * Finishes a Stage 18-cleared run with Honor Victory, recording run history and awarding bonus meta tokens.
+     */
+    fun finishHonorRun(state: RunState, meta: MetaProgress): Pair<RunState, MetaProgress> {
+        val honorBonus = 15
+        val finished = state.copy(
+            phase = Phase.GAME_OVER,
+            lastEarnedMeta = state.lastEarnedMeta + honorBonus
+        )
+        val withHistory = recordRunHistory(finished, meta.copy(metaCoins = meta.metaCoins + honorBonus))
+        val (finalMeta, _) = applyAchievementRewards(finished, withHistory)
+        return finished to finalMeta
     }
 
     /**

@@ -498,4 +498,52 @@ class SolitaireRoguelikeEngineTest {
         val stage2Shop = SolitaireRoguelikeEngine.RunState(stage = 2, coins = 5, phase = SolitaireRoguelikeEngine.Phase.SHOP)
         assertNull(SolitaireRoguelikeEngine.skipToNextStage(stage2Shop))
     }
+
+    @Test
+    fun highStageTargetScore_remainsFiniteWithoutOverflow() {
+        val s18 = SolitaireRoguelikeEngine.targetScoreForStage(18)
+        val s60 = SolitaireRoguelikeEngine.targetScoreForStage(60)
+        val s150 = SolitaireRoguelikeEngine.targetScoreForStage(150)
+        assertTrue(s18.isFinite() && s18 > 100_000.0)
+        assertTrue(s60.isFinite() && s60 <= SolitaireRoguelikeEngine.MAX_FINITE_SCORE)
+        assertTrue(s150.isFinite() && s150 == SolitaireRoguelikeEngine.MAX_FINITE_SCORE)
+    }
+
+    @Test
+    fun stage18Victory_setsHonorClearedAndSupportsEndlessOrHonorFinish() {
+        val chain = listOf(
+            SolitaireRoguelikeEngine.Card(id = 1, rank = 8, suit = SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+            SolitaireRoguelikeEngine.Card(id = 2, rank = 7, suit = SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        )
+        val stage18State = SolitaireRoguelikeEngine.RunState(
+            stage = 18,
+            targetScore = 10.0,
+            currentScore = 0.0,
+            handsLeft = 2,
+            maxHands = 3,
+            tableau = listOf(chain) + List(5) { emptyList() },
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.SEVEN_CROWN, SolitaireRoguelikeEngine.PerkId.SEVEN_GOLD),
+            phase = SolitaireRoguelikeEngine.Phase.PLAYING
+        )
+        val (cleared, breakdown, metaAfter) = SolitaireRoguelikeEngine.submitScoreHand(
+            stage18State,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            Random(1)
+        )
+        assertEquals(SolitaireRoguelikeEngine.Phase.SHOP, cleared.phase)
+        assertTrue(cleared.honorCleared18)
+        assertFalse(cleared.isEndless)
+        assertTrue(breakdown.xMult >= 1.35)
+        assertTrue(breakdown.bonusCoins >= 1)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.SEVEN_CROWN in breakdown.triggeredPerks)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.SEVEN_GOLD in breakdown.triggeredPerks)
+
+        val endless = SolitaireRoguelikeEngine.continueEndless(cleared)
+        assertTrue(endless.isEndless)
+
+        val (finished, finishMeta) = SolitaireRoguelikeEngine.finishHonorRun(cleared, metaAfter)
+        assertEquals(SolitaireRoguelikeEngine.Phase.GAME_OVER, finished.phase)
+        assertTrue(finishMeta.metaCoins >= metaAfter.metaCoins + 15)
+    }
 }
+

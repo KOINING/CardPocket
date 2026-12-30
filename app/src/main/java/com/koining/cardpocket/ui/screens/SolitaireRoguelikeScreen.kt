@@ -28,9 +28,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1053,6 +1055,7 @@ internal fun SolitaireRoguelikeScreen(
 
                     SolitaireRoute.ACHIEVEMENTS -> SolitaireAchievementsScene(
                         meta = meta,
+                        classicStats = classicStats,
                         feltTopColor = tableTheme.resolveForStage(run.stage).top.let { c ->
                             val dim = if (isDark) 0.78f else 1f
                             Color(c.red * dim, c.green * dim, c.blue * dim, 1f)
@@ -2037,7 +2040,9 @@ private fun SolitaireTableScene(
     scoreStepSequence: Pair<List<String>, Int>? = null,
     evalPlayback: EvalPlaybackSnapshot? = null,
     onUsePaidAction: (SolitaireRoguelikeEngine.PaidTableAction) -> Unit = {},
-    cardPositions: MutableMap<Int, Offset> = mutableMapOf()
+    cardPositions: MutableMap<Int, Offset> = mutableMapOf(),
+    reduceMotion: Boolean = false,
+    onPlaySfx: (SolitaireSfx, Float) -> Unit = { _, _ -> }
 ) {
     val preview = remember(run) { SolitaireRoguelikeEngine.calculateScorePreview(run) }
     val hasValidMove = remember(run) { SolitaireRoguelikeEngine.hasAnyValidMove(run) }
@@ -2311,7 +2316,8 @@ private fun SolitaireTableScene(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = run.kingChallenge?.let { "国王 · ${it.title}" } ?: "第 ${run.stage} 关",
+                        text = run.kingChallenge?.let { "国王 · ${it.title}" }
+                            ?: if (run.isEndless) "无尽 · 第 ${run.stage} 关" else "第 ${run.stage} 关",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -2370,29 +2376,31 @@ private fun SolitaireTableScene(
                         indication = null
                     ) {
                         if (run.stock.isEmpty() && run.waste.isNotEmpty()) {
-                            scope.launch {
-                                recycleSpin.snapTo(0f)
-                                recycleSpin.animateTo(
-                                    360f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.62f,
-                                        stiffness = if (fastMode) 520f else 240f
+                            if (!reduceMotion) {
+                                scope.launch {
+                                    recycleSpin.snapTo(0f)
+                                    recycleSpin.animateTo(
+                                        360f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.62f,
+                                            stiffness = if (fastMode) 520f else 240f
+                                        )
                                     )
-                                )
-                            }
-                            scope.launch {
-                                val stepMs = if (fastMode) 35 else 55
-                                shuffleWobbleX.animateTo(-7f, tween(stepMs))
-                                shuffleWobbleX.animateTo(7f, tween(stepMs))
-                                shuffleWobbleX.animateTo(-4f, tween(stepMs))
-                                shuffleWobbleX.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = 520f))
-                            }
-                            scope.launch {
-                                val stepMs = if (fastMode) 35 else 55
-                                shuffleWobbleRot.animateTo(-6f, tween(stepMs))
-                                shuffleWobbleRot.animateTo(6f, tween(stepMs))
-                                shuffleWobbleRot.animateTo(-3f, tween(stepMs))
-                                shuffleWobbleRot.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = 520f))
+                                }
+                                scope.launch {
+                                    val stepMs = if (fastMode) 35 else 55
+                                    shuffleWobbleX.animateTo(-7f, tween(stepMs))
+                                    shuffleWobbleX.animateTo(7f, tween(stepMs))
+                                    shuffleWobbleX.animateTo(-4f, tween(stepMs))
+                                    shuffleWobbleX.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = 520f))
+                                }
+                                scope.launch {
+                                    val stepMs = if (fastMode) 35 else 55
+                                    shuffleWobbleRot.animateTo(-6f, tween(stepMs))
+                                    shuffleWobbleRot.animateTo(6f, tween(stepMs))
+                                    shuffleWobbleRot.animateTo(-3f, tween(stepMs))
+                                    shuffleWobbleRot.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = 520f))
+                                }
                             }
                         }
                         onDrawCard()
@@ -3271,6 +3279,43 @@ private fun SolitaireTableScene(
 
         // --- Layer 4: solitaire(ish) style white consumable cards (left) + 3 white stacked Switcher decks (right) ---
         val activeItems = run.items.filter { it.value > 0 }
+        var previewItem by remember { mutableStateOf<SolitaireRoguelikeEngine.PowerItemType?>(null) }
+        LaunchedEffect(previewItem) {
+            if (previewItem != null) {
+                delay(2400L)
+                previewItem = null
+            }
+        }
+        previewItem?.let { item ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Column(
+                    modifier = Modifier
+                        .shadow(6.dp, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xEE1F2422))
+                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                        .clickable { previewItem = null }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = item.title,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolitaireGlowYellow
+                    )
+                    Text(
+                        text = item.desc,
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3330,6 +3375,7 @@ private fun SolitaireTableScene(
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> "■"
                             SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> "⧉"
                         }
+                        @OptIn(ExperimentalFoundationApi::class)
                         Box(
                             modifier = Modifier
                                 .padding(top = 4.dp)
@@ -3338,7 +3384,13 @@ private fun SolitaireTableScene(
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(Color.White)
                                 .border(0.8.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
-                                .clickable { onUseItem(item) }
+                                .combinedClickable(
+                                    onClick = {
+                                        previewItem = null
+                                        onUseItem(item)
+                                    },
+                                    onLongClick = { previewItem = item }
+                                )
                         ) {
                             // Subtle diagonal bottom-right accent triangle like solitaire(ish)
                             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
@@ -3397,10 +3449,24 @@ private fun SolitaireTableScene(
                 SolitaireRoguelikeEngine.PaidTableAction.entries.forEach { action ->
                     val canAfford = run.coins >= action.cost
                     val cardAlpha = if (canAfford) 1f else 0.52f
+                    val topBounceY = remember(action) { Animatable(0f) }
+                    val topScale = remember(action) { Animatable(1f) }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.clickable { onUsePaidAction(action) }
+                        modifier = Modifier.clickable {
+                            if (!reduceMotion) {
+                                scope.launch {
+                                    topBounceY.snapTo(-16f)
+                                    topBounceY.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = if (fastMode) 820f else 420f))
+                                }
+                                scope.launch {
+                                    topScale.snapTo(1.14f)
+                                    topScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = if (fastMode) 820f else 420f))
+                                }
+                            }
+                            onUsePaidAction(action)
+                        }
                     ) {
                         // White stacked card deck silhouette
                         Box(
@@ -3429,12 +3495,17 @@ private fun SolitaireTableScene(
                                     .background(Color(0xFFEAE8E4))
                                     .border(0.6.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
                             )
-                            // Top white crisp Switcher face
+                            // Top white crisp Switcher face (bounces up briefly when tapped)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(44.dp)
                                     .align(Alignment.TopCenter)
+                                    .graphicsLayer {
+                                        translationY = topBounceY.value
+                                        scaleX = topScale.value
+                                        scaleY = topScale.value
+                                    }
                                     .shadow(2.dp, RoundedCornerShape(6.dp))
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color.White)

@@ -59,11 +59,19 @@ internal fun SolitaireStageClearScene(
     reward: SolitaireRoguelikeEngine.StageRewardBreakdown,
     totalCoins: Int,
     fastMode: Boolean,
-    onClaim: () -> Unit
+    reduceMotion: Boolean = false,
+    showStage18VictoryChoice: Boolean = false,
+    onClaim: () -> Unit,
+    onFinishHonor: (() -> Unit)? = null,
+    onContinueEndless: (() -> Unit)? = null
 ) {
-    val popIn = remember { Animatable(0.86f) }
-    LaunchedEffect(reward.stage) {
-        popIn.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 360f))
+    val popIn = remember { Animatable(if (reduceMotion) 1f else 0.86f) }
+    LaunchedEffect(reward.stage, reduceMotion) {
+        if (reduceMotion) {
+            popIn.snapTo(1f)
+        } else {
+            popIn.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 360f))
+        }
     }
 
     val drift = rememberInfiniteTransition(label = "stage_clear_cards")
@@ -76,6 +84,7 @@ internal fun SolitaireStageClearScene(
         ),
         label = "drift_phase"
     )
+    val effectivePhase = if (reduceMotion) 0f else phase
 
     val titlePink = Color(0xFFF472B6)
 
@@ -92,7 +101,7 @@ internal fun SolitaireStageClearScene(
                 )
             )
     ) {
-        // Drifting translucent card silhouettes behind the victory card
+        // Drifting translucent card silhouettes behind the victory card (static when reduceMotion is enabled)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -107,10 +116,11 @@ internal fun SolitaireStageClearScene(
             )
             cards.forEachIndexed { idx, (fx, fy, deg) ->
                 val cx = w * fx
-                val cy = h * fy + sin(phase + idx * 1.1f) * 14f
+                val cy = h * fy + if (reduceMotion) 0f else sin(effectivePhase + idx * 1.1f) * 14f
                 val cw = 64.dp.toPx()
                 val ch = 92.dp.toPx()
-                rotate(degrees = deg + sin(phase + idx) * 4f, pivot = Offset(cx, cy)) {
+                val rot = deg + if (reduceMotion) 0f else sin(effectivePhase + idx) * 4f
+                rotate(degrees = rot, pivot = Offset(cx, cy)) {
                     drawRoundRect(
                         color = Color.White.copy(alpha = if (idx % 2 == 0) 0.08f else 0.055f),
                         topLeft = Offset(cx - cw / 2f, cy - ch / 2f),
@@ -277,36 +287,87 @@ internal fun SolitaireStageClearScene(
                     )
                 }
 
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .shadow(8.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF1F2422), Color(0xFF2E222D))
+                if (showStage18VictoryChoice && onFinishHonor != null && onContinueEndless != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .shadow(6.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1F2422))
+                                .border(1.4.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                                .clickable(onClick = onFinishHonor)
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "荣誉结算",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .shadow(8.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFF3A1636), Color(0xFF5A1D50))
+                                    )
+                                )
+                                .border(1.6.dp, SolitaireGlowYellow, CircleShape)
+                                .clickable(onClick = onContinueEndless)
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "继续无尽模式",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = SolitaireGlowYellow
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .shadow(8.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF1F2422), Color(0xFF2E222D))
+                                )
+                            )
+                            .border(1.6.dp, SolitaireGlowYellow, CircleShape)
+                            .clickable(onClick = onClaim)
+                            .padding(horizontal = 26.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "领取",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
                         )
-                        .border(1.6.dp, SolitaireGlowYellow, CircleShape)
-                        .clickable(onClick = onClaim)
-                        .padding(horizontal = 26.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "领取",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White
-                    )
-                    Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFFACC15)))
-                    Text(
-                        text = "+${if (displayRewardCoins.value > 0f) displayRewardCoins.value.toInt() else reward.totalCoins}",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SolitaireGlowYellow,
-                        fontFamily = FontFamily.Monospace
-                    )
+                        Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+                        Text(
+                            text = "+${if (displayRewardCoins.value > 0f) displayRewardCoins.value.toInt() else reward.totalCoins}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black,
+                            color = SolitaireGlowYellow,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
             }
         }

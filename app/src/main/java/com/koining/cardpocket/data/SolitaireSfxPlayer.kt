@@ -34,12 +34,14 @@ internal class SolitaireSfxPlayer {
 
     private val cache = mutableMapOf<SolitaireSfx, ShortArray>()
 
-    fun play(sfx: SolitaireSfx) {
+    fun play(sfx: SolitaireSfx, pitch: Float = 1f) {
         if (!enabled) return
+        val clampedPitch = pitch.coerceIn(0.5f, 2.0f)
         thread(start = true, isDaemon = true, name = "SolitaireSfx-${sfx.name}") {
             val pcm = synchronized(cache) {
                 cache.getOrPut(sfx) { synthesize(sfx) }
             }
+            val effectiveRate = (sampleRate * clampedPitch).toInt().coerceIn(8000, 48000)
             val byteSize = pcm.size * 2
             val track = runCatching {
                 AudioTrack.Builder()
@@ -52,7 +54,7 @@ internal class SolitaireSfxPlayer {
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
+                            .setSampleRate(effectiveRate)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
@@ -64,7 +66,7 @@ internal class SolitaireSfxPlayer {
             runCatching {
                 track.write(pcm, 0, pcm.size)
                 track.play()
-                val durationMs = (pcm.size * 1000L / sampleRate) + 40L
+                val durationMs = (pcm.size * 1000L / effectiveRate) + 40L
                 Thread.sleep(durationMs)
                 track.stop()
                 track.release()

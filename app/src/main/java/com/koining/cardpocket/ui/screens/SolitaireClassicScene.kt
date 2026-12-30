@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,10 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -54,6 +57,7 @@ import androidx.compose.ui.zIndex
 import com.koining.cardpocket.data.ClassicSolitaireEngine
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
 import com.koining.cardpocket.data.SolitaireSfx
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -442,6 +446,7 @@ internal fun SolitaireClassicScene(
             ) {
                 val gap = 4.dp
                 val colW = (maxWidth - gap * 6) / 7f
+                val colStridePx = with(density) { (colW + gap).toPx() }.coerceAtLeast(1f)
                 val cardH = (colW * 1.42f).coerceIn(58.dp, 86.dp)
                 val baseStep = 21.dp
                 val maxColSize = (state.tableau.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
@@ -452,16 +457,24 @@ internal fun SolitaireClassicScene(
                     baseStep
                 }
 
+                var dragSelection by remember { mutableStateOf<ClassicSolitaireEngine.Selection?>(null) }
+                var dragOffset by remember { mutableStateOf(Offset.Zero) }
+                var hoverCol by remember { mutableStateOf<Int?>(null) }
+
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
                     state.tableau.forEachIndexed { colIdx, col ->
                         val isHintDst = activeHint?.toTableau == colIdx
+                        val isLegalHoverDst = hoverCol == colIdx && dragSelection != null &&
+                            dragSelection?.colIndex != colIdx &&
+                            ClassicSolitaireEngine.moveToTableau(state, dragSelection!!, colIdx) != null
                         Box(
                             modifier = Modifier
                                 .width(colW)
                                 .fillMaxHeight()
+                                .zIndex(if (dragSelection?.colIndex == colIdx) 50f else 0f)
                                 .clickable {
                                     val curSel = selection ?: return@clickable
                                     val moved = ClassicSolitaireEngine.moveToTableau(state, curSel, colIdx)
@@ -477,8 +490,8 @@ internal fun SolitaireClassicScene(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color.Black.copy(alpha = 0.16f))
                                         .border(
-                                            width = if (isHintDst) 2.dp else 1.dp,
-                                            color = if (isHintDst) SolitaireGlowYellow else Color.White.copy(alpha = 0.22f),
+                                            width = if (isHintDst || isLegalHoverDst) 2.2.dp else 1.dp,
+                                            color = if (isHintDst || isLegalHoverDst) SolitaireGlowYellow else Color.White.copy(alpha = 0.22f),
                                             shape = RoundedCornerShape(8.dp)
                                         ),
                                     contentAlignment = Alignment.Center
@@ -487,6 +500,9 @@ internal fun SolitaireClassicScene(
                                 }
                             } else {
                                 col.forEachIndexed { rowIdx, card ->
+                                    val isDraggingThisCard = dragSelection?.colIndex == colIdx &&
+                                        dragSelection?.startRow != null &&
+                                        rowIdx >= dragSelection!!.startRow
                                     val isSel = selection?.colIndex == colIdx &&
                                         selection?.startRow != null &&
                                         rowIdx >= selection!!.startRow
@@ -503,17 +519,59 @@ internal fun SolitaireClassicScene(
                                     }
                                     SolitairePlayingCardFace(
                                         card = card,
-                                        isSelected = isSel || isHintSrc,
-                                        isChainHighlight = isHintDst && rowIdx == col.lastIndex,
+                                        isSelected = isSel || isHintSrc || isDraggingThisCard,
+                                        isChainHighlight = (isHintDst || isLegalHoverDst) && rowIdx == col.lastIndex,
                                         backColor = cardBackColor,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(cardH)
                                             .offset(y = stepDp * rowIdx)
-                                            .zIndex(rowIdx.toFloat())
+                                            .zIndex(if (isDraggingThisCard) 100f + rowIdx else rowIdx.toFloat())
                                             .graphicsLayer {
+                                                if (isDraggingThisCard) {
+                                                    translationX = dragOffset.x
+                                                    translationY = dragOffset.y
+                                                    scaleX = 1.04f
+                                                    scaleY = 1.04f
+                                                }
                                                 rotationY = flipY.value
                                                 cameraDistance = 12f * density.density
+                                            }
+                                            .pointerInput(card.id, state.tableau) {
+                                                if (!card.faceUp || !ClassicSolitaireEngine.isMovableStack(col, rowIdx)) return@pointerInput
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        val sel = ClassicSolitaireEngine.Selection(colIndex = colIdx, startRow = rowIdx)
+                                                        dragSelection = sel
+                                                        selection = sel
+                                                        dragOffset = Offset.Zero
+                                                        hoverCol = colIdx
+                                                    },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        dragOffset += amount
+                                                        val dst = (colIdx + (dragOffset.x / colStridePx).roundToInt()).coerceIn(0, 6)
+                                                        hoverCol = dst
+                                                    },
+                                                    onDragEnd = {
+                                                        val curDrag = dragSelection
+                                                        val dst = hoverCol
+                                                        dragSelection = null
+                                                        dragOffset = Offset.Zero
+                                                        hoverCol = null
+                                                        if (curDrag != null && dst != null && dst != colIdx) {
+                                                            val moved = ClassicSolitaireEngine.moveToTableau(state, curDrag, dst)
+                                                            if (moved != null) {
+                                                                applyMove(moved)
+                                                            }
+                                                        }
+                                                    },
+                                                    onDragCancel = {
+                                                        dragSelection = null
+                                                        dragOffset = Offset.Zero
+                                                        hoverCol = null
+                                                    }
+                                                )
                                             }
                                             .clickable(enabled = card.faceUp) {
                                                 val curSel = selection
