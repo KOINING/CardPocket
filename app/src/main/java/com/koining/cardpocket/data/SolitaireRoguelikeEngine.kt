@@ -305,6 +305,28 @@ object SolitaireRoguelikeEngine {
     )
 
     @Serializable
+    data class DailyRecord(
+        val date: String,
+        val score: Double,
+        val stage: Int
+    )
+
+    @Serializable
+    data class RunHistoryEntry(
+        val date: String,
+        val deckTitle: String,
+        val stage: Int,
+        val bestSingleScore: Double,
+        val bossesDefeated: Int,
+        val isDaily: Boolean = false
+    )
+
+    data class HintMove(
+        val selection: Selection,
+        val targetCol: Int
+    )
+
+    @Serializable
     data class MetaProgress(
         val metaCoins: Int = 0,
         val bestStage: Int = 1,
@@ -319,6 +341,9 @@ object SolitaireRoguelikeEngine {
         val discoveredPerks: Set<PerkId> = emptySet(),
         val dailyCompletedDate: String = "",
         val dailyBestScore: Double = 0.0,
+        val dailyStreak: Int = 0,
+        val dailyHistory: List<DailyRecord> = emptyList(),
+        val recentRuns: List<RunHistoryEntry> = emptyList(),
         val unlockedAchievements: Set<String> = emptySet()
     ) {
         val maxPerkSlots: Int get() = 5 + extraPerkSlotLevel.coerceIn(0, 2)
@@ -358,7 +383,23 @@ object SolitaireRoguelikeEngine {
         val bestChainLength: Int = 0,
         val bossesDefeated: Int = 0,
         val limitReshuffles: Boolean = false,
-        val reshufflesUsedThisStage: Int = 0
+        val reshufflesUsedThisStage: Int = 0,
+        val lastStageReward: StageRewardBreakdown? = null
+    )
+
+    @Serializable
+    data class StageRewardBreakdown(
+        val stage: Int,
+        val stageScore: Double,
+        val targetScore: Double,
+        val baseCoins: Int,
+        val bossCoins: Int,
+        val thriftCoins: Int,
+        val interestCoins: Int,
+        val bonusCoins: Int,
+        val totalCoins: Int,
+        val metaGain: Int,
+        val isBoss: Boolean = false
     )
 
     @Serializable
@@ -625,6 +666,82 @@ object SolitaireRoguelikeEngine {
             val newTableau = state.tableau.toMutableList()
             newTableau[col] = updatedCol
             state.copy(tableau = newTableau, items = nextItems)
+        }
+    }
+
+    enum class PaidTableAction(
+        val title: String,
+        val shortTitle: String,
+        val cost: Int
+    ) {
+        EXTRA_DRAW("加抽新牌", "加抽", 2),
+        RESHUFFLE("重洗牌堆", "重洗", 3),
+        COLOR_FLIP("反转红黑", "改色", 4)
+    }
+
+    /**
+     * Spend coins directly on the table via the 3 right-hand paid function slots.
+     */
+    fun usePaidTableAction(
+        state: RunState,
+        action: PaidTableAction,
+        selection: Selection?,
+        random: Random = Random.Default
+    ): RunState? {
+        if (state.phase != Phase.PLAYING) return null
+        if (state.coins < action.cost) return null
+        return when (action) {
+            PaidTableAction.EXTRA_DRAW -> {
+                val paid = state.copy(coins = state.coins - action.cost)
+                when {
+                    paid.stock.isNotEmpty() -> {
+                        val top = paid.stock.last().copy(faceUp = true)
+                        paid.copy(stock = paid.stock.dropLast(1), waste = paid.waste + top)
+                    }
+                    paid.waste.isNotEmpty() -> {
+                        val recycled = paid.waste.reversed().map { it.copy(faceUp = false) }
+                        val top = recycled.last().copy(faceUp = true)
+                        paid.copy(stock = recycled.dropLast(1), waste = listOf(top))
+                    }
+                    else -> {
+                        val nextId = (paid.tableau.flatten().maxOfOrNull { it.id } ?: 100) + 1000 + random.nextInt(999)
+                        val bonusSuit = Suit.entries[random.nextInt(Suit.entries.size)]
+                        val bonusRank = random.nextInt(1, 14)
+                        paid.copy(waste = listOf(Card(id = nextId, suit = bonusSuit, rank = bonusRank, faceUp = true)))
+                    }
+                }
+            }
+            PaidTableAction.RESHUFFLE -> {
+                val pool = (state.stock + state.waste).map { it.copy(faceUp = false) }.shuffled(random)
+                if (pool.isEmpty()) return null
+                state.copy(
+                    coins = state.coins - action.cost,
+                    stock = pool,
+                    waste = emptyList()
+                )
+            }
+            PaidTableAction.COLOR_FLIP -> {
+                val effectiveSel = selection ?: if (state.waste.isNotEmpty()) Selection(fromWaste = true) else null
+                if (effectiveSel == null) return null
+                if (effectiveSel.fromWaste) {
+                    val top = state.waste.lastOrNull() ?: return null
+                    state.copy(
+                        coins = state.coins - action.cost,
+                        waste = state.waste.dropLast(1) + top.copy(colorFlipped = !top.colorFlipped)
+                    )
+                } else {
+                    val col = effectiveSel.colIndex
+                    if (col !in state.tableau.indices) return null
+                    val list = state.tableau[col]
+                    if (effectiveSel.startRow !in list.indices || !list[effectiveSel.startRow].faceUp) return null
+                    val updatedCol = list.toMutableList()
+                    val card = updatedCol[effectiveSel.startRow]
+                    updatedCol[effectiveSel.startRow] = card.copy(colorFlipped = !card.colorFlipped)
+                    val newTableau = state.tableau.toMutableList()
+                    newTableau[col] = updatedCol
+                    state.copy(coins = state.coins - action.cost, tableau = newTableau)
+                }
+            }
         }
     }
 
@@ -1096,9 +1213,24 @@ object SolitaireRoguelikeEngine {
             val bossBounty = if (state.kingChallenge != null && PerkId.BOSS_BOUNTY in state.perks) 10 else 0
             val bossSlayerGrow = if (state.kingChallenge != null && PerkId.BOSS_SLAYER in state.perks) 0.5 else 0.0
             val stageGrow = if (PerkId.STAGE_GROWER in state.perks) 0.18 else 0.0
-            val stageRewardCoins = 4 + (if (state.kingChallenge != null) 6 else 0) +
-                preview.bonusCoins + thriftCoins + interestCoins + ultimatumBonus + paydayCoins + bossBounty
+            val baseClearCoins = 4
+            val bossClearCoins = (if (state.kingChallenge != null) 6 else 0) + bossBounty
+            val extraBonusCoins = preview.bonusCoins + ultimatumBonus + paydayCoins
+            val stageRewardCoins = baseClearCoins + bossClearCoins + thriftCoins + interestCoins + extraBonusCoins
             val metaGain = 3 + state.stage + (if (state.kingChallenge != null) 5 else 0)
+            val stageReward = StageRewardBreakdown(
+                stage = state.stage,
+                stageScore = newScore,
+                targetScore = state.targetScore,
+                baseCoins = baseClearCoins,
+                bossCoins = bossClearCoins,
+                thriftCoins = thriftCoins,
+                interestCoins = interestCoins,
+                bonusCoins = extraBonusCoins,
+                totalCoins = stageRewardCoins,
+                metaGain = metaGain,
+                isBoss = state.kingChallenge != null
+            )
             val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
             val shopOffers = generateShopOffers(state.perks, random, preserved = carriedLocked)
             val nextItems = if (PerkId.START_FULL_HAND in state.perks) {
@@ -1119,14 +1251,15 @@ object SolitaireRoguelikeEngine {
                 lastEarnedMeta = metaGain,
                 bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
                 bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength),
-                bossesDefeated = state.bossesDefeated + if (state.kingChallenge != null) 1 else 0
+                bossesDefeated = state.bossesDefeated + if (state.kingChallenge != null) 1 else 0,
+                lastStageReward = stageReward
             )
-            val achieved = evaluateAchievements(next, updatedMetaBest)
-            val finalMeta = updatedMetaBest.copy(
-                metaCoins = updatedMetaBest.metaCoins + metaGain,
-                dailyCompletedDate = if (state.isDaily && state.stage >= 3) state.dailySeedKey else updatedMetaBest.dailyCompletedDate,
-                unlockedAchievements = achieved
-            )
+            val (rewardedMeta, _) = applyAchievementRewards(next, updatedMetaBest.copy(metaCoins = updatedMetaBest.metaCoins + metaGain))
+            val finalMeta = if (state.isDaily && state.stage >= 3) {
+                updateDailyStreak(rewardedMeta, state.dailySeedKey.ifBlank { todaySeedKey() }, newScore, state.stage)
+            } else {
+                rewardedMeta
+            }
             return Triple(next, preview, finalMeta)
         }
 
@@ -1164,11 +1297,9 @@ object SolitaireRoguelikeEngine {
                 bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
                 bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength)
             )
-            return Triple(
-                gameOverState,
-                preview,
-                updatedMetaBest.copy(metaCoins = updatedMetaBest.metaCoins + consolationMeta)
-            )
+            val withHistory = recordRunHistory(gameOverState, updatedMetaBest.copy(metaCoins = updatedMetaBest.metaCoins + consolationMeta))
+            val (finalMeta, _) = applyAchievementRewards(gameOverState, withHistory)
+            return Triple(gameOverState, preview, finalMeta)
         }
 
         var stockLeft = state.stock
@@ -1368,6 +1499,146 @@ object SolitaireRoguelikeEngine {
         return set
     }
 
+    /**
+     * Returns the best legal move hint (prioritizes uncovering face-down cards and building longer chains).
+     */
+    fun findHintMove(state: RunState): HintMove? {
+        var bestHint: HintMove? = null
+        var bestPriority = Int.MIN_VALUE
+
+        // 1. Tableau-to-tableau moves
+        for (srcCol in state.tableau.indices) {
+            if (srcCol == state.lockedColumnIndex) continue
+            val col = state.tableau[srcCol]
+            for (r in col.indices) {
+                if (!isMovableStack(col, r, state.perks)) continue
+                val moving = col[r]
+                val exposesFaceDown = r > 0 && !col[r - 1].faceUp
+                val emptiesCol = r == 0
+                for (dstCol in state.tableau.indices) {
+                    if (dstCol == srcCol || dstCol == state.lockedColumnIndex) continue
+                    val dstTop = state.tableau[dstCol].lastOrNull()
+                    if (!canStackOn(moving, dstTop, state.perks)) continue
+                    // Skip useless king-to-empty-column shuffling
+                    if (emptiesCol && dstTop == null) continue
+                    val priority = (if (exposesFaceDown) 30 else 0) +
+                        (if (dstTop != null) 15 else 0) +
+                        (col.size - r) * 2 +
+                        state.tableau[dstCol].size
+                    if (priority > bestPriority) {
+                        bestPriority = priority
+                        bestHint = HintMove(Selection(fromWaste = false, colIndex = srcCol, startRow = r), dstCol)
+                    }
+                }
+            }
+        }
+
+        // 2. Waste-to-tableau moves
+        val wasteTop = state.waste.lastOrNull()
+        if (wasteTop != null) {
+            for (dstCol in state.tableau.indices) {
+                if (dstCol == state.lockedColumnIndex) continue
+                val dstTop = state.tableau[dstCol].lastOrNull()
+                if (!canStackOn(wasteTop, dstTop, state.perks)) continue
+                val priority = (if (dstTop != null) 22 else 8) + state.tableau[dstCol].size
+                if (priority > bestPriority) {
+                    bestPriority = priority
+                    bestHint = HintMove(Selection(fromWaste = true), dstCol)
+                }
+            }
+        }
+        return bestHint
+    }
+
+    fun achievementRewardCoins(id: String): Int = when (id) {
+        "FIRST_STAGE" -> 3
+        "CHAIN_6", "PERKS_10", "FULL_LOCK" -> 4
+        "STAGE_5", "CHAIN_8", "SCORE_1000", "BOSS_1", "RICH_25" -> 5
+        "PERKS_30" -> 6
+        "STAGE_10", "CHAIN_10", "SCORE_3000", "BOSS_3" -> 8
+        else -> 3
+    }
+
+    fun achievementTitle(id: String): String = when (id) {
+        "FIRST_STAGE" -> "初战告捷"
+        "STAGE_5" -> "牌桌老手"
+        "STAGE_10" -> "传奇接龙"
+        "BOSS_1" -> "弑王勇士"
+        "BOSS_3" -> "屠龙宗师"
+        "CHAIN_6" -> "六连高手"
+        "CHAIN_8" -> "八连神迹"
+        "CHAIN_10" -> "通天长龙"
+        "SCORE_1000" -> "千分破局"
+        "SCORE_3000" -> "爆分大师"
+        "PERKS_10" -> "初窥门径"
+        "PERKS_30" -> "战术收藏家"
+        "RICH_25" -> "小有积蓄"
+        "FULL_LOCK" -> "精打细算"
+        else -> id
+    }
+
+    fun applyAchievementRewards(state: RunState, meta: MetaProgress): Pair<MetaProgress, List<String>> {
+        val nextSet = evaluateAchievements(state, meta)
+        val newlyUnlocked = (nextSet - meta.unlockedAchievements).toList()
+        if (newlyUnlocked.isEmpty()) return meta to emptyList()
+        val reward = newlyUnlocked.sumOf { achievementRewardCoins(it) }
+        return meta.copy(
+            unlockedAchievements = nextSet,
+            metaCoins = meta.metaCoins + reward
+        ) to newlyUnlocked
+    }
+
+    fun updateDailyStreak(
+        meta: MetaProgress,
+        dateKey: String,
+        score: Double,
+        stage: Int
+    ): MetaProgress {
+        val newStreak = when {
+            meta.dailyCompletedDate == dateKey -> meta.dailyStreak.coerceAtLeast(1)
+            else -> {
+                val yesterdayKey = runCatching {
+                    val cur = java.time.LocalDate.of(
+                        dateKey.substring(0, 4).toInt(),
+                        dateKey.substring(4, 6).toInt(),
+                        dateKey.substring(6, 8).toInt()
+                    )
+                    todaySeedKey(cur.minusDays(1))
+                }.getOrNull()
+                if (yesterdayKey != null && meta.dailyCompletedDate == yesterdayKey) {
+                    meta.dailyStreak + 1
+                } else {
+                    1
+                }
+            }
+        }
+        val existing = meta.dailyHistory.firstOrNull { it.date == dateKey }
+        val updatedEntry = DailyRecord(
+            date = dateKey,
+            score = maxOf(existing?.score ?: 0.0, score),
+            stage = maxOf(existing?.stage ?: 1, stage)
+        )
+        val newHistory = (listOf(updatedEntry) + meta.dailyHistory.filterNot { it.date == dateKey }).take(7)
+        return meta.copy(
+            dailyCompletedDate = dateKey,
+            dailyBestScore = maxOf(meta.dailyBestScore, score),
+            dailyStreak = newStreak,
+            dailyHistory = newHistory
+        )
+    }
+
+    fun recordRunHistory(state: RunState, meta: MetaProgress, dateKey: String = todaySeedKey()): MetaProgress {
+        val entry = RunHistoryEntry(
+            date = dateKey,
+            deckTitle = state.starterDeck.title,
+            stage = state.stage,
+            bestSingleScore = state.bestSingleHandScore,
+            bossesDefeated = state.bossesDefeated,
+            isDaily = state.isDaily
+        )
+        return meta.copy(recentRuns = (listOf(entry) + meta.recentRuns).take(10))
+    }
+
     fun upgradeMeta(meta: MetaProgress, kind: String): MetaProgress? {
         return when (kind) {
             "slot" -> {
@@ -1464,9 +1735,10 @@ object SolitaireRoguelikeEngine {
     fun formatScore(score: Double): String {
         val v = abs(score)
         return when {
-            v >= 1_000_000_000.0 -> String.format(java.util.Locale.US, "%.2e", score)
-            v >= 1_000_000.0 -> String.format(java.util.Locale.US, "%.2fM", score / 1_000_000.0)
-            v >= 10_000.0 -> String.format(java.util.Locale.US, "%.1fK", score / 1_000.0)
+            v >= 1_000_000_000_000.0 -> String.format(java.util.Locale.US, "%.3e", score)
+            v >= 1_000_000_000.0 -> String.format(java.util.Locale.US, "%.2fb", score / 1_000_000_000.0)
+            v >= 1_000_000.0 -> String.format(java.util.Locale.US, "%.2fm", score / 1_000_000.0)
+            v >= 10_000.0 -> String.format(java.util.Locale.US, "%.2fk", score / 1_000.0)
             else -> String.format(java.util.Locale.US, "%,d", score.roundToLong())
         }
     }

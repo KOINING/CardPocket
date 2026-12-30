@@ -349,4 +349,106 @@ class SolitaireRoguelikeEngineTest {
         assertEquals(1, upgradedRun.rerollCost)
         assertEquals(2, upgradedRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP])
     }
+
+    @Test
+    fun hintRewardsStreakAndHistory_workCorrectly() {
+        // Smart hint prefers valid move
+        val state = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
+                listOf(SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.SPADES)),
+                emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            stock = emptyList(),
+            waste = emptyList()
+        )
+        val hint = SolitaireRoguelikeEngine.findHintMove(state)
+        assertNotNull(hint)
+        assertEquals(1, hint!!.selection.colIndex)
+        assertEquals(0, hint.targetCol)
+
+        // Achievement reward grants meta coins once
+        val baseMeta = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 0)
+        val clearedRun = state.copy(stage = 1, phase = SolitaireRoguelikeEngine.Phase.SHOP)
+        val (rewarded, newlyUnlocked) = SolitaireRoguelikeEngine.applyAchievementRewards(clearedRun, baseMeta)
+        assertTrue("FIRST_STAGE" in newlyUnlocked)
+        assertEquals(3, rewarded.metaCoins)
+        val (secondPass, secondUnlocked) = SolitaireRoguelikeEngine.applyAchievementRewards(clearedRun, rewarded)
+        assertTrue(secondUnlocked.isEmpty())
+        assertEquals(3, secondPass.metaCoins)
+
+        // Daily streak increments on consecutive days and keeps max 7 entries
+        val day1 = SolitaireRoguelikeEngine.updateDailyStreak(baseMeta, "20261228", 500.0, 3)
+        assertEquals(1, day1.dailyStreak)
+        val day2 = SolitaireRoguelikeEngine.updateDailyStreak(day1, "20261229", 800.0, 4)
+        assertEquals(2, day2.dailyStreak)
+        assertEquals(800.0, day2.dailyBestScore, 0.001)
+        assertEquals(2, day2.dailyHistory.size)
+
+        // Recent runs capped at 10
+        var histMeta = baseMeta
+        repeat(12) { idx ->
+            histMeta = SolitaireRoguelikeEngine.recordRunHistory(
+                state.copy(stage = idx + 1, bestSingleHandScore = 100.0 * (idx + 1)),
+                histMeta,
+                dateKey = "20261229"
+            )
+        }
+        assertEquals(10, histMeta.recentRuns.size)
+        assertEquals(12, histMeta.recentRuns.first().stage)
+    }
+
+    @Test
+    fun paidTableActions_spendCoinsAndMutateBoard() {
+        val base = SolitaireRoguelikeEngine.RunState(
+            coins = 10,
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            stock = listOf(SolitaireRoguelikeEngine.Card(2, 5, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = false)),
+            waste = listOf(SolitaireRoguelikeEngine.Card(3, 6, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true))
+        )
+
+        // EXTRA_DRAW draws from stock and deducts 2 coins
+        val drawn = SolitaireRoguelikeEngine.usePaidTableAction(
+            base,
+            SolitaireRoguelikeEngine.PaidTableAction.EXTRA_DRAW,
+            selection = null
+        )
+        assertNotNull(drawn)
+        assertEquals(8, drawn!!.coins)
+        assertTrue(drawn.stock.isEmpty())
+        assertEquals(2, drawn.waste.size)
+
+        // RESHUFFLE moves waste back to stock and deducts 3 coins
+        val shuffled = SolitaireRoguelikeEngine.usePaidTableAction(
+            drawn,
+            SolitaireRoguelikeEngine.PaidTableAction.RESHUFFLE,
+            selection = null
+        )
+        assertNotNull(shuffled)
+        assertEquals(5, shuffled!!.coins)
+        assertEquals(2, shuffled.stock.size)
+        assertTrue(shuffled.waste.isEmpty())
+
+        // COLOR_FLIP flips selected tableau card and deducts 4 coins
+        val flipped = SolitaireRoguelikeEngine.usePaidTableAction(
+            shuffled,
+            SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP,
+            selection = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
+        )
+        assertNotNull(flipped)
+        assertEquals(1, flipped!!.coins)
+        assertTrue(flipped.tableau[0][0].colorFlipped)
+
+        // Insufficient coins returns null
+        assertNull(
+            SolitaireRoguelikeEngine.usePaidTableAction(
+                flipped,
+                SolitaireRoguelikeEngine.PaidTableAction.EXTRA_DRAW,
+                selection = null
+            )
+        )
+    }
 }

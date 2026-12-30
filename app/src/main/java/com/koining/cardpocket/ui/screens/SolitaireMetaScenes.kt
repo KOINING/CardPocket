@@ -573,82 +573,120 @@ internal fun SolitaireAchievementsScene(
                     )
                 }
             } else {
-                filtered.forEach { ach ->
-                    val unlocked = ach.id in meta.unlockedAchievements
+                filtered.chunked(2).forEach { pair ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (unlocked) SolitaireDialogPaperSurface else Color.Black.copy(alpha = 0.24f))
-                            .border(
-                                width = if (unlocked) 1.2.dp else 0.8.dp,
-                                color = if (unlocked) SolitaireGlowYellow else Color.White.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (unlocked) {
-                                Icon(Icons.Filled.Check, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(18.dp))
-                            } else {
-                                Text(
-                                    text = ach.category.take(1),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.56f)
-                                )
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        pair.forEach { ach ->
+                            val unlocked = ach.id in meta.unlockedAchievements
+                            val reward = SolitaireRoguelikeEngine.achievementRewardCoins(ach.id)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(162.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (unlocked) SolitaireDialogPaperSurface else Color.Black.copy(alpha = 0.24f))
+                                    .border(
+                                        width = if (unlocked) 1.3.dp else 0.8.dp,
+                                        color = if (unlocked) SolitaireGlowYellow else Color.White.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = ach.title,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.85f)
-                                )
+                                // Top emblem + category tag
                                 Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(if (unlocked) Color(0xFFE7DFCF) else Color.White.copy(alpha = 0.12f))
-                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (unlocked) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(20.dp))
+                                        } else {
+                                            Text(
+                                                text = ach.category.take(1),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White.copy(alpha = 0.62f)
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(if (unlocked) Color(0xFFE7DFCF) else Color.White.copy(alpha = 0.12f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = ach.category,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                }
+
+                                // Title + desc
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
-                                        text = ach.category,
-                                        fontSize = 9.sp,
+                                        text = ach.title,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.88f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = ach.desc,
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
+                                        color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.60f),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                // Bottom status + reward pill
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (unlocked) Color(0xFF047857).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.10f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (unlocked) "已达成" else "未解锁",
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (unlocked) Color(0xFF047857) else Color.White.copy(alpha = 0.56f)
+                                        )
+                                    }
+                                    Text(
+                                        text = "+$reward 徽记",
+                                        fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.65f)
+                                        color = if (unlocked) SolitaireDialogInkDark.copy(alpha = 0.68f) else SolitaireGlowYellow.copy(alpha = 0.82f)
                                     )
                                 }
                             }
-                            Text(
-                                text = ach.desc,
-                                fontSize = 11.sp,
-                                color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.60f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
-                        Text(
-                            text = if (unlocked) "已达成" else "未解锁",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (unlocked) Color(0xFF047857) else Color.White.copy(alpha = 0.45f)
-                        )
+                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
