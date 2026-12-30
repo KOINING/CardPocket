@@ -3,6 +3,7 @@ package com.koining.cardpocket.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
@@ -660,6 +665,24 @@ private fun BlueCardBackStack(
  * Collectible illustrated Skill / Perk card matching reference image 4:
  * vibrant unique color palette + flat-geometric miniature poster artwork per perk.
  */
+private val perkDrawableResCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+/**
+ * Resolves an optional illustrated card asset in `res/drawable-nodpi/perk_<lowercase_enum>.webp`
+ * (or `.png` / vector XML). Returns 0 when absent so cards fall back cleanly to procedural Canvas art.
+ */
+private fun resolvePerkDrawableResId(
+    context: android.content.Context,
+    perk: SolitaireRoguelikeEngine.PerkId
+): Int {
+    val resName = "perk_${perk.name.lowercase(java.util.Locale.ROOT)}"
+    return perkDrawableResCache.getOrPut(resName) {
+        runCatching {
+            context.resources.getIdentifier(resName, "drawable", context.packageName)
+        }.getOrDefault(0)
+    }
+}
+
 @Composable
 internal fun SolitairePerkArtCard(
     perk: SolitaireRoguelikeEngine.PerkId,
@@ -717,50 +740,80 @@ internal fun SolitairePerkArtCard(
             )
     ) {
         if (unlocked) {
-            // Semantic flat-geometric poster art tied to perk family & role
-            val centerGlyph = perkCenterGlyph(perk)
+            val context = LocalContext.current
+            val customArtRes = remember(perk) { resolvePerkDrawableResId(context, perk) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = if (showLabel) 14.dp else 0.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Static diagonal sheen & geometric band for Rare / Legendary perks
+                if (customArtRes != 0) {
+                    Image(
+                        painter = painterResource(id = customArtRes),
+                        contentDescription = perk.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    // Subtle static diagonal sheen overlay for Rare / Legendary art cards
                     if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY ||
                         rarity == SolitaireRoguelikeEngine.PerkRarity.RARE
                     ) {
-                        val bandColor = if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY) {
-                            Color(0xFFFDE047).copy(alpha = 0.16f)
-                        } else {
-                            Color.White.copy(alpha = 0.14f)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val bandColor = if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY) {
+                                Color(0xFFFDE047).copy(alpha = 0.14f)
+                            } else {
+                                Color.White.copy(alpha = 0.12f)
+                            }
+                            val band = Path().apply {
+                                moveTo(size.width * 0.12f, 0f)
+                                lineTo(size.width * 0.48f, 0f)
+                                lineTo(0f, size.height * 0.54f)
+                                lineTo(0f, size.height * 0.18f)
+                                close()
+                            }
+                            drawPath(band, color = bandColor)
                         }
-                        val band = Path().apply {
-                            moveTo(size.width * 0.12f, 0f)
-                            lineTo(size.width * 0.52f, 0f)
-                            lineTo(0f, size.height * 0.58f)
-                            lineTo(0f, size.height * 0.20f)
-                            close()
-                        }
-                        drawPath(band, color = bandColor)
-                        val band2 = Path().apply {
-                            moveTo(size.width * 0.80f, size.height)
-                            lineTo(size.width, size.height * 0.72f)
-                            lineTo(size.width, size.height)
-                            close()
-                        }
-                        drawPath(band2, color = bandColor)
                     }
-                    drawPerkArtwork(perk, accent)
-                }
-                if (centerGlyph != null) {
-                    Text(
-                        text = centerGlyph,
-                        fontSize = if (centerGlyph.length >= 2) 13.sp else 16.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color(0xFF1F2422),
-                        maxLines = 1
-                    )
+                } else {
+                    // Fallback: procedural flat-geometric poster art tied to perk family & role
+                    val centerGlyph = perkCenterGlyph(perk)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY ||
+                            rarity == SolitaireRoguelikeEngine.PerkRarity.RARE
+                        ) {
+                            val bandColor = if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY) {
+                                Color(0xFFFDE047).copy(alpha = 0.16f)
+                            } else {
+                                Color.White.copy(alpha = 0.14f)
+                            }
+                            val band = Path().apply {
+                                moveTo(size.width * 0.12f, 0f)
+                                lineTo(size.width * 0.52f, 0f)
+                                lineTo(0f, size.height * 0.58f)
+                                lineTo(0f, size.height * 0.20f)
+                                close()
+                            }
+                            drawPath(band, color = bandColor)
+                            val band2 = Path().apply {
+                                moveTo(size.width * 0.80f, size.height)
+                                lineTo(size.width, size.height * 0.72f)
+                                lineTo(size.width, size.height)
+                                close()
+                            }
+                            drawPath(band2, color = bandColor)
+                        }
+                        drawPerkArtwork(perk, accent)
+                    }
+                    if (centerGlyph != null) {
+                        Text(
+                            text = centerGlyph,
+                            fontSize = if (centerGlyph.length >= 2) 13.sp else 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFF1F2422),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

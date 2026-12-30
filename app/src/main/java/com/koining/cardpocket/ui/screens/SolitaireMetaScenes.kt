@@ -90,6 +90,7 @@ internal fun SolitaireSolidexScene(
     val unlockFilters = listOf("全部", "已解锁", "未发现")
     var selectedCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
     var selectedUnlockFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
+    var previewAll by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val catCounts = remember(discovered) {
         categories.associateWith { cat ->
@@ -214,33 +215,59 @@ internal fun SolitaireSolidexScene(
                 Spacer(modifier = Modifier.width(9.dp))
             }
 
-            // Unlock status quick filter row
+            // Unlock status quick filter row + flip-all preview toggle for art testing
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                unlockFilters.forEach { filter ->
-                    val active = selectedUnlockFilter == filter
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) Color(0xFF059669).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.68f))
-                            .border(
-                                width = 0.8.dp,
-                                color = if (active) Color(0xFF059669).copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.06f),
-                                shape = CircleShape
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    unlockFilters.forEach { filter ->
+                        val active = selectedUnlockFilter == filter
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color(0xFF059669).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.68f))
+                                .border(
+                                    width = 0.8.dp,
+                                    color = if (active) Color(0xFF059669).copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.06f),
+                                    shape = CircleShape
+                                )
+                                .clickable { selectedUnlockFilter = filter }
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = filter,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color(0xFF047857) else SolitaireDialogMutedInk
                             )
-                            .clickable { selectedUnlockFilter = filter }
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = filter,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) Color(0xFF047857) else SolitaireDialogMutedInk
-                        )
+                        }
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (previewAll) SolitaireDialogInkDark else Color.White.copy(alpha = 0.78f))
+                        .border(
+                            width = 0.9.dp,
+                            color = if (previewAll) SolitaireGlowYellow else Color.Black.copy(alpha = 0.10f),
+                            shape = CircleShape
+                        )
+                        .clickable { previewAll = !previewAll }
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (previewAll) "已翻转预览" else "全部翻转",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (previewAll) SolitaireGlowYellow else SolitaireDialogInkDark
+                    )
                 }
             }
             }
@@ -279,7 +306,7 @@ internal fun SolitaireSolidexScene(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         rowPerks.forEach { perk ->
-                            val unlocked = perk in discovered
+                            val unlocked = previewAll || (perk in discovered)
                             SolitairePerkArtCard(
                                 perk = perk,
                                 unlocked = unlocked,
