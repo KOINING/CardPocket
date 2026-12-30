@@ -236,6 +236,7 @@ object SolitaireRoguelikeEngine {
         SHOP_DISCOUNT("会员折扣", "商店全部商品便宜 1 金币（最低 2）", 8, "规则"),
         LUCKY_DRAW("循环巧手", "结算后牌库为空自动回收废牌", 6, "规则"),
         START_FULL_HAND("补给空投", "每通关 1 关额外获 1 件随机道具", 8, "规则"),
+        SWEET_TREAT("甜蜜重叠", "允许 A 直接叠在 A 上延长牌链", 8, "规则"),
 
         // 扩充：经济型 (Economy +7)
         CHAIN4_GOLD("长链赏金", "每条 ≥4 的牌链结算 +1 金币", 6, "经济"),
@@ -261,7 +262,9 @@ object SolitaireRoguelikeEngine {
         TOTEM_GLASS("玻璃贴纸", "玻璃", "给选中牌贴上玻璃(×1.35乘区)", 6),
         TOTEM_ECHO("回响贴纸", "回响", "给选中牌贴上回响(额外结算1次)", 6),
         TOTEM_IRON("铁盾贴纸", "铁盾", "给选中牌贴上铁盾(+20底分)", 4),
-        RESHUFFLE("重洗抽屉", "重洗", "将废牌堆重洗回牌库", 3)
+        RESHUFFLE("重洗抽屉", "重洗", "将废牌堆重洗回牌库", 3),
+        WILD_CARD("百搭鬼牌", "百搭", "将选中牌变成万能连接牌", 5),
+        DUPLICATE_STACK("复制牌叠", "复制", "复制选中牌至该列尾部的序列入牌库", 6)
     }
 
     @Serializable
@@ -542,6 +545,8 @@ object SolitaireRoguelikeEngine {
         if (!targetTop.faceUp) return false
         if (movingTop.wild || targetTop.wild) return true
 
+        if (PerkId.SWEET_TREAT in perks && movingTop.rank == 1 && targetTop.rank == 1) return true
+
         val colorOk = movingTop.isRed != targetTop.isRed
         val rankOk = movingTop.rank == targetTop.rank - 1 ||
             (PerkId.ACE_WRAP in perks && movingTop.rank == 13 && targetTop.rank == 1) ||
@@ -639,6 +644,27 @@ object SolitaireRoguelikeEngine {
         }
 
         if (selection == null) return null
+
+        if (item == PowerItemType.DUPLICATE_STACK) {
+            if (selection.fromWaste) {
+                val top = state.waste.lastOrNull() ?: return null
+                val nextId = (state.tableau.flatten() + state.stock + state.waste).maxOfOrNull { it.id }?.plus(1) ?: 500
+                return state.copy(
+                    stock = state.stock + top.copy(id = nextId, faceUp = false),
+                    items = nextItems
+                )
+            }
+            val col = selection.colIndex
+            if (col !in state.tableau.indices) return null
+            val list = state.tableau[col]
+            if (!isMovableStack(list, selection.startRow, state.perks)) return null
+            val baseId = (state.tableau.flatten() + state.stock + state.waste).maxOfOrNull { it.id }?.plus(1) ?: 500
+            val cloned = list.subList(selection.startRow, list.size).mapIndexed { idx, c ->
+                c.copy(id = baseId + idx, faceUp = false)
+            }
+            return state.copy(stock = state.stock + cloned, items = nextItems)
+        }
+
         fun transform(c: Card): Card = when (item) {
             PowerItemType.COLOR_FLIP -> c.copy(colorFlipped = !c.colorFlipped)
             PowerItemType.RANK_UP -> c.copy(rank = if (c.rank >= 13) 1 else c.rank + 1)
@@ -647,7 +673,8 @@ object SolitaireRoguelikeEngine {
             PowerItemType.TOTEM_GLASS -> c.copy(totem = Totem.GLASS)
             PowerItemType.TOTEM_ECHO -> c.copy(totem = Totem.ECHO)
             PowerItemType.TOTEM_IRON -> c.copy(totem = Totem.IRON)
-            PowerItemType.RESHUFFLE -> c
+            PowerItemType.WILD_CARD -> c.copy(wild = true)
+            PowerItemType.RESHUFFLE, PowerItemType.DUPLICATE_STACK -> c
         }
 
         return if (selection.fromWaste) {

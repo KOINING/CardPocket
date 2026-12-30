@@ -663,6 +663,51 @@ internal fun SolitaireAchievementsScene(
                                     )
                                 }
 
+                                // Progress bar for trackable achievements
+                                val progressPair: Pair<Int, Int>? = when (ach.id) {
+                                    "STAGE_5" -> meta.bestStage to 5
+                                    "STAGE_10" -> meta.bestStage to 10
+                                    "CHAIN_6" -> meta.bestChainLength to 6
+                                    "CHAIN_8" -> meta.bestChainLength to 8
+                                    "CHAIN_10" -> meta.bestChainLength to 10
+                                    "SCORE_1000" -> meta.bestSingleScore.toInt() to 1000
+                                    "SCORE_3000" -> meta.bestSingleScore.toInt() to 3000
+                                    "PERKS_10" -> meta.discoveredPerks.size to 10
+                                    "PERKS_30" -> meta.discoveredPerks.size to 30
+                                    else -> null
+                                }
+                                if (progressPair != null && !unlocked) {
+                                    val cur = progressPair.first.coerceIn(0, progressPair.second)
+                                    val target = progressPair.second.coerceAtLeast(1)
+                                    val frac = (cur.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(0.86f),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(frac)
+                                                    .height(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(SolitaireGlowYellow.copy(alpha = 0.85f))
+                                            )
+                                        }
+                                        Text(
+                                            text = "$cur / $target",
+                                            fontSize = 8.5.sp,
+                                            color = Color.White.copy(alpha = 0.56f)
+                                        )
+                                    }
+                                }
+
                                 // Bottom status + reward pill
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),

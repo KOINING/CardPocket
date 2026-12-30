@@ -451,4 +451,47 @@ class SolitaireRoguelikeEngineTest {
             )
         )
     }
+
+    @Test
+    fun ruleBendingCards_workCorrectly() {
+        val aceHearts = SolitaireRoguelikeEngine.Card(1, 1, SolitaireRoguelikeEngine.Suit.HEARTS)
+        val aceSpades = SolitaireRoguelikeEngine.Card(2, 1, SolitaireRoguelikeEngine.Suit.SPADES)
+        val fiveClubs = SolitaireRoguelikeEngine.Card(3, 5, SolitaireRoguelikeEngine.Suit.CLUBS)
+        val fourHearts = SolitaireRoguelikeEngine.Card(4, 4, SolitaireRoguelikeEngine.Suit.HEARTS)
+
+        // SWEET_TREAT allows Ace on Ace
+        assertFalse(SolitaireRoguelikeEngine.canStackOn(aceSpades, aceHearts, emptyList()))
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(aceSpades, aceHearts, listOf(SolitaireRoguelikeEngine.PerkId.SWEET_TREAT)))
+
+        // WILD_CARD transforms selected card into wild connector
+        val state = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(
+                listOf(fiveClubs, fourHearts),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            stock = emptyList(),
+            waste = emptyList(),
+            items = mapOf(
+                SolitaireRoguelikeEngine.PowerItemType.WILD_CARD to 1,
+                SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK to 1
+            )
+        )
+        val wildState = SolitaireRoguelikeEngine.useItemOnCard(
+            state,
+            SolitaireRoguelikeEngine.PowerItemType.WILD_CARD,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 1)
+        )
+        assertNotNull(wildState)
+        assertTrue(wildState!!.tableau[0][1].wild)
+
+        // DUPLICATE_STACK clones movable tail stack into stock
+        val dupState = SolitaireRoguelikeEngine.useItemOnCard(
+            wildState,
+            SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
+        )
+        assertNotNull(dupState)
+        assertEquals(2, dupState!!.stock.size)
+        assertTrue(dupState.stock.all { !it.faceUp })
+    }
 }

@@ -156,6 +156,7 @@ import kotlin.math.sin
 internal const val KEY_SOLITAIRE_RUN = "solitaire_roguelike_run"
 internal const val KEY_SOLITAIRE_META = "solitaire_roguelike_meta"
 internal const val KEY_SOLITAIRE_FAST_MODE = "solitaire_roguelike_fast_mode"
+internal const val KEY_SOLITAIRE_REDUCED_VFX = "solitaire_roguelike_reduced_vfx"
 internal const val KEY_SOLITAIRE_TABLE_THEME = "solitaire_roguelike_table_theme"
 internal const val KEY_SOLITAIRE_CARD_BACK = "solitaire_roguelike_card_back"
 internal const val KEY_SOLITAIRE_GUIDE_DONE = "solitaire_roguelike_guide_done"
@@ -259,6 +260,7 @@ internal fun SolitaireRoguelikeScreen(
     var selectedDeck by rememberSaveable { mutableStateOf(run.starterDeck) }
     var compactStacks by rememberSaveable { mutableStateOf(false) }
     var fastMode by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_FAST_MODE, false)) }
+    var reducedVfx by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_REDUCED_VFX, false)) }
     var tableTheme by remember {
         val savedName = prefs.getString(KEY_SOLITAIRE_TABLE_THEME, SolitaireTableTheme.AUTO.name)
         val parsed = SolitaireTableTheme.entries.firstOrNull { it.name == savedName } ?: SolitaireTableTheme.AUTO
@@ -1053,7 +1055,9 @@ internal fun SolitaireRoguelikeScreen(
             }
 
             // Stage-clear golden confetti particle burst
-            SolitaireConfettiOverlay(triggerTick = celebrationTick, fastMode = fastMode)
+            if (!reducedVfx) {
+                SolitaireConfettiOverlay(triggerTick = celebrationTick, fastMode = fastMode)
+            }
 
             // Contextual interactive first-time coach-mark banner
             val activeGuideStep: SolitaireGuideStep? = remember(route, completedGuides, selection, run.perks.size, run.tableau, run.waste) {
@@ -1224,6 +1228,11 @@ internal fun SolitaireRoguelikeScreen(
                     onToggleFast = {
                         fastMode = !fastMode
                         prefs.edit().putBoolean(KEY_SOLITAIRE_FAST_MODE, fastMode).apply()
+                    },
+                    reducedVfx = reducedVfx,
+                    onToggleReducedVfx = {
+                        reducedVfx = !reducedVfx
+                        prefs.edit().putBoolean(KEY_SOLITAIRE_REDUCED_VFX, reducedVfx).apply()
                     },
                     onOpenRules = {
                         showPauseMenu = false
@@ -2155,44 +2164,48 @@ private fun SolitaireTableScene(
     var activeScorePopupText by remember { mutableStateOf<String?>(null) }
     var activeEvalPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
     var activeEvalCardId by remember { mutableStateOf<Int?>(null) }
+    var isEvalFastHeld by remember { mutableStateOf(false) }
+    val isPlaybackActive = activeEvalPerk != null || activeEvalCardId != null || activeScorePopupText != null
     val evalPerkBounce = remember { Animatable(1f) }
     LaunchedEffect(evalPlayback?.tick) {
         val snap = evalPlayback ?: return@LaunchedEffect
-        val beatMs = if (fastMode) 75L else 145L
         // Step through a quick card-by-card highlight sweep (capped so big boards stay snappy)
         val cardIds = snap.cardChips.keys.take(8)
         for (cid in cardIds) {
+            val beatMs = if (isEvalFastHeld) 28L else if (fastMode) 75L else 145L
             activeEvalCardId = cid
-            delay((beatMs * 0.65f).toLong().coerceAtLeast(45L))
+            delay((beatMs * 0.65f).toLong().coerceAtLeast(20L))
         }
         activeEvalCardId = null
         // Step through each triggered perk with bounce + angled yellow badge
         for (perk in snap.triggeredPerks.take(6)) {
+            val beatMs = if (isEvalFastHeld) 32L else if (fastMode) 75L else 145L
             activeEvalPerk = perk
             evalPerkBounce.snapTo(1.24f)
-            evalPerkBounce.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 420f))
+            evalPerkBounce.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = if (isEvalFastHeld) 900f else 420f))
             delay(beatMs)
         }
         activeEvalPerk = null
+        isEvalFastHeld = false
     }
     LaunchedEffect(lastScorePopup?.second, scoreStepSequence?.second) {
         val steps = scoreStepSequence?.first
         val pop = lastScorePopup ?: return@LaunchedEffect
-        val stepDur = if (fastMode) 140L else 260L
         if (!steps.isNullOrEmpty() && scoreStepSequence.second == pop.second) {
             for (i in steps.indices) {
+                val stepDur = if (isEvalFastHeld) 65L else if (fastMode) 140L else 260L
                 activeScorePopupText = steps[i]
                 scorePopupProgress.snapTo(0f)
                 if (i < steps.lastIndex) {
                     delay(stepDur)
                 } else {
-                    scorePopupProgress.animateTo(1f, tween(if (fastMode) 420 else 780))
+                    scorePopupProgress.animateTo(1f, tween(if (isEvalFastHeld) 180 else if (fastMode) 420 else 780))
                 }
             }
         } else {
             activeScorePopupText = pop.first
             scorePopupProgress.snapTo(0f)
-            scorePopupProgress.animateTo(1f, tween(if (fastMode) 480 else 860))
+            scorePopupProgress.animateTo(1f, tween(if (isEvalFastHeld) 200 else if (fastMode) 480 else 860))
         }
         activeScorePopupText = null
     }
@@ -2201,6 +2214,15 @@ private fun SolitaireTableScene(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { tableOriginInRoot = it.positionInRoot() }
+            .pointerInput(isPlaybackActive) {
+                if (!isPlaybackActive) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        isEvalFastHeld = event.changes.any { it.pressed }
+                    }
+                }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -2601,7 +2623,7 @@ private fun SolitaireTableScene(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "特权槽 (0/${run.maxPerkSlots})",
+                            text = "特权卡槽 (0/${run.maxPerkSlots})",
                             fontSize = 10.sp,
                             color = Color.White.copy(alpha = 0.55f)
                         )
@@ -3240,6 +3262,8 @@ private fun SolitaireTableScene(
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> Color(0xFF06B6D4)
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> Color(0xFFA855F7)
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> Color(0xFF64748B)
+                            SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> Color(0xFFEC4899)
+                            SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> Color(0xFF14B8A6)
                         }
                         val itemGlyph = when (item) {
                             SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> "◐"
@@ -3250,6 +3274,8 @@ private fun SolitaireTableScene(
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> "◆"
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> "◎"
                             SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> "■"
+                            SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> "✦"
+                            SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> "⧉"
                         }
                         Box(
                             modifier = Modifier
@@ -4002,6 +4028,8 @@ private fun SolitairePauseMenuOverlay(
     onOpenTheme: () -> Unit,
     onOpenMusic: () -> Unit,
     onToggleFast: () -> Unit,
+    reducedVfx: Boolean = false,
+    onToggleReducedVfx: () -> Unit = {},
     onOpenRules: () -> Unit,
     onResetGuides: () -> Unit,
     onRestart: () -> Unit,
@@ -4083,29 +4111,56 @@ private fun SolitairePauseMenuOverlay(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SolitaireChipSoft)
-                    .clickable(onClick = onToggleFast)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("极速动画", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
-                Box(
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (fastMode) SolitaireInkDark else Color(0xFFD6CEC0))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SolitaireChipSoft)
+                        .clickable(onClick = onToggleFast)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (fastMode) "已开启" else "已关闭",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (fastMode) SolitaireGlowYellow else SolitaireMutedInk
-                    )
+                    Text("快速计分", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (fastMode) SolitaireInkDark else Color(0xFFD6CEC0))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (fastMode) "开" else "关",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (fastMode) SolitaireGlowYellow else SolitaireMutedInk
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SolitaireChipSoft)
+                        .clickable(onClick = onToggleReducedVfx)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("简化特效", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (reducedVfx) SolitaireInkDark else Color(0xFFD6CEC0))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (reducedVfx) "开" else "关",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (reducedVfx) SolitaireGlowYellow else SolitaireMutedInk
+                        )
+                    }
                 }
             }
 

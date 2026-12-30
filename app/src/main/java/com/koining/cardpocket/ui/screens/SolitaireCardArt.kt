@@ -1332,6 +1332,10 @@ internal fun SolitairePowerItemArtCard(
             Triple(Color(0xFF64748B), Color(0xFF334155), Color(0xFFE2E8F0))
         SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE ->
             Triple(Color(0xFF6366F1), Color(0xFF3730A3), Color(0xFFE0E7FF))
+        SolitaireRoguelikeEngine.PowerItemType.WILD_CARD ->
+            Triple(Color(0xFFEC4899), Color(0xFF9D174D), Color(0xFFFDE68A))
+        SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK ->
+            Triple(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFFCCFBF1))
     }
     val alphaMul = if (dimmed) 0.56f else 1f
 
@@ -1525,6 +1529,36 @@ internal fun SolitairePowerItemArtCard(
                         topLeft = Offset(cx - r, cy - r),
                         size = Size(r * 2f, r * 2f),
                         style = Stroke(width = strokeW * 0.82f, cap = StrokeCap.Round)
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> {
+                    // Sparkling diamond star
+                    val star = Path().apply {
+                        moveTo(cx, cy - r * 1.15f)
+                        lineTo(cx + r * 0.36f, cy - r * 0.36f)
+                        lineTo(cx + r * 1.15f, cy)
+                        lineTo(cx + r * 0.36f, cy + r * 0.36f)
+                        lineTo(cx, cy + r * 1.15f)
+                        lineTo(cx - r * 0.36f, cy + r * 0.36f)
+                        lineTo(cx - r * 1.15f, cy)
+                        lineTo(cx - r * 0.36f, cy - r * 0.36f)
+                        close()
+                    }
+                    drawPath(star, color = accentCol.copy(alpha = 0.94f * alphaMul))
+                }
+                SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> {
+                    // Twin stacked card silhouettes
+                    drawRoundRect(
+                        color = accentCol.copy(alpha = 0.55f * alphaMul),
+                        topLeft = Offset(cx - r * 0.92f, cy - r * 0.92f),
+                        size = Size(r * 1.25f, r * 1.55f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+                    )
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.92f * alphaMul),
+                        topLeft = Offset(cx - r * 0.36f, cy - r * 0.56f),
+                        size = Size(r * 1.25f, r * 1.55f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
                     )
                 }
             }

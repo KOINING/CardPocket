@@ -251,6 +251,13 @@ internal fun SolitaireStageClearScene(
 
             // Bottom bar: Coin balance on left + prominent centered Claim button
             Box(modifier = Modifier.fillMaxWidth()) {
+                val displayTotalCoins = remember { Animatable((totalCoins - reward.totalCoins).coerceAtLeast(0).toFloat()) }
+                val displayRewardCoins = remember { Animatable(0f) }
+                LaunchedEffect(reward.stage, totalCoins) {
+                    val dur = if (fastMode) 280 else 650
+                    displayTotalCoins.animateTo(totalCoins.toFloat(), tween(dur))
+                    displayRewardCoins.animateTo(reward.totalCoins.toFloat(), tween(dur / 2 + 120))
+                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
@@ -262,7 +269,7 @@ internal fun SolitaireStageClearScene(
                 ) {
                     Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(Color(0xFFFACC15)))
                     Text(
-                        text = "$totalCoins",
+                        text = "${displayTotalCoins.value.toInt()}",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
@@ -294,7 +301,7 @@ internal fun SolitaireStageClearScene(
                     )
                     Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFFACC15)))
                     Text(
-                        text = "+${reward.totalCoins}",
+                        text = "+${if (displayRewardCoins.value > 0f) displayRewardCoins.value.toInt() else reward.totalCoins}",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         color = SolitaireGlowYellow,

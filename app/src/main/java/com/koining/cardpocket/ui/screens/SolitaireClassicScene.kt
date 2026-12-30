@@ -1,5 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +55,7 @@ import com.koining.cardpocket.data.ClassicSolitaireEngine
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
 import com.koining.cardpocket.data.SolitaireSfx
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SolitaireClassicScene(
@@ -72,6 +77,8 @@ internal fun SolitaireClassicScene(
     var hintMessage by remember { mutableStateOf<String?>(null) }
     var activeHint by remember { mutableStateOf<ClassicSolitaireEngine.Hint?>(null) }
     var isAutoCompleting by remember { mutableStateOf(false) }
+    var pendingDrawSwitch by remember { mutableStateOf<Int?>(null) }
+    val density = LocalDensity.current
 
     // Timer tick while playing
     LaunchedEffect(state.won, state.elapsedSec) {
@@ -204,7 +211,13 @@ internal fun SolitaireClassicScene(
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.28f))
                         .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                        .clickable { onNewGame(nextDraw) }
+                        .clickable {
+                            if (state.moves > 0 && !state.won) {
+                                pendingDrawSwitch = nextDraw
+                            } else {
+                                onNewGame(nextDraw)
+                            }
+                        }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -263,9 +276,20 @@ internal fun SolitaireClassicScene(
                         }
                     }
 
-                    // Waste pile
+                    // Waste pile (slide-in + 3D flip on deal)
                     val wasteTop = state.waste.lastOrNull()
                     val isWasteSel = selection?.fromWaste == true
+                    val wasteSlideX = remember { Animatable(0f) }
+                    val wasteFlipY = remember { Animatable(0f) }
+                    LaunchedEffect(wasteTop?.id) {
+                        if (wasteTop != null) {
+                            val stiff = if (fastMode) 900f else 420f
+                            wasteSlideX.snapTo(with(density) { (-30).dp.toPx() })
+                            wasteFlipY.snapTo(-52f)
+                            launch { wasteSlideX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = stiff)) }
+                            wasteFlipY.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = stiff))
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 64.dp)
@@ -285,7 +309,13 @@ internal fun SolitaireClassicScene(
                                 card = wasteTop,
                                 isSelected = isWasteSel,
                                 backColor = cardBackColor,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        translationX = wasteSlideX.value
+                                        rotationY = wasteFlipY.value
+                                        cameraDistance = 12f * density.density
+                                    }
                             )
                         } else {
                             Box(
@@ -298,7 +328,7 @@ internal fun SolitaireClassicScene(
                     }
                 }
 
-                // 4 Foundation Slots (♠ ♥ ♦ ♣)
+                // 4 Foundation Slots (♠ ♥ ♦ ♣) with arrival pulse
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     ClassicSolitaireEngine.foundationSuits.forEachIndexed { fIdx, suit ->
                         val pile = state.foundations[fIdx]
@@ -307,9 +337,20 @@ internal fun SolitaireClassicScene(
                         val canReceive = selectedCard != null &&
                             ClassicSolitaireEngine.canMoveToFoundation(selectedCard, fIdx, state.foundations)
                         val isHintTarget = activeHint?.toFoundation == fIdx
+                        val foundationPulse = remember(fIdx) { Animatable(1f) }
+                        LaunchedEffect(pile.size) {
+                            if (pile.isNotEmpty()) {
+                                foundationPulse.snapTo(1.22f)
+                                foundationPulse.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = if (fastMode) 820f else 420f))
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .size(width = 46.dp, height = 64.dp)
+                                .graphicsLayer {
+                                    scaleX = foundationPulse.value
+                                    scaleY = foundationPulse.value
+                                }
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
                                     if (top == null) Color.Black.copy(alpha = 0.18f) else Color.Transparent
@@ -587,10 +628,19 @@ internal fun SolitaireClassicScene(
                             )
                         }
                     }
+                    val bestTimeStr = if (stats.bestTimeSec > 0) {
+                        String.format(java.util.Locale.US, "%02d:%02d", stats.bestTimeSec / 60, stats.bestTimeSec % 60)
+                    } else "--:--"
+                    val fewestMovesStr = if (stats.fewestMoves > 0) "${stats.fewestMoves}" else "--"
                     Text(
-                        text = "累计胜场 ${stats.wins} · 连胜 ${stats.currentStreak}",
+                        text = "累计胜场 ${stats.wins} · 连胜 ${stats.currentStreak} · 抽3胜 ${stats.draw3Wins}",
                         fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.78f)
+                        color = Color.White.copy(alpha = 0.80f)
+                    )
+                    Text(
+                        text = "最佳用时 $bestTimeStr · 最少步数 $fewestMovesStr",
+                        fontSize = 11.sp,
+                        color = SolitaireGlowYellow.copy(alpha = 0.86f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(
@@ -611,6 +661,71 @@ internal fun SolitaireClassicScene(
                         ) {
                             Text("再来一局", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1F2422))
                         }
+                    }
+                }
+            }
+        }
+
+        // Confirmation overlay when switching draw-1 / draw-3 mid-game
+        pendingDrawSwitch?.let { targetDraw ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .zIndex(55f)
+                    .clickable { pendingDrawSwitch = null },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 36.dp)
+                        .shadow(14.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(SolitairePaperSurface)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "切换为「抽 $targetDraw」？",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SolitaireInkDark
+                    )
+                    Text(
+                        text = "切换抽牌规则将会重新开始当前牌局。",
+                        fontSize = 12.5.sp,
+                        color = SolitaireMutedInk
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "取消",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SolitaireInkDark,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(SolitaireChipSoft)
+                                .clickable { pendingDrawSwitch = null }
+                                .padding(horizontal = 18.dp, vertical = 8.dp)
+                        )
+                        Text(
+                            text = "重开并切换",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF1F2422),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(SolitaireGlowYellow)
+                                .clickable {
+                                    pendingDrawSwitch = null
+                                    selection = null
+                                    activeHint = null
+                                    isAutoCompleting = false
+                                    onNewGame(targetDraw)
+                                }
+                                .padding(horizontal = 18.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
