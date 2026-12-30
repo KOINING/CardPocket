@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +38,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -204,7 +208,8 @@ internal fun SolitairePlayingCardFace(
     modifier: Modifier = Modifier,
     headerFraction: Float = 0.36f,
     cornerRadius: Dp = 8.dp,
-    backColor: Color = SolitaireCardBackBlue
+    backColor: Color = SolitaireCardBackBlue,
+    eyeTargetInRoot: Offset? = null
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val scale by animateFloatAsState(
@@ -324,8 +329,40 @@ internal fun SolitairePlayingCardFace(
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.SansSerif
                     )
-                    11, 12, 13 -> Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 2.dp)) {
-                        drawGeometricCourtPortrait(rank = card.rank, accent = headerColor)
+                    11, 12, 13 -> {
+                        var faceCenterInRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
+                        val eyeShiftX: Float
+                        val eyeShiftY: Float
+                        if (eyeTargetInRoot != null && faceCenterInRoot != Offset.Zero) {
+                            val dx = eyeTargetInRoot.x - faceCenterInRoot.x
+                            val dy = eyeTargetInRoot.y - faceCenterInRoot.y
+                            val dist = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+                            val strength = (dist / 220f).coerceIn(0f, 1f)
+                            eyeShiftX = (dx / dist) * strength
+                            eyeShiftY = (dy / dist) * strength
+                        } else {
+                            eyeShiftX = 0f
+                            eyeShiftY = 0f
+                        }
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 3.dp, vertical = 2.dp)
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInRoot()
+                                    faceCenterInRoot = Offset(
+                                        pos.x + coords.size.width * 0.5f,
+                                        pos.y + coords.size.height * 0.45f
+                                    )
+                                }
+                        ) {
+                            drawGeometricCourtPortrait(
+                                rank = card.rank,
+                                accent = headerColor,
+                                eyeShiftX = eyeShiftX,
+                                eyeShiftY = eyeShiftY
+                            )
+                        }
                     }
                     else -> Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
                         drawSuitGlyph(
@@ -1412,7 +1449,12 @@ private fun DrawScope.drawPerkRoleBadge(category: String, bx: Float, by: Float, 
     }
 }
 
-private fun DrawScope.drawGeometricCourtPortrait(rank: Int, accent: Color) {
+private fun DrawScope.drawGeometricCourtPortrait(
+    rank: Int,
+    accent: Color,
+    eyeShiftX: Float = 0f,
+    eyeShiftY: Float = 0f
+) {
     val w = size.width
     val h = size.height
     val cx = w * 0.5f
@@ -1456,6 +1498,21 @@ private fun DrawScope.drawGeometricCourtPortrait(rank: Int, accent: Color) {
         size = Size(w * 0.34f, h * 0.34f),
         cornerRadius = CornerRadius(3f, 3f)
     )
+
+    // Expressive tracking eyes (inspired by solitaire(ish))
+    val leftEyeCx = w * 0.43f
+    val rightEyeCx = w * 0.57f
+    val eyeCy = h * 0.43f
+    val scleraR = (w * 0.052f).coerceAtLeast(2f)
+    val pupilR = (scleraR * 0.54f).coerceAtLeast(1.1f)
+    val maxPupilDx = scleraR * 0.42f
+    val maxPupilDy = scleraR * 0.36f
+    val px = eyeShiftX * maxPupilDx
+    val py = eyeShiftY * maxPupilDy
+    drawCircle(color = Color.White, radius = scleraR, center = Offset(leftEyeCx, eyeCy))
+    drawCircle(color = Color.White, radius = scleraR, center = Offset(rightEyeCx, eyeCy))
+    drawCircle(color = Color(0xFF1F2422), radius = pupilR, center = Offset(leftEyeCx + px, eyeCy + py))
+    drawCircle(color = Color(0xFF1F2422), radius = pupilR, center = Offset(rightEyeCx + px, eyeCy + py))
 
     // Minimalist mustache for K/J
     if (rank != 12) {

@@ -22,11 +22,11 @@ enum class SolitaireBgmTrack(
     val subtitle: String
 ) {
     OFF("静音", "关闭背景音乐"),
-    JAZZ_LOUNGE("爵士牌桌", "温暖电钢琴和弦 · 慵懒舒缓"),
-    BOSSA_CAFE("午后波萨", "轻快拨弦律动 · 轻松写牌"),
-    SWING_RAGTIME("摇摆酒馆", "俏皮低音弹跳 · 复古扑克"),
-    LOFI_LOUNGE("暖灯黑胶", "柔和切分和弦 · 轻微沙沙"),
-    CUSTOM("自定义音乐", "导入本地音频文件循环播放")
+    JAZZ_LOUNGE("爵士牌桌", "温暖电钢琴"),
+    BOSSA_CAFE("午后波萨", "轻快拨弦"),
+    SWING_RAGTIME("摇摆酒馆", "复古低音"),
+    LOFI_LOUNGE("暖灯黑胶", "柔和黑胶"),
+    CUSTOM("自定义音乐", "点击导入本地音频")
 }
 
 internal class SolitaireBgmPlayer {

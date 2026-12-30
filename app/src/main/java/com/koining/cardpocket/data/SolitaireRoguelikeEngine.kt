@@ -391,7 +391,13 @@ object SolitaireRoguelikeEngine {
         val reshufflesUsedThisStage: Int = 0,
         val lastStageReward: StageRewardBreakdown? = null,
         val isEndless: Boolean = false,
-        val honorCleared18: Boolean = false
+        val honorCleared18: Boolean = false,
+        val holdCards: List<Card> = emptyList(),
+        val maxHoldSlots: Int = 1,
+        val totalCoinsEarned: Int = 0,
+        val totalInterestEarned: Int = 0,
+        val cardsBought: Int = 0,
+        val cardsSold: Int = 0
     )
 
     @Serializable
@@ -560,6 +566,7 @@ object SolitaireRoguelikeEngine {
             handsLeft = state.maxHands,
             stock = remainingStock,
             waste = emptyList(),
+            holdCards = emptyList(),
             tableau = cols.map { it.toList() },
             kingChallenge = challenge,
             lockedColumnIndex = if (challenge == KingChallenge.LOCKED_COLUMN) 5 else -1,
@@ -658,6 +665,59 @@ object SolitaireRoguelikeEngine {
             newTableau[targetCol] = destCol + moving
             return state.copy(tableau = newTableau)
         }
+    }
+
+    fun canMoveToHold(state: RunState, selection: Selection): Boolean {
+        if (state.phase != Phase.PLAYING) return false
+        if (state.holdCards.size >= state.maxHoldSlots) return false
+        return if (selection.fromWaste) {
+            state.waste.isNotEmpty()
+        } else {
+            val col = state.tableau.getOrNull(selection.colIndex) ?: return false
+            if (selection.colIndex == state.lockedColumnIndex) return false
+            col.isNotEmpty() && selection.startRow == col.lastIndex && col.last().faceUp
+        }
+    }
+
+    fun moveToHold(state: RunState, selection: Selection): RunState? {
+        if (!canMoveToHold(state, selection)) return null
+        return if (selection.fromWaste) {
+            val card = state.waste.lastOrNull() ?: return null
+            state.copy(
+                waste = state.waste.dropLast(1),
+                holdCards = state.holdCards + card.copy(faceUp = true)
+            )
+        } else {
+            val colIdx = selection.colIndex
+            val srcCol = state.tableau[colIdx]
+            val card = srcCol.last()
+            val remaining = srcCol.dropLast(1).toMutableList()
+            if (remaining.isNotEmpty() && !remaining.last().faceUp) {
+                remaining[remaining.lastIndex] = remaining.last().copy(faceUp = true)
+            }
+            val newTableau = state.tableau.toMutableList()
+            newTableau[colIdx] = remaining
+            state.copy(
+                tableau = newTableau,
+                holdCards = state.holdCards + card.copy(faceUp = true)
+            )
+        }
+    }
+
+    fun retrieveFromHold(state: RunState, holdIndex: Int, targetCol: Int): RunState? {
+        if (state.phase != Phase.PLAYING) return null
+        if (holdIndex !in state.holdCards.indices) return null
+        if (targetCol !in state.tableau.indices || targetCol == state.lockedColumnIndex) return null
+        val card = state.holdCards[holdIndex]
+        val destCol = state.tableau[targetCol]
+        if (!canStackOn(card, destCol.lastOrNull(), state.perks)) return null
+        val newHold = state.holdCards.toMutableList().apply { removeAt(holdIndex) }
+        val newTableau = state.tableau.toMutableList()
+        newTableau[targetCol] = destCol + card.copy(faceUp = true)
+        return state.copy(
+            holdCards = newHold,
+            tableau = newTableau
+        )
     }
 
     fun useItemOnCard(
@@ -1283,6 +1343,8 @@ object SolitaireRoguelikeEngine {
                 currentScore = if (newScore.isFinite()) newScore.coerceAtMost(MAX_FINITE_SCORE) else MAX_FINITE_SCORE,
                 handsLeft = remainingHands,
                 coins = state.coins + stageRewardCoins,
+                totalCoinsEarned = state.totalCoinsEarned + stageRewardCoins,
+                totalInterestEarned = state.totalInterestEarned + interestCoins,
                 items = nextItems,
                 sevenGrowthBonus = newSevenGrowth + bossSlayerGrow + stageGrow,
                 lockedColumnIndex = unlockedCol,
@@ -1453,6 +1515,7 @@ object SolitaireRoguelikeEngine {
             val extraSlot = if (offer.perk == PerkId.EXTRA_PERK_SLOT) 1 else 0
             state.copy(
                 coins = state.coins - offer.cost,
+                cardsBought = state.cardsBought + 1,
                 perks = state.perks + offer.perk,
                 maxHands = state.maxHands + extraHand,
                 maxPerkSlots = state.maxPerkSlots + extraSlot,
@@ -1463,6 +1526,7 @@ object SolitaireRoguelikeEngine {
             nextItems[offer.item] = (nextItems[offer.item] ?: 0) + 1
             state.copy(
                 coins = state.coins - offer.cost,
+                cardsBought = state.cardsBought + 1,
                 items = nextItems,
                 shopOffers = nextOffers
             )
@@ -1765,6 +1829,8 @@ object SolitaireRoguelikeEngine {
         return state.copy(
             perks = state.perks - perk,
             coins = state.coins + refund,
+            totalCoinsEarned = state.totalCoinsEarned + refund,
+            cardsSold = state.cardsSold + 1,
             maxHands = nextMaxHands,
             handsLeft = state.handsLeft.coerceAtMost(nextMaxHands)
         )
@@ -1794,7 +1860,7 @@ object SolitaireRoguelikeEngine {
                 bestStage = maxOf(meta.bestStage, state.stage)
             )
         }
-        val pool = (state.stock + state.waste + state.tableau.flatten())
+        val pool = (state.stock + state.waste + state.holdCards + state.tableau.flatten())
             .map { it.copy(faceUp = false) }
             .shuffled(random)
         var cursor = 0
@@ -1810,16 +1876,31 @@ object SolitaireRoguelikeEngine {
             handsLeft = remainingHands,
             stock = nextStock,
             waste = emptyList(),
+            holdCards = emptyList(),
             tableau = cols.map { it.toList() },
             lockedColumnIndex = -1
         ) to meta
     }
 
+
+    /**
+     * Optional bottom-left circular stage/trigger badge (solitaire(ish)-style)
+     * returning (count, redCaption) for perks tied to specific stage/round counts.
+     */
+    fun perkStageBadge(perk: PerkId): Pair<Int, String>? = when (perk) {
+        PerkId.CLUTCH_X -> 1 to "仅在本关最后 1 次结算生效"
+        PerkId.BOSS_POWER_X -> 1 to "仅在国王挑战关卡生效"
+        PerkId.BOSS_BOUNTY -> 1 to "每击败 1 位国王生效"
+        PerkId.BOSS_SLAYER -> 1 to "每击败 1 位国王成长"
+        PerkId.STAGE_PAYDAY -> 1 to "每过 1 个关卡触发"
+        PerkId.STAGE_GROWER -> 1 to "每过 1 个关卡成长"
+        else -> null
+    }
+
     fun formatScore(score: Double): String {
         val v = abs(score)
         return when {
-            v >= 1_000_000_000_000.0 -> String.format(java.util.Locale.US, "%.3e", score)
-            v >= 1_000_000_000.0 -> String.format(java.util.Locale.US, "%.2fb", score / 1_000_000_000.0)
+            v >= 10_000_000.0 -> String.format(java.util.Locale.US, "%.2e", score)
             v >= 1_000_000.0 -> String.format(java.util.Locale.US, "%.2fm", score / 1_000_000.0)
             v >= 10_000.0 -> String.format(java.util.Locale.US, "%.2fk", score / 1_000.0)
             else -> String.format(java.util.Locale.US, "%,d", score.roundToLong())

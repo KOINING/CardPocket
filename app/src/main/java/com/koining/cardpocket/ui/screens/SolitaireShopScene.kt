@@ -5,7 +5,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +36,13 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -58,6 +65,7 @@ import kotlinx.coroutines.launch
  * Dedicated between-stage Shop scene with escalating coin-cost offer locks,
  * perk/item shelf cards, owned perk strip, and reroll/next-stage controls.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SolitaireShopScene(
     run: SolitaireRoguelikeEngine.RunState,
@@ -72,6 +80,8 @@ internal fun SolitaireShopScene(
     onSkipStage: () -> Unit = {},
     onBackToLobby: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    var quickTooltipPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
     val coinPulse = remember { Animatable(1f) }
     LaunchedEffect(run.coins, reduceMotion) {
         if (reduceMotion) {
@@ -368,7 +378,16 @@ internal fun SolitaireShopScene(
                                 val rarityStars = perkRarityStars(cardRarity)
                                 Box(
                                     modifier = (if (offer.purchased) Modifier.graphicsLayer { alpha = 0.62f } else Modifier)
-                                        .clickable { onInspectOfferPerk(offer) }
+                                        .combinedClickable(
+                                            onClick = {
+                                                quickTooltipPerk = null
+                                                onInspectOfferPerk(offer)
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                quickTooltipPerk = offer.perk
+                                            }
+                                        )
                                 ) {
                                     SolitairePerkArtCard(
                                         perk = offer.perk,
@@ -606,6 +625,63 @@ internal fun SolitaireShopScene(
             }
         }
     }
+        quickTooltipPerk?.let { tipPerk ->
+            val catColor = perkCategoryColor(tipPerk.category)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.25f))
+                    .clickable { quickTooltipPerk = null },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.78f)
+                        .shadow(16.dp, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xF51A1D24))
+                        .border(1.2.dp, catColor.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = tipPerk.title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(catColor)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = tipPerk.category,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    Text(
+                        text = tipPerk.desc,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = Color.White.copy(alpha = 0.90f)
+                    )
+                    Text(
+                        text = "点按空白处关闭 · 单击卡片可放大查看",
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.55f)
+                    )
+                }
+            }
+        }
     }
 }
 

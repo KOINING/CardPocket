@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -920,3 +923,88 @@ private fun RecordStatTile(label: String, value: String, modifier: Modifier = Mo
     }
 }
 
+
+@Composable
+internal fun SolitaireGlossaryDialog(
+    onDismiss: () -> Unit
+) {
+    val entries = listOf(
+        Triple("底分（筹码）", Color(0xFF0EA5E9), "单牌点数、牌链长度奖励与高度虚线奖励之和。A=15，J/Q/K=12，2~10=点数+2。"),
+        Triple("倍率", Color(0xFFEF4444), "加法叠加的倍率基数（+倍率）。最终公式：总分 = 底分 × 倍率 × 乘区。"),
+        Triple("乘区", Color(0xFF7C3AED), "独立乘法放大器（×乘区）。多张乘区技能卡相乘计算，是高分爆炸的核心。"),
+        Triple("复触", Color(0xFFF59E0B), "让符合条件的牌或技能卡额外触发 1 次计分效果，可与金/玻璃徽记叠加。"),
+        Triple("金徽记（金边）", Color(0xFFD97706), "贴在单张牌上的金色徽记：结算该牌时额外 +10 底分。"),
+        Triple("铁徽记（铁盾）", Color(0xFF475569), "贴在单张牌上的铁盾徽记：结算该牌时额外 +20 底分，厚重稳定。"),
+        Triple("玻璃徽记", Color(0xFF0284C7), "贴在单张牌上的玻璃徽记：结算该牌时提供 ×1.35 独立乘区。"),
+        Triple("回响徽记", Color(0xFF7E22CE), "贴在单张牌上的回响徽记：让该牌在计分阶段额外复触 1 次。"),
+        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行右侧的黄金暂存位，默认 1 格。可拖入或点击暂存单张顶牌，随时取回破局。")
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SolitaireDialogCard(
+            modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .heightIn(max = 560.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "术语速查表",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SolitaireDialogInkDark
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    entries.forEach { (term, accent, desc) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.72f))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = term,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = accent
+                                )
+                                Text(
+                                    text = desc,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    color = SolitaireDialogInkDark.copy(alpha = 0.86f)
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SolitaireDialogButton(text = "知道了", onClick = onDismiss)
+                }
+            }
+        }
+    }
+}

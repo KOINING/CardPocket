@@ -545,5 +545,58 @@ class SolitaireRoguelikeEngineTest {
         assertEquals(SolitaireRoguelikeEngine.Phase.GAME_OVER, finished.phase)
         assertTrue(finishMeta.metaCoins >= metaAfter.metaCoins + 15)
     }
-}
 
+    @Test
+    fun holdSlot_moveFromWasteAndRetrieveToValidColumn() {
+        val kingBlack = SolitaireRoguelikeEngine.Card(id = 1, rank = 13, suit = SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val queenRed = SolitaireRoguelikeEngine.Card(id = 2, rank = 12, suit = SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val base = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.PLAYING,
+            waste = listOf(queenRed),
+            tableau = listOf(listOf(kingBlack), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            holdCards = emptyList(),
+            maxHoldSlots = 1
+        )
+        val stashed = SolitaireRoguelikeEngine.moveToHold(base, SolitaireRoguelikeEngine.Selection(fromWaste = true))
+        assertNotNull(stashed)
+        assertTrue(stashed!!.waste.isEmpty())
+        assertEquals(listOf(queenRed), stashed.holdCards)
+        // Cannot exceed maxHoldSlots
+        assertFalse(SolitaireRoguelikeEngine.canMoveToHold(stashed, SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)))
+        // Retrieve onto valid column (red Q on black K)
+        val retrieved = SolitaireRoguelikeEngine.retrieveFromHold(stashed, 0, 0)
+        assertNotNull(retrieved)
+        assertTrue(retrieved!!.holdCards.isEmpty())
+        assertEquals(2, retrieved.tableau[0].size)
+        assertEquals(queenRed.id, retrieved.tableau[0].last().id)
+    }
+
+    @Test
+    fun holdSlot_flipsUncoveredTableauCardAndRecyclesOnRedraw() {
+        val hidden = SolitaireRoguelikeEngine.Card(id = 10, rank = 4, suit = SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = false)
+        val top = SolitaireRoguelikeEngine.Card(id = 11, rank = 9, suit = SolitaireRoguelikeEngine.Suit.DIAMONDS, faceUp = true)
+        val base = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.PLAYING,
+            handsLeft = 2,
+            tableau = listOf(listOf(hidden, top), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            stock = listOf(SolitaireRoguelikeEngine.Card(id = 12, rank = 3, suit = SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = false))
+        )
+        val stashed = SolitaireRoguelikeEngine.moveToHold(
+            base,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 1)
+        )
+        assertNotNull(stashed)
+        assertEquals(1, stashed!!.tableau[0].size)
+        assertTrue(stashed.tableau[0].first().faceUp)
+        assertEquals(1, stashed.holdCards.size)
+        val (redrawn, _) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(
+            stashed,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            kotlin.random.Random(42)
+        )
+        assertTrue(redrawn.holdCards.isEmpty())
+        val totalCards = redrawn.stock.size + redrawn.waste.size + redrawn.tableau.flatten().size
+        assertEquals(3, totalCards)
+    }
+
+}
