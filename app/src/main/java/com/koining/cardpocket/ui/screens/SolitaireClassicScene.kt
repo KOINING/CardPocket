@@ -70,7 +70,8 @@ internal fun SolitaireClassicScene(
     onNewGame: (Int) -> Unit,
     onWinRecorded: (ClassicSolitaireEngine.State) -> Unit,
     onBack: () -> Unit,
-    onPlaySfx: (SolitaireSfx) -> Unit
+    onPlaySfx: (SolitaireSfx) -> Unit,
+    onTickSecond: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     var selection by remember { mutableStateOf<ClassicSolitaireEngine.Selection?>(null) }
@@ -80,11 +81,11 @@ internal fun SolitaireClassicScene(
     var pendingDrawSwitch by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
 
-    // Timer tick while playing
-    LaunchedEffect(state.won, state.elapsedSec) {
-        if (!state.won && !isAutoCompleting) {
+    // Timer tick while playing (never captures stale board state)
+    LaunchedEffect(state.won, isAutoCompleting) {
+        while (!state.won && !isAutoCompleting) {
             delay(1000L)
-            onStateChange(state.copy(elapsedSec = state.elapsedSec + 1), false)
+            onTickSecond()
         }
     }
 
@@ -152,33 +153,26 @@ internal fun SolitaireClassicScene(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // --- Top Bar: Back | Stats | Draw Mode Toggle ---
+            // --- Top Bar: Back (LobbyIconPill) | Stats | Draw Mode Toggle ---
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .clickable { onBack() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                LobbyIconPill(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    desc = "返回",
+                    onClick = onBack
+                )
 
                 Row(
                     modifier = Modifier
+                        .height(36.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.26f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -208,9 +202,26 @@ internal fun SolitaireClassicScene(
                 val nextDraw = if (state.drawCount == 1) 3 else 1
                 Box(
                     modifier = Modifier
+                        .height(38.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.24f),
+                                    Color.White.copy(alpha = 0.11f)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.44f),
+                                    Color.White.copy(alpha = 0.16f)
+                                )
+                            ),
+                            shape = CircleShape
+                        )
                         .clickable {
                             if (state.moves > 0 && !state.won) {
                                 pendingDrawSwitch = nextDraw
@@ -218,12 +229,12 @@ internal fun SolitaireClassicScene(
                                 onNewGame(nextDraw)
                             }
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "抽${state.drawCount}",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = SolitaireGlowYellow
                     )

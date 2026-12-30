@@ -401,55 +401,36 @@ class SolitaireRoguelikeEngineTest {
     @Test
     fun paidTableActions_spendCoinsAndMutateBoard() {
         val base = SolitaireRoguelikeEngine.RunState(
-            coins = 10,
+            coins = 6,
             tableau = listOf(
                 listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
                 emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
             ),
-            stock = listOf(SolitaireRoguelikeEngine.Card(2, 5, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = false)),
-            waste = listOf(SolitaireRoguelikeEngine.Card(3, 6, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true))
+            stock = emptyList(),
+            waste = emptyList()
         )
+        val sel = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
 
-        // EXTRA_DRAW draws from stock and deducts 2 coins
-        val drawn = SolitaireRoguelikeEngine.usePaidTableAction(
-            base,
-            SolitaireRoguelikeEngine.PaidTableAction.EXTRA_DRAW,
-            selection = null
-        )
-        assertNotNull(drawn)
-        assertEquals(8, drawn!!.coins)
-        assertTrue(drawn.stock.isEmpty())
-        assertEquals(2, drawn.waste.size)
+        // RANK_UP increments 8 -> 9 and deducts 2 coins
+        val up = SolitaireRoguelikeEngine.usePaidTableAction(base, SolitaireRoguelikeEngine.PaidTableAction.RANK_UP, sel)
+        assertNotNull(up)
+        assertEquals(4, up!!.coins)
+        assertEquals(9, up.tableau[0][0].rank)
 
-        // RESHUFFLE moves waste back to stock and deducts 3 coins
-        val shuffled = SolitaireRoguelikeEngine.usePaidTableAction(
-            drawn,
-            SolitaireRoguelikeEngine.PaidTableAction.RESHUFFLE,
-            selection = null
-        )
-        assertNotNull(shuffled)
-        assertEquals(5, shuffled!!.coins)
-        assertEquals(2, shuffled.stock.size)
-        assertTrue(shuffled.waste.isEmpty())
-
-        // COLOR_FLIP flips selected tableau card and deducts 4 coins
-        val flipped = SolitaireRoguelikeEngine.usePaidTableAction(
-            shuffled,
-            SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP,
-            selection = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
-        )
+        // COLOR_FLIP toggles red/black and deducts 2 coins
+        val flipped = SolitaireRoguelikeEngine.usePaidTableAction(up, SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP, sel)
         assertNotNull(flipped)
-        assertEquals(1, flipped!!.coins)
+        assertEquals(2, flipped!!.coins)
         assertTrue(flipped.tableau[0][0].colorFlipped)
 
+        // RANK_DOWN decrements 9 -> 8 and deducts 2 coins
+        val down = SolitaireRoguelikeEngine.usePaidTableAction(flipped, SolitaireRoguelikeEngine.PaidTableAction.RANK_DOWN, sel)
+        assertNotNull(down)
+        assertEquals(0, down!!.coins)
+        assertEquals(8, down.tableau[0][0].rank)
+
         // Insufficient coins returns null
-        assertNull(
-            SolitaireRoguelikeEngine.usePaidTableAction(
-                flipped,
-                SolitaireRoguelikeEngine.PaidTableAction.EXTRA_DRAW,
-                selection = null
-            )
-        )
+        assertNull(SolitaireRoguelikeEngine.usePaidTableAction(down, SolitaireRoguelikeEngine.PaidTableAction.RANK_UP, sel))
     }
 
     @Test

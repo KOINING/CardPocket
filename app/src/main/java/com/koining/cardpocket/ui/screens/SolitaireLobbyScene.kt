@@ -235,14 +235,29 @@ internal fun SolitaireLobbyScene(
                         accent = SolitaireGlowYellow,
                         onClick = onContinue
                     )
-                    LobbyPrimaryButton(
-                        title = "新开一局",
-                        subtitle = "选择起始牌组，挑战国王",
-                        bg = Color.White.copy(alpha = 0.92f),
-                        contentColor = Color(0xFF1F2422),
-                        accent = Color(0xFFEF3455),
-                        onClick = onNewRun
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LobbyHalfModeCard(
+                            title = "新开一局",
+                            subtitle = "选牌组 · 战国王",
+                            bg = Color(0xFFF5F2EB),
+                            contentColor = Color(0xFF1F2422),
+                            accent = Color(0xFFEF3455),
+                            modifier = Modifier.weight(1f),
+                            onClick = onNewRun
+                        )
+                        LobbyHalfModeCard(
+                            title = "经典接龙",
+                            subtitle = if (classicWins > 0) "已胜 $classicWins 局 · 4槽" else "4槽收牌 · 抽1/3",
+                            bg = Color(0xFF153B30),
+                            contentColor = Color.White,
+                            accent = Color(0xFF34D399),
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenClassic
+                        )
+                    }
                 } else {
                     LobbyPrimaryButton(
                         title = "开始游戏",
@@ -251,17 +266,15 @@ internal fun SolitaireLobbyScene(
                         accent = SolitaireGlowYellow,
                         onClick = onNewRun
                     )
+                    LobbyPrimaryButton(
+                        title = "经典接龙",
+                        subtitle = if (classicWins > 0) "4 槽收牌 · 抽1/抽3 · 已胜 $classicWins 局" else "传统克朗代克 · 4 槽收牌 · 自动完成",
+                        bg = Color(0xFF153B30),
+                        contentColor = Color.White,
+                        accent = Color(0xFF34D399),
+                        onClick = onOpenClassic
+                    )
                 }
-
-                // Standalone Classic Klondike Solitaire Mode (mirrors solitaire(ish) multi-mode structure)
-                LobbyPrimaryButton(
-                    title = "经典接龙",
-                    subtitle = if (classicWins > 0) "4 槽收牌 · 抽1/抽3 · 已胜 $classicWins 局" else "传统克朗代克 · 4 槽收牌 · 自动完成",
-                    bg = Color.Black.copy(alpha = 0.28f),
-                    contentColor = Color.White,
-                    accent = Color(0xFF34D399),
-                    onClick = onOpenClassic
-                )
 
                 // Secondary horizontal tiles
                 Row(
@@ -455,7 +468,10 @@ internal fun LobbyPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(6.dp, RoundedCornerShape(18.dp))
+            .then(
+                if (bg.alpha >= 0.99f) Modifier.shadow(6.dp, RoundedCornerShape(18.dp))
+                else Modifier
+            )
             .clip(RoundedCornerShape(18.dp))
             .background(bg)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -468,6 +484,66 @@ internal fun LobbyPrimaryButton(
             Text(subtitle, fontSize = 11.sp, color = contentColor.copy(alpha = 0.72f))
         }
         Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+    }
+}
+
+@Composable
+private fun LobbyHalfModeCard(
+    title: String,
+    subtitle: String,
+    bg: Color,
+    contentColor: Color,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+        label = "lobby_half_press"
+    )
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(4.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = 10.sp,
+                color = contentColor.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.PlayArrow,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

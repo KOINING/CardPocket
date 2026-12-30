@@ -722,13 +722,14 @@ object SolitaireRoguelikeEngine {
         val shortTitle: String,
         val cost: Int
     ) {
-        EXTRA_DRAW("加抽新牌", "加抽", 2),
-        RESHUFFLE("重洗牌堆", "重洗", 3),
-        COLOR_FLIP("反转红黑", "改色", 4)
+        RANK_UP("升一点", "升点", 2),
+        COLOR_FLIP("反转红黑", "改色", 2),
+        RANK_DOWN("降一点", "降点", 2)
     }
 
     /**
-     * Spend coins directly on the table via the 3 right-hand paid function slots.
+     * Spend coins directly on the table via the 3 right-hand Switcher stacks
+     * (mirrors solitaire(ish): Rank Up, Color Flip, Rank Down).
      */
     fun usePaidTableAction(
         state: RunState,
@@ -738,58 +739,31 @@ object SolitaireRoguelikeEngine {
     ): RunState? {
         if (state.phase != Phase.PLAYING) return null
         if (state.coins < action.cost) return null
-        return when (action) {
-            PaidTableAction.EXTRA_DRAW -> {
-                val paid = state.copy(coins = state.coins - action.cost)
-                when {
-                    paid.stock.isNotEmpty() -> {
-                        val top = paid.stock.last().copy(faceUp = true)
-                        paid.copy(stock = paid.stock.dropLast(1), waste = paid.waste + top)
-                    }
-                    paid.waste.isNotEmpty() -> {
-                        val recycled = paid.waste.reversed().map { it.copy(faceUp = false) }
-                        val top = recycled.last().copy(faceUp = true)
-                        paid.copy(stock = recycled.dropLast(1), waste = listOf(top))
-                    }
-                    else -> {
-                        val nextId = (paid.tableau.flatten().maxOfOrNull { it.id } ?: 100) + 1000 + random.nextInt(999)
-                        val bonusSuit = Suit.entries[random.nextInt(Suit.entries.size)]
-                        val bonusRank = random.nextInt(1, 14)
-                        paid.copy(waste = listOf(Card(id = nextId, suit = bonusSuit, rank = bonusRank, faceUp = true)))
-                    }
-                }
-            }
-            PaidTableAction.RESHUFFLE -> {
-                val pool = (state.stock + state.waste).map { it.copy(faceUp = false) }.shuffled(random)
-                if (pool.isEmpty()) return null
-                state.copy(
-                    coins = state.coins - action.cost,
-                    stock = pool,
-                    waste = emptyList()
-                )
-            }
-            PaidTableAction.COLOR_FLIP -> {
-                val effectiveSel = selection ?: if (state.waste.isNotEmpty()) Selection(fromWaste = true) else null
-                if (effectiveSel == null) return null
-                if (effectiveSel.fromWaste) {
-                    val top = state.waste.lastOrNull() ?: return null
-                    state.copy(
-                        coins = state.coins - action.cost,
-                        waste = state.waste.dropLast(1) + top.copy(colorFlipped = !top.colorFlipped)
-                    )
-                } else {
-                    val col = effectiveSel.colIndex
-                    if (col !in state.tableau.indices) return null
-                    val list = state.tableau[col]
-                    if (effectiveSel.startRow !in list.indices || !list[effectiveSel.startRow].faceUp) return null
-                    val updatedCol = list.toMutableList()
-                    val card = updatedCol[effectiveSel.startRow]
-                    updatedCol[effectiveSel.startRow] = card.copy(colorFlipped = !card.colorFlipped)
-                    val newTableau = state.tableau.toMutableList()
-                    newTableau[col] = updatedCol
-                    state.copy(coins = state.coins - action.cost, tableau = newTableau)
-                }
-            }
+        val effectiveSel = selection ?: if (state.waste.isNotEmpty()) Selection(fromWaste = true) else null
+        if (effectiveSel == null) return null
+
+        fun transform(c: Card): Card = when (action) {
+            PaidTableAction.RANK_UP -> c.copy(rank = if (c.rank >= 13) 1 else c.rank + 1)
+            PaidTableAction.COLOR_FLIP -> c.copy(colorFlipped = !c.colorFlipped)
+            PaidTableAction.RANK_DOWN -> c.copy(rank = if (c.rank <= 1) 13 else c.rank - 1)
+        }
+
+        return if (effectiveSel.fromWaste) {
+            val top = state.waste.lastOrNull() ?: return null
+            state.copy(
+                coins = state.coins - action.cost,
+                waste = state.waste.dropLast(1) + transform(top)
+            )
+        } else {
+            val col = effectiveSel.colIndex
+            if (col !in state.tableau.indices) return null
+            val list = state.tableau[col]
+            if (effectiveSel.startRow !in list.indices || !list[effectiveSel.startRow].faceUp) return null
+            val updatedCol = list.toMutableList()
+            updatedCol[effectiveSel.startRow] = transform(updatedCol[effectiveSel.startRow])
+            val newTableau = state.tableau.toMutableList()
+            newTableau[col] = updatedCol
+            state.copy(coins = state.coins - action.cost, tableau = newTableau)
         }
     }
 
