@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 internal fun SolitaireShopScene(
     run: SolitaireRoguelikeEngine.RunState,
     fastMode: Boolean = false,
+    reduceMotion: Boolean = false,
     onBuy: (String) -> Unit,
     onToggleLock: (String) -> Unit = {},
     onReroll: () -> Unit,
@@ -71,16 +72,21 @@ internal fun SolitaireShopScene(
     onBackToLobby: () -> Unit
 ) {
     val coinPulse = remember { Animatable(1f) }
-    LaunchedEffect(run.coins) {
-        coinPulse.snapTo(1.16f)
-        coinPulse.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 380f))
+    LaunchedEffect(run.coins, reduceMotion) {
+        if (reduceMotion) {
+            coinPulse.snapTo(1f)
+        } else {
+            coinPulse.snapTo(1.16f)
+            coinPulse.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 380f))
+        }
     }
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .stableStatusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header
@@ -185,14 +191,20 @@ internal fun SolitaireShopScene(
                 ) {
                     pair.forEachIndexed { colIdx, offer ->
                         val cardOrder = rowIdx * 2 + colIdx
-                        val offerAlpha = remember(offer.id) { Animatable(0f) }
-                        val offerScale = remember(offer.id) { Animatable(0.88f) }
-                        val offerSlide = remember(offer.id) { Animatable(24f) }
-                        LaunchedEffect(offer.id) {
-                            delay(cardOrder * if (fastMode) 15L else 38L)
-                            launch { offerAlpha.animateTo(1f, tween(if (fastMode) 110 else 180)) }
-                            launch { offerSlide.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
-                            offerScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                        val offerAlpha = remember(offer.id) { Animatable(if (reduceMotion) 1f else 0f) }
+                        val offerScale = remember(offer.id) { Animatable(if (reduceMotion) 1f else 0.88f) }
+                        val offerSlide = remember(offer.id) { Animatable(if (reduceMotion) 0f else 24f) }
+                        LaunchedEffect(offer.id, reduceMotion) {
+                            if (reduceMotion) {
+                                offerAlpha.snapTo(1f)
+                                offerSlide.snapTo(0f)
+                                offerScale.snapTo(1f)
+                            } else {
+                                delay(cardOrder * if (fastMode) 15L else 38L)
+                                launch { offerAlpha.animateTo(1f, tween(if (fastMode) 110 else 180)) }
+                                launch { offerSlide.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                                offerScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                            }
                         }
                         val blockedBySlotFull = offer.perk != null && slotsFull && offer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
                         val affordable = !offer.purchased && !blockedBySlotFull && run.coins >= offer.cost
@@ -201,7 +213,7 @@ internal fun SolitaireShopScene(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(236.dp)
+                                .height(248.dp)
                                 .graphicsLayer {
                                     alpha = offerAlpha.value
                                     scaleX = offerScale.value
@@ -222,8 +234,11 @@ internal fun SolitaireShopScene(
                                 )
                                 .clip(cardShape)
                                 .background(
-                                    if (offer.purchased) Color(0xFFECE6D9)
-                                    else SolitairePaperSurface
+                                    when {
+                                        offer.purchased -> Color(0xFFECE6D9)
+                                        offer.item != null -> Color(0xFFF1FBF8)
+                                        else -> SolitairePaperSurface
+                                    }
                                 )
                                 .border(
                                     width = when {
@@ -231,6 +246,7 @@ internal fun SolitaireShopScene(
                                         offer.purchased -> 1.2.dp
                                         offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> 1.5.dp
                                         offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.RARE -> 1.2.dp
+                                        offer.item != null -> 1.1.dp
                                         else -> 0.8.dp
                                     },
                                     color = when {
@@ -238,15 +254,15 @@ internal fun SolitaireShopScene(
                                         offer.purchased -> Color(0xFF10B981).copy(alpha = 0.42f)
                                         offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706).copy(alpha = 0.72f)
                                         offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB).copy(alpha = 0.55f)
+                                        offer.item != null -> Color(0xFF0D9488).copy(alpha = 0.45f)
                                         else -> Color.Black.copy(alpha = 0.05f)
                                     },
                                     shape = cardShape
                                 )
-                                .clickable(enabled = affordable) { onBuy(offer.id) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // Top row: rarity pill (left) + escalating-cost Lock toggle (right)
+                            // Top row: type + rarity pill (left) + escalating-cost Lock toggle (right)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -268,10 +284,32 @@ internal fun SolitaireShopScene(
                                             .padding(horizontal = 6.dp, vertical = 1.5.dp)
                                     ) {
                                         Text(
-                                            text = rarity.label,
+                                            text = "技能·${rarity.label}",
                                             fontSize = 8.5.sp,
+                                            lineHeight = 10.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = rarityBg
+                                            color = rarityBg,
+                                            style = LocalTextStyle.current.copy(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            )
+                                        )
+                                    }
+                                } else if (offer.item != null && !offer.purchased) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF0F766E).copy(alpha = 0.14f))
+                                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                    ) {
+                                        Text(
+                                            text = "道具卡",
+                                            fontSize = 8.5.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF0F766E),
+                                            style = LocalTextStyle.current.copy(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            )
                                         )
                                     }
                                 } else {
@@ -328,6 +366,17 @@ internal fun SolitaireShopScene(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             if (offer.perk != null) {
+                                val cardRarity = SolitaireRoguelikeEngine.perkRarity(offer.perk)
+                                val rarityColor = when (cardRarity) {
+                                    SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706)
+                                    SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB)
+                                    SolitaireRoguelikeEngine.PerkRarity.COMMON -> Color(0xFF64748B)
+                                }
+                                val rarityStars = when (cardRarity) {
+                                    SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> "★★★"
+                                    SolitaireRoguelikeEngine.PerkRarity.RARE -> "★★"
+                                    SolitaireRoguelikeEngine.PerkRarity.COMMON -> "★"
+                                }
                                 Box(
                                     modifier = if (offer.purchased) Modifier.graphicsLayer { alpha = 0.62f } else Modifier
                                 ) {
@@ -336,8 +385,29 @@ internal fun SolitaireShopScene(
                                         unlocked = true,
                                         modifier = Modifier.width(64.dp).height(88.dp)
                                     )
+                                    // Corner rarity mark stamped directly on the card corner
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(start = 3.dp, top = 3.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(rarityColor)
+                                            .border(0.8.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = rarityStars,
+                                            fontSize = 7.sp,
+                                            lineHeight = 8.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = Color.White,
+                                            style = LocalTextStyle.current.copy(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            )
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = offer.perk.title,
                                     fontSize = 13.sp,
@@ -346,7 +416,14 @@ internal fun SolitaireShopScene(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "特权卡 · 永久生效",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (offer.purchased) SolitaireMutedInk.copy(alpha = 0.48f) else Color(0xFF475569),
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = offer.perk.desc,
                                     fontSize = 10.sp,
@@ -362,7 +439,7 @@ internal fun SolitaireShopScene(
                                     dimmed = offer.purchased,
                                     modifier = Modifier.width(64.dp).height(88.dp)
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = offer.item.title,
                                     fontSize = 13.sp,
@@ -371,7 +448,14 @@ internal fun SolitaireShopScene(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "消耗道具 · 单次使用",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (offer.purchased) SolitaireMutedInk.copy(alpha = 0.48f) else Color(0xFF0F766E),
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = offer.item.desc,
                                     fontSize = 10.sp,
@@ -394,7 +478,8 @@ internal fun SolitaireShopScene(
                                             else -> Color(0xFFD6CEC0)
                                         }
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .clickable(enabled = affordable) { onBuy(offer.id) }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -427,11 +512,29 @@ internal fun SolitaireShopScene(
                     if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
+            // Extra space so the bottom card row scrolls fully clear of the floating action bar
+            Spacer(modifier = Modifier.navigationBarsPadding().height(88.dp))
         }
+    }
 
-        // Bottom actions
-        val nextStage = run.stage + 1
-        val nextIsBoss = nextStage % 3 == 0
+    // Floating bottom action bar
+    val nextStage = run.stage + 1
+    val nextIsBoss = nextStage % 3 == 0
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.24f)
+                    )
+                )
+            )
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -512,6 +615,7 @@ internal fun SolitaireShopScene(
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = if (nextIsBoss) Color(0xFFFDE047) else SolitaireGlowYellow, modifier = Modifier.size(20.dp))
             }
         }
+    }
     }
 }
 

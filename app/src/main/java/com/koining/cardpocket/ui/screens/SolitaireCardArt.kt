@@ -303,6 +303,11 @@ internal fun SolitairePlayingCardFace(
                             SolitaireRoguelikeEngine.Totem.IRON -> Brush.verticalGradient(listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)))
                             null -> Brush.verticalGradient(listOf(SolitaireCardCream, Color(0xFFECE6DA)))
                         }
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = Color.Black.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -328,23 +333,33 @@ internal fun SolitairePlayingCardFace(
                     }
                 }
 
-                // Subtle totem badge dot at top-right of cream body if enhanced
+                // Crisp totem corner sticker badge at top-right of cream body if enhanced
                 card.totem?.let { totem ->
+                    val (badgeColor, badgeGlyph) = when (totem) {
+                        SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFD97706) to "金"
+                        SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0284C7) to "玻"
+                        SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF7E22CE) to "响"
+                        SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569) to "铁"
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(2.dp)
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when (totem) {
-                                    SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFF59E0B)
-                                    SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0EA5E9)
-                                    SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF9333EA)
-                                    SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF64748B)
-                                }
-                            )
-                    )
+                            .padding(top = 2.dp, end = 2.dp)
+                            .size(13.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(badgeColor)
+                            .border(0.7.dp, Color.White.copy(alpha = 0.88f), RoundedCornerShape(4.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = badgeGlyph,
+                            fontSize = 7.sp,
+                            lineHeight = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -464,61 +479,177 @@ private fun BlueCardBackStack(
                 val h = size.height
                 val stroke = w * 0.085f
 
-                // Top & bottom hollow diamonds
-                fun drawHollowDiamond(cx: Float, cy: Float, rx: Float, ry: Float) {
-                    val path = Path().apply {
-                        moveTo(cx, cy - ry)
-                        lineTo(cx + rx, cy)
-                        lineTo(cx, cy + ry)
-                        lineTo(cx - rx, cy)
-                        close()
+                when (backColor) {
+                    // Crimson: solitaire(ish)-inspired double diamond lattice
+                    SolitaireCardRed -> {
+                        val thin = w * 0.055f
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.88f),
+                            topLeft = Offset(w * 0.10f, h * 0.08f),
+                            size = Size(w * 0.80f, h * 0.84f),
+                            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                            style = Stroke(width = thin)
+                        )
+                        // Large nested diamond frame
+                        val outer = Path().apply {
+                            moveTo(w * 0.5f, h * 0.14f)
+                            lineTo(w * 0.84f, h * 0.5f)
+                            lineTo(w * 0.5f, h * 0.86f)
+                            lineTo(w * 0.16f, h * 0.5f)
+                            close()
+                        }
+                        drawPath(outer, color = Color.White, style = Stroke(width = stroke * 0.8f, join = StrokeJoin.Miter))
+                        val inner = Path().apply {
+                            moveTo(w * 0.5f, h * 0.30f)
+                            lineTo(w * 0.68f, h * 0.5f)
+                            lineTo(w * 0.5f, h * 0.70f)
+                            lineTo(w * 0.32f, h * 0.5f)
+                            close()
+                        }
+                        drawPath(inner, color = Color.White.copy(alpha = 0.92f))
+                        drawCircle(color = backColor, radius = w * 0.08f, center = Offset(w * 0.5f, h * 0.5f))
                     }
-                    drawPath(path, color = Color.White, style = Stroke(width = stroke, join = StrokeJoin.Miter))
-                    // tiny inner dot diamond
-                    val dot = Path().apply {
-                        moveTo(cx, cy - ry * 0.24f)
-                        lineTo(cx + rx * 0.24f, cy)
-                        lineTo(cx, cy + ry * 0.24f)
-                        lineTo(cx - rx * 0.24f, cy)
-                        close()
+                    // Emerald: diagonal ribbon stripes + center crest
+                    Color(0xFF15803D) -> {
+                        val stripeColor = Color.White.copy(alpha = 0.24f)
+                        val step = w * 0.26f
+                        var x = -h
+                        while (x < w + h) {
+                            drawLine(
+                                color = stripeColor,
+                                start = Offset(x, 0f),
+                                end = Offset(x + h, h),
+                                strokeWidth = w * 0.10f
+                            )
+                            x += step
+                        }
+                        val crest = Path().apply {
+                            moveTo(w * 0.5f, h * 0.31f)
+                            lineTo(w * 0.74f, h * 0.5f)
+                            lineTo(w * 0.5f, h * 0.69f)
+                            lineTo(w * 0.26f, h * 0.5f)
+                            close()
+                        }
+                        drawPath(crest, color = backColor)
+                        drawPath(crest, color = Color.White, style = Stroke(width = w * 0.065f))
+                        drawCircle(color = Color.White, radius = w * 0.085f, center = Offset(w * 0.5f, h * 0.5f))
                     }
-                    drawPath(dot, color = Color.White)
-                }
-
-                drawHollowDiamond(w * 0.5f, h * 0.28f, w * 0.22f, h * 0.145f)
-                drawHollowDiamond(w * 0.5f, h * 0.72f, w * 0.22f, h * 0.145f)
-
-                // Left & right inward-pointing chevrons
-                val leftChevron = Path().apply {
-                    moveTo(0f, h * 0.37f)
-                    lineTo(w * 0.22f, h * 0.5f)
-                    lineTo(0f, h * 0.63f)
-                }
-                drawPath(leftChevron, color = Color.White, style = Stroke(width = stroke, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
-
-                val rightChevron = Path().apply {
-                    moveTo(w, h * 0.37f)
-                    lineTo(w * 0.78f, h * 0.5f)
-                    lineTo(w, h * 0.63f)
-                }
-                drawPath(rightChevron, color = Color.White, style = Stroke(width = stroke, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
-
-                // 4 small corner diamonds
-                val cr = w * 0.08f
-                listOf(
-                    Offset(w * 0.16f, h * 0.10f),
-                    Offset(w * 0.84f, h * 0.10f),
-                    Offset(w * 0.16f, h * 0.90f),
-                    Offset(w * 0.84f, h * 0.90f)
-                ).forEach { pt ->
-                    val p = Path().apply {
-                        moveTo(pt.x, pt.y - cr)
-                        lineTo(pt.x + cr, pt.y)
-                        lineTo(pt.x, pt.y + cr)
-                        lineTo(pt.x - cr, pt.y)
-                        close()
+                    // Royal Purple: 8-point starburst medallion + corner dots
+                    Color(0xFF6D28D9) -> {
+                        val cx = w * 0.5f
+                        val cy = h * 0.5f
+                        val rOuter = w * 0.34f
+                        val rInner = w * 0.14f
+                        val star = Path().apply {
+                            for (i in 0 until 16) {
+                                val r = if (i % 2 == 0) rOuter else rInner
+                                val a = i * (PI / 8.0) - PI / 2.0
+                                val px = cx + (cos(a) * r).toFloat()
+                                val py = cy + (sin(a) * r * 1.15f).toFloat()
+                                if (i == 0) moveTo(px, py) else lineTo(px, py)
+                            }
+                            close()
+                        }
+                        drawPath(star, color = Color.White.copy(alpha = 0.92f))
+                        drawCircle(color = backColor, radius = w * 0.09f, center = Offset(cx, cy))
+                        drawCircle(color = Color(0xFFFDE047), radius = w * 0.045f, center = Offset(cx, cy))
+                        listOf(
+                            Offset(w * 0.18f, h * 0.12f),
+                            Offset(w * 0.82f, h * 0.12f),
+                            Offset(w * 0.18f, h * 0.88f),
+                            Offset(w * 0.82f, h * 0.88f)
+                        ).forEach { pt ->
+                            drawCircle(color = Color.White.copy(alpha = 0.82f), radius = w * 0.048f, center = pt)
+                        }
                     }
-                    drawPath(p, color = Color.White)
+                    // Obsidian: subtle charcoal/gold checkerboard + crisp inner frame
+                    Color(0xFF1F2422) -> {
+                        val cols = 4
+                        val rows = 6
+                        val cw = w / cols
+                        val ch = h / rows
+                        for (r in 0 until rows) {
+                            for (c in 0 until cols) {
+                                if ((r + c) % 2 == 0) {
+                                    drawRect(
+                                        color = Color.White.copy(alpha = 0.12f),
+                                        topLeft = Offset(c * cw, r * ch),
+                                        size = Size(cw, ch)
+                                    )
+                                }
+                            }
+                        }
+                        drawRoundRect(
+                            color = Color(0xFFFDE047).copy(alpha = 0.72f),
+                            topLeft = Offset(w * 0.12f, h * 0.10f),
+                            size = Size(w * 0.76f, h * 0.80f),
+                            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                            style = Stroke(width = w * 0.055f)
+                        )
+                        val mid = Path().apply {
+                            moveTo(w * 0.5f, h * 0.36f)
+                            lineTo(w * 0.68f, h * 0.5f)
+                            lineTo(w * 0.5f, h * 0.64f)
+                            lineTo(w * 0.32f, h * 0.5f)
+                            close()
+                        }
+                        drawPath(mid, color = Color(0xFFFDE047).copy(alpha = 0.90f))
+                    }
+                    // Default / Classic Blue: hollow diamonds + chevrons lattice
+                    else -> {
+                        fun drawHollowDiamond(cx: Float, cy: Float, rx: Float, ry: Float) {
+                            val path = Path().apply {
+                                moveTo(cx, cy - ry)
+                                lineTo(cx + rx, cy)
+                                lineTo(cx, cy + ry)
+                                lineTo(cx - rx, cy)
+                                close()
+                            }
+                            drawPath(path, color = Color.White, style = Stroke(width = stroke, join = StrokeJoin.Miter))
+                            val dot = Path().apply {
+                                moveTo(cx, cy - ry * 0.24f)
+                                lineTo(cx + rx * 0.24f, cy)
+                                lineTo(cx, cy + ry * 0.24f)
+                                lineTo(cx - rx * 0.24f, cy)
+                                close()
+                            }
+                            drawPath(dot, color = Color.White)
+                        }
+
+                        drawHollowDiamond(w * 0.5f, h * 0.28f, w * 0.22f, h * 0.145f)
+                        drawHollowDiamond(w * 0.5f, h * 0.72f, w * 0.22f, h * 0.145f)
+
+                        val leftChevron = Path().apply {
+                            moveTo(0f, h * 0.37f)
+                            lineTo(w * 0.22f, h * 0.5f)
+                            lineTo(0f, h * 0.63f)
+                        }
+                        drawPath(leftChevron, color = Color.White, style = Stroke(width = stroke, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+
+                        val rightChevron = Path().apply {
+                            moveTo(w, h * 0.37f)
+                            lineTo(w * 0.78f, h * 0.5f)
+                            lineTo(w, h * 0.63f)
+                        }
+                        drawPath(rightChevron, color = Color.White, style = Stroke(width = stroke, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+
+                        val cr = w * 0.08f
+                        listOf(
+                            Offset(w * 0.16f, h * 0.10f),
+                            Offset(w * 0.84f, h * 0.10f),
+                            Offset(w * 0.16f, h * 0.90f),
+                            Offset(w * 0.84f, h * 0.90f)
+                        ).forEach { pt ->
+                            val p = Path().apply {
+                                moveTo(pt.x, pt.y - cr)
+                                lineTo(pt.x + cr, pt.y)
+                                lineTo(pt.x, pt.y + cr)
+                                lineTo(pt.x - cr, pt.y)
+                                close()
+                            }
+                            drawPath(p, color = Color.White)
+                        }
+                    }
                 }
             }
         }
@@ -546,6 +677,7 @@ internal fun SolitairePerkArtCard(
         label = "perk_trigger_scale"
     )
 
+    val rarity = SolitaireRoguelikeEngine.perkRarity(perk)
     val outerPaper = Color(0xFFFAF7F0)
     val lockedTint = when (perk.category) {
         "筹码" -> Color(0xFF334E5E) to Color(0xFF233642)
@@ -576,6 +708,8 @@ internal fun SolitairePerkArtCard(
                 width = if (isTriggered) 2.dp else 1.dp,
                 color = when {
                     isTriggered -> SolitaireGlowYellow
+                    unlocked && rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFFDE047).copy(alpha = 0.62f)
+                    unlocked && rarity == SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF93C5FD).copy(alpha = 0.56f)
                     unlocked -> Color.White.copy(alpha = 0.28f)
                     else -> Color(0xFFD6CCBA)
                 },
@@ -592,6 +726,31 @@ internal fun SolitairePerkArtCard(
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    // Static diagonal sheen & geometric band for Rare / Legendary perks
+                    if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY ||
+                        rarity == SolitaireRoguelikeEngine.PerkRarity.RARE
+                    ) {
+                        val bandColor = if (rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY) {
+                            Color(0xFFFDE047).copy(alpha = 0.16f)
+                        } else {
+                            Color.White.copy(alpha = 0.14f)
+                        }
+                        val band = Path().apply {
+                            moveTo(size.width * 0.12f, 0f)
+                            lineTo(size.width * 0.52f, 0f)
+                            lineTo(0f, size.height * 0.58f)
+                            lineTo(0f, size.height * 0.20f)
+                            close()
+                        }
+                        drawPath(band, color = bandColor)
+                        val band2 = Path().apply {
+                            moveTo(size.width * 0.80f, size.height)
+                            lineTo(size.width, size.height * 0.72f)
+                            lineTo(size.width, size.height)
+                            close()
+                        }
+                        drawPath(band2, color = bandColor)
+                    }
                     drawPerkArtwork(perk, accent)
                 }
                 if (centerGlyph != null) {

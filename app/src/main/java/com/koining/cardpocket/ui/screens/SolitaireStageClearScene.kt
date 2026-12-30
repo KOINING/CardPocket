@@ -74,17 +74,21 @@ internal fun SolitaireStageClearScene(
         }
     }
 
-    val drift = rememberInfiniteTransition(label = "stage_clear_cards")
-    val phase by drift.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (fastMode) 5000 else 8500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "drift_phase"
-    )
-    val effectivePhase = if (reduceMotion) 0f else phase
+    val effectivePhase = if (reduceMotion) {
+        0f
+    } else {
+        val drift = rememberInfiniteTransition(label = "stage_clear_cards")
+        val phase by drift.animateFloat(
+            initialValue = 0f,
+            targetValue = (Math.PI * 2).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (fastMode) 5000 else 8500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "drift_phase"
+        )
+        phase
+    }
 
     val titlePink = Color(0xFFF472B6)
 
