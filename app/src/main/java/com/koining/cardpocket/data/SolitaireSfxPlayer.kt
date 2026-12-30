@@ -38,13 +38,13 @@ internal class SolitaireSfxPlayer {
         if (!enabled) return
         val clampedPitch = pitch.coerceIn(0.5f, 2.0f)
         thread(start = true, isDaemon = true, name = "SolitaireSfx-${sfx.name}") {
-            val pcm = synchronized(cache) {
-                cache.getOrPut(sfx) { synthesize(sfx) }
-            }
-            val effectiveRate = (sampleRate * clampedPitch).toInt().coerceIn(8000, 48000)
-            val byteSize = pcm.size * 2
-            val track = runCatching {
-                AudioTrack.Builder()
+            runCatching {
+                val pcm = synchronized(cache) {
+                    cache.getOrPut(sfx) { synthesize(sfx) }
+                }
+                val effectiveRate = (sampleRate * clampedPitch).toInt().coerceIn(8000, 48000)
+                val byteSize = pcm.size * 2
+                val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -61,15 +61,16 @@ internal class SolitaireSfxPlayer {
                     .setBufferSizeInBytes(byteSize)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
-            }.getOrNull() ?: return@thread
 
-            runCatching {
-                track.write(pcm, 0, pcm.size)
-                track.play()
-                val durationMs = (pcm.size * 1000L / effectiveRate) + 40L
-                Thread.sleep(durationMs)
-                track.stop()
-                track.release()
+                try {
+                    track.write(pcm, 0, pcm.size)
+                    track.play()
+                    val durationMs = (pcm.size * 1000L / effectiveRate) + 40L
+                    Thread.sleep(durationMs)
+                } finally {
+                    runCatching { track.stop() }
+                    runCatching { track.release() }
+                }
             }
         }
     }

@@ -14,6 +14,10 @@
 -keepclasseswithmembers class com.koining.cardpocket.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keepclassmembers enum com.koining.cardpocket.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 
 # Keep ITGSA SharedView Kit (reflection / vendor framework callbacks)
 -keep class com.itgsa.animation.sharedview.** { *; }

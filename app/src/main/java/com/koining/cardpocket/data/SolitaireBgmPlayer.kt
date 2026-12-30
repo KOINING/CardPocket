@@ -105,11 +105,15 @@ internal class SolitaireBgmPlayer {
             return
         }
 
-        val minBuf = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(sampleRate / 2)
+        val rawMinBuf = runCatching {
+            AudioTrack.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+        }.getOrDefault(sampleRate / 2)
+        val alignedBase = rawMinBuf.coerceAtLeast(sampleRate / 2)
+        val minBuf = if (alignedBase % 2 == 0) alignedBase else alignedBase + 1
 
         val audioTrack = runCatching {
             AudioTrack.Builder()
@@ -137,26 +141,29 @@ internal class SolitaireBgmPlayer {
 
         val chunkFrames = 2048
         workerThread = thread(start = true, isDaemon = true, name = "SolitaireBgmThread") {
-            val pcm = ShortArray(chunkFrames)
-            val loopBuffer = buildLoopBuffer(selected)
-            var cursor = 0
-            while (running) {
-                if (paused || volume <= 0.005f) {
-                    pcm.fill(0)
+            runCatching {
+                val pcm = ShortArray(chunkFrames)
+                val loopBuffer = buildLoopBuffer(selected)
+                if (loopBuffer.isEmpty()) return@runCatching
+                var cursor = 0
+                while (running) {
+                    if (paused || volume <= 0.005f) {
+                        pcm.fill(0)
+                        runCatching { audioTrack.write(pcm, 0, pcm.size) }
+                        runCatching { Thread.sleep(40) }
+                        continue
+                    }
+                    val vol = volume
+                    for (i in 0 until chunkFrames) {
+                        val sample = loopBuffer[cursor] * vol
+                        pcm[i] = (sample * Short.MAX_VALUE).toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                            .toShort()
+                        cursor++
+                        if (cursor >= loopBuffer.size) cursor = 0
+                    }
                     runCatching { audioTrack.write(pcm, 0, pcm.size) }
-                    runCatching { Thread.sleep(40) }
-                    continue
                 }
-                val vol = volume
-                for (i in 0 until chunkFrames) {
-                    val sample = loopBuffer[cursor] * vol
-                    pcm[i] = (sample * Short.MAX_VALUE).toInt()
-                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                        .toShort()
-                    cursor++
-                    if (cursor >= loopBuffer.size) cursor = 0
-                }
-                runCatching { audioTrack.write(pcm, 0, pcm.size) }
             }
         }
     }

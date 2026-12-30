@@ -213,18 +213,24 @@ internal fun SolitaireRoguelikeScreen(
 
     // Keep portrait orientation for natural single-handed solitaire(ish) play & immersive bars
     DisposableEffect(activity) {
-        val originalOrientation = activity?.requestedOrientation
+        val originalOrientation = runCatching { activity?.requestedOrientation }.getOrNull()
         val window = activity?.window
-        val insetsController = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        insetsController?.let {
-            it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            it.hide(WindowInsetsCompat.Type.statusBars())
+        val insetsController = runCatching {
+            window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        }.getOrNull()
+        runCatching {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        runCatching {
+            insetsController?.let {
+                it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.hide(WindowInsetsCompat.Type.statusBars())
+            }
         }
         onDispose {
-            insetsController?.show(WindowInsetsCompat.Type.statusBars())
+            runCatching { insetsController?.show(WindowInsetsCompat.Type.statusBars()) }
             if (originalOrientation != null) {
-                activity?.requestedOrientation = originalOrientation
+                runCatching { activity?.requestedOrientation = originalOrientation }
             }
         }
     }
@@ -330,8 +336,10 @@ internal fun SolitaireRoguelikeScreen(
         if (bgmTrack != SolitaireBgmTrack.OFF) {
             lastActiveBgmTrack = bgmTrack
         }
-        bgmPlayer.setVolume(bgmVolume)
-        bgmPlayer.play(bgmTrack, context = context, customUri = customBgmUri)
+        runCatching {
+            bgmPlayer.setVolume(bgmVolume)
+            bgmPlayer.play(bgmTrack, context = context, customUri = customBgmUri)
+        }
     }
     val toggleQuickMute: () -> Unit = {
         val next = if (bgmTrack == SolitaireBgmTrack.OFF) lastActiveBgmTrack else SolitaireBgmTrack.OFF
@@ -341,15 +349,15 @@ internal fun SolitaireRoguelikeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> bgmPlayer.setPaused(true)
-                Lifecycle.Event.ON_RESUME -> bgmPlayer.setPaused(false)
+                Lifecycle.Event.ON_PAUSE -> runCatching { bgmPlayer.setPaused(true) }
+                Lifecycle.Event.ON_RESUME -> runCatching { bgmPlayer.setPaused(false) }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            bgmPlayer.stop()
+            runCatching { bgmPlayer.stop() }
         }
     }
     var sfxEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_SFX_ENABLED, true)) }
