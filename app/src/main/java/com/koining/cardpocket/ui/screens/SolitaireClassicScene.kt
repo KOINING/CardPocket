@@ -1,11 +1,17 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +53,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -84,6 +92,7 @@ internal fun SolitaireClassicScene(
     var isAutoCompleting by remember { mutableStateOf(false) }
     var pendingDrawSwitch by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
+    var globalDragPosInRoot by remember { mutableStateOf<Offset?>(null) }
 
     // Timer tick while playing (never captures stale board state)
     LaunchedEffect(state.won, isAutoCompleting) {
@@ -308,7 +317,12 @@ internal fun SolitaireClassicScene(
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 64.dp)
-                            .clickable(enabled = wasteTop != null) {
+                            .zIndex(if (isWasteSel) 10f else 0f)
+                            .clickable(
+                                enabled = wasteTop != null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
                                 val sel = ClassicSolitaireEngine.Selection(fromWaste = true)
                                 if (isWasteSel) {
                                     val moved = ClassicSolitaireEngine.autoMoveSelection(state, sel)
@@ -324,6 +338,7 @@ internal fun SolitaireClassicScene(
                                 card = wasteTop,
                                 isSelected = isWasteSel,
                                 backColor = cardBackColor,
+                                eyeTargetInRoot = globalDragPosInRoot,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
@@ -362,23 +377,15 @@ internal fun SolitaireClassicScene(
                         Box(
                             modifier = Modifier
                                 .size(width = 46.dp, height = 64.dp)
+                                .zIndex(if (isSel) 10f else 0f)
                                 .graphicsLayer {
                                     scaleX = foundationPulse.value
                                     scaleY = foundationPulse.value
                                 }
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (top == null) Color.Black.copy(alpha = 0.18f) else Color.Transparent
-                                )
-                                .border(
-                                    width = if (canReceive || isHintTarget) 2.dp else 1.dp,
-                                    color = when {
-                                        canReceive || isHintTarget -> SolitaireGlowYellow
-                                        else -> Color.White.copy(alpha = 0.25f)
-                                    },
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                .clickable {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
                                     val curSel = selection
                                     if (curSel != null && curSel.fromFoundation != fIdx) {
                                         val moved = ClassicSolitaireEngine.moveToFoundation(state, curSel, fIdx)
@@ -399,20 +406,48 @@ internal fun SolitaireClassicScene(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
+                            // Unclipped slot background & border underneath so lifted/selected cards never clip!
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (top == null) Color.Black.copy(alpha = 0.18f) else Color.Transparent
+                                    )
+                                    .border(
+                                        width = if (canReceive || isHintTarget) 2.dp else 1.dp,
+                                        color = when {
+                                            canReceive || isHintTarget -> SolitaireGlowYellow
+                                            top == null -> Color.White.copy(alpha = 0.25f)
+                                            else -> Color.Transparent
+                                        },
+                                        shape = RoundedCornerShape(8.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (top == null) {
+                                    Canvas(modifier = Modifier.size(22.dp)) {
+                                        drawSuitGlyph(
+                                            suit = suit,
+                                            color = if (suit.isRedDefault) {
+                                                Color(0xFFFCA5A5).copy(alpha = 0.68f)
+                                            } else {
+                                                Color.White.copy(alpha = 0.55f)
+                                            },
+                                            cx = size.width * 0.5f,
+                                            cy = size.height * 0.5f,
+                                            r = size.minDimension * 0.44f
+                                        )
+                                    }
+                                }
+                            }
                             if (top != null) {
                                 SolitairePlayingCardFace(
                                     card = top,
                                     isSelected = isSel,
                                     backColor = cardBackColor,
+                                    eyeTargetInRoot = globalDragPosInRoot,
                                     modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Text(
-                                    text = suit.symbol,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (suit.isRedDefault) Color(0xFFFCA5A5).copy(alpha = 0.65f)
-                                    else Color.White.copy(alpha = 0.50f)
                                 )
                             }
                         }
@@ -517,22 +552,28 @@ internal fun SolitaireClassicScene(
                                         }
                                         prevFaceUp = card.faceUp
                                     }
+                                    var cardPosInRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
                                     SolitairePlayingCardFace(
                                         card = card,
                                         isSelected = isSel || isHintSrc || isDraggingThisCard,
                                         isChainHighlight = (isHintDst || isLegalHoverDst) && rowIdx == col.lastIndex,
                                         backColor = cardBackColor,
+                                        eyeTargetInRoot = globalDragPosInRoot,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(cardH)
                                             .offset(y = stepDp * rowIdx)
+                                            .onGloballyPositioned { coords ->
+                                                cardPosInRoot = coords.positionInRoot()
+                                            }
                                             .zIndex(if (isDraggingThisCard) 100f + rowIdx else rowIdx.toFloat())
                                             .graphicsLayer {
                                                 if (isDraggingThisCard) {
                                                     translationX = dragOffset.x
                                                     translationY = dragOffset.y
-                                                    scaleX = 1.04f
-                                                    scaleY = 1.04f
+                                                    rotationZ = (dragOffset.x * 0.035f).coerceIn(-10f, 10f)
+                                                    scaleX = 1.05f
+                                                    scaleY = 1.05f
                                                 }
                                                 rotationY = flipY.value
                                                 cameraDistance = 12f * density.density
@@ -540,16 +581,18 @@ internal fun SolitaireClassicScene(
                                             .pointerInput(card.id, state.tableau) {
                                                 if (!card.faceUp || !ClassicSolitaireEngine.isMovableStack(col, rowIdx)) return@pointerInput
                                                 detectDragGestures(
-                                                    onDragStart = {
+                                                    onDragStart = { start ->
                                                         val sel = ClassicSolitaireEngine.Selection(colIndex = colIdx, startRow = rowIdx)
                                                         dragSelection = sel
                                                         selection = sel
                                                         dragOffset = Offset.Zero
                                                         hoverCol = colIdx
+                                                        globalDragPosInRoot = cardPosInRoot + start
                                                     },
                                                     onDrag = { change, amount ->
                                                         change.consume()
                                                         dragOffset += amount
+                                                        globalDragPosInRoot = cardPosInRoot + change.position + dragOffset
                                                         val dst = (colIdx + (dragOffset.x / colStridePx).roundToInt()).coerceIn(0, 6)
                                                         hoverCol = dst
                                                     },
@@ -559,6 +602,7 @@ internal fun SolitaireClassicScene(
                                                         dragSelection = null
                                                         dragOffset = Offset.Zero
                                                         hoverCol = null
+                                                        globalDragPosInRoot = null
                                                         if (curDrag != null && dst != null && dst != colIdx) {
                                                             val moved = ClassicSolitaireEngine.moveToTableau(state, curDrag, dst)
                                                             if (moved != null) {
@@ -570,10 +614,15 @@ internal fun SolitaireClassicScene(
                                                         dragSelection = null
                                                         dragOffset = Offset.Zero
                                                         hoverCol = null
+                                                        globalDragPosInRoot = null
                                                     }
                                                 )
                                             }
-                                            .clickable(enabled = card.faceUp) {
+                                            .clickable(
+                                                enabled = card.faceUp,
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
                                                 val curSel = selection
                                                 val tapSel = ClassicSolitaireEngine.Selection(colIndex = colIdx, startRow = rowIdx)
                                                 if (curSel == null) {

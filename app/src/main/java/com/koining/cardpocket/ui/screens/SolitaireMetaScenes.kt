@@ -1,5 +1,12 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,11 +122,20 @@ internal fun SolitaireSolidexScene(
         }
     }
     val pct = (discovered.size * 100 / allPerks.size.coerceAtLeast(1))
+    val pageSize = 12
+    val totalPages = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+    var currentPage by remember(selectedCat, selectedUnlockFilter, discovered.size) { mutableStateOf(0) }
+    if (currentPage >= totalPages) currentPage = (totalPages - 1).coerceAtLeast(0)
+    val pagePerks = remember(filtered, currentPage) {
+        val from = (currentPage * pageSize).coerceAtMost(filtered.size)
+        val to = (from + pageSize).coerceAtMost(filtered.size)
+        filtered.subList(from, to)
+    }
     val gridScroll = rememberScrollState()
     val scrollFraction by remember {
         derivedStateOf { (gridScroll.value / 72f).coerceIn(0f, 1f) }
     }
-    val cream = SolitaireDialogPaperSurface
+    val cream = Color(0xFFF6EFE0)
 
     ProgressiveBlurTopContainer(
         blurStrength = scrollFraction,
@@ -205,9 +221,10 @@ internal fun SolitaireSolidexScene(
                             .clickable { selectedCat = cat }
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
+                        val catPct = if (total > 0) got * 100 / total else 0
                         Text(
-                            text = "$cat $got/$total",
-                            fontSize = 11.5.sp,
+                            text = "$cat $got/$total ($catPct%)",
+                            fontSize = 11.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
@@ -288,45 +305,180 @@ internal fun SolitaireSolidexScene(
                     .stableStatusBarsPadding()
                     .height(128.dp)
             )
-            if (filtered.isEmpty()) {
+            // Open storybook spread container with center spine crease & gilded edges
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        ambientColor = Color(0xFF3E2C1A).copy(alpha = 0.22f),
+                        spotColor = Color(0xFF3E2C1A).copy(alpha = 0.28f)
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFFFCFAF2))
+                    .border(2.dp, Color(0xFFD6C3A0), RoundedCornerShape(18.dp))
+            ) {
+                // Subtle center book spine shadow crease
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 64.dp),
+                        .matchParentSize()
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (selectedUnlockFilter == "已解锁") "该分类暂无已解锁技能卡" else "该分类已全部解锁！",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SolitaireDialogMutedInk
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color(0xFF8B6B43).copy(alpha = 0.09f),
+                                        Color(0xFF5C4226).copy(alpha = 0.14f),
+                                        Color(0xFF8B6B43).copy(alpha = 0.09f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
                     )
                 }
-            } else {
-                filtered.chunked(4).forEach { rowPerks ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowPerks.forEach { perk ->
-                            val unlocked = previewAll || (perk in discovered)
-                            SolitairePerkArtCard(
-                                perk = perk,
-                                unlocked = unlocked,
-                                showLabel = true,
-                                cornerRadius = 10.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(0.72f)
-                                    .clickable { onInspectPerk(perk) }
-                            )
+
+                AnimatedContent(
+                    targetState = Triple(selectedCat, selectedUnlockFilter, currentPage),
+                    transitionSpec = {
+                        val forward = targetState.third >= initialState.third
+                        val inSlide = if (forward) {
+                            slideInHorizontally(tween(240)) { it / 5 } + fadeIn(tween(220))
+                        } else {
+                            slideInHorizontally(tween(240)) { -it / 5 } + fadeIn(tween(220))
                         }
-                        repeat(4 - rowPerks.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                        val outSlide = if (forward) {
+                            slideOutHorizontally(tween(200)) { -it / 6 } + fadeOut(tween(160))
+                        } else {
+                            slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(160))
+                        }
+                        inSlide togetherWith outSlide
+                    },
+                    label = "solidex_page_flip"
+                ) { _ ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (pagePerks.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 64.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (selectedUnlockFilter == "已解锁") "该分类暂无已解锁技能卡" else "该分类已全部解锁！",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SolitaireDialogMutedInk
+                                )
+                            }
+                        } else {
+                            pagePerks.chunked(4).forEach { rowPerks ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowPerks.forEach { perk ->
+                                        val unlocked = previewAll || (perk in discovered)
+                                        SolitairePerkArtCard(
+                                            perk = perk,
+                                            unlocked = unlocked,
+                                            showLabel = true,
+                                            cornerRadius = 10.dp,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(0.72f)
+                                                .clickable { onInspectPerk(perk) }
+                                        )
+                                    }
+                                    repeat(4 - rowPerks.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+
+            // Storybook page-flip controls & page indicator dots
+            if (totalPages > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val hasPrev = currentPage > 0
+                    val hasNext = currentPage < totalPages - 1
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (hasPrev) SolitaireDialogInkDark else Color.Black.copy(alpha = 0.08f))
+                            .clickable(enabled = hasPrev) { currentPage-- }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "‹ 上一页",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasPrev) SolitaireGlowYellow else SolitaireDialogMutedInk.copy(alpha = 0.55f)
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (totalPages <= 9) {
+                            repeat(totalPages) { idx ->
+                                val active = idx == currentPage
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = if (active) 16.dp else 6.dp, height = 6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (active) SolitaireDialogInkDark else Color(0xFFBFA880).copy(alpha = 0.55f)
+                                        )
+                                        .clickable { currentPage = idx }
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "第 ${currentPage + 1} / $totalPages 页",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireDialogInkDark
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (hasNext) SolitaireDialogInkDark else Color.Black.copy(alpha = 0.08f))
+                            .clickable(enabled = hasNext) { currentPage++ }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "下一页 ›",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasNext) SolitaireGlowYellow else SolitaireDialogMutedInk.copy(alpha = 0.55f)
+                        )
+                    }
+                }
+            }
+
             Spacer(
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -1006,5 +1158,253 @@ internal fun SolitaireGlossaryDialog(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * Full-deck inspector dialog accessible from both the table stage info sheet and the shop header.
+ * Groups all cards by suit sorted by rank, highlighting totems, color/wild modifications, and Boss-affected cards.
+ */
+@Composable
+internal fun SolitaireDeckViewerDialog(
+    run: SolitaireRoguelikeEngine.RunState,
+    onDismiss: () -> Unit
+) {
+    val lockedCardIds = remember(run.tableau, run.lockedColumnIndex, run.kingChallenge) {
+        if (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN &&
+            run.lockedColumnIndex in run.tableau.indices
+        ) {
+            run.tableau[run.lockedColumnIndex].map { it.id }.toSet()
+        } else emptySet()
+    }
+    val allEntries = remember(run.stock, run.waste, run.holdCards, run.tableau, lockedCardIds) {
+        buildList {
+            run.stock.forEach { add(it to "牌库") }
+            run.waste.forEach { add(it to "废牌") }
+            run.holdCards.forEach { add(it to "HOLD") }
+            run.tableau.forEachIndexed { colIdx, col ->
+                col.forEach { card ->
+                    add(card to if (card.id in lockedCardIds) "锁${colIdx + 1}" else "列${colIdx + 1}")
+                }
+            }
+        }
+    }
+    val totemCount = allEntries.count { it.first.totem != null }
+    val modifiedCount = allEntries.count { it.first.colorFlipped || it.first.wild }
+    val bossRestrictedCount = allEntries.count { (card, _) ->
+        (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT && card.isRed) ||
+            card.id in lockedCardIds
+    }
+    val suitOrder = listOf(
+        SolitaireRoguelikeEngine.Suit.SPADES,
+        SolitaireRoguelikeEngine.Suit.HEARTS,
+        SolitaireRoguelikeEngine.Suit.CLUBS,
+        SolitaireRoguelikeEngine.Suit.DIAMONDS
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SolitaireDialogCard(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .padding(vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "牌组检查器",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Black,
+                            color = SolitaireDialogInkDark
+                        )
+                        Text(
+                            text = "共 ${allEntries.size} 张 · 牌库 ${run.stock.size} / 废牌 ${run.waste.size} / 牌桌 ${run.tableau.sumOf { it.size }} / HOLD ${run.holdCards.size}",
+                            fontSize = 10.5.sp,
+                            color = SolitaireDialogMutedInk
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.06f))
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("关闭", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireDialogInkDark)
+                    }
+                }
+
+                // Live summary highlight chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DeckStatBadge(label = "图腾", value = "$totemCount", color = Color(0xFFB45309))
+                    DeckStatBadge(label = "改造", value = "$modifiedCount", color = Color(0xFF0F766E))
+                    if (run.kingChallenge != null) {
+                        DeckStatBadge(
+                            label = "Boss受限",
+                            value = "$bossRestrictedCount",
+                            color = Color(0xFFB91C1C)
+                        )
+                    }
+                }
+
+                if (run.kingChallenge != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFEE2E2))
+                            .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "当前国王限制「${run.kingChallenge.title}」：${run.kingChallenge.desc}",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF991B1B)
+                        )
+                    }
+                }
+
+                // 4-suit grid grouped & sorted by rank
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    suitOrder.forEach { suit ->
+                        val suitCards = allEntries
+                            .filter { it.first.suit == suit }
+                            .sortedBy { it.first.rank }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = suit.symbol,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (suit.isRedDefault) Color(0xFFDC2626) else Color(0xFF1F2422)
+                                )
+                                Text(
+                                    text = when (suit) {
+                                        SolitaireRoguelikeEngine.Suit.SPADES -> "黑桃"
+                                        SolitaireRoguelikeEngine.Suit.HEARTS -> "红桃"
+                                        SolitaireRoguelikeEngine.Suit.CLUBS -> "梅花"
+                                        SolitaireRoguelikeEngine.Suit.DIAMONDS -> "方块"
+                                    } + " (${suitCards.size})",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SolitaireDialogInkDark
+                                )
+                            }
+                            suitCards.chunked(7).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    rowItems.forEach { (card, zone) ->
+                                        val isRestricted = (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT && card.isRed) ||
+                                            card.id in lockedCardIds
+                                        val borderColor = when {
+                                            card.totem == SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFD97706)
+                                            card.totem == SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF7C3AED)
+                                            card.totem == SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF0284C7)
+                                            card.totem == SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569)
+                                            card.wild -> Color(0xFF059669)
+                                            card.colorFlipped -> Color(0xFF0D9488)
+                                            isRestricted -> Color(0xFFDC2626)
+                                            else -> Color.Black.copy(alpha = 0.14f)
+                                        }
+                                        val bgColor = when {
+                                            isRestricted -> Color(0xFFFEF2F2)
+                                            card.totem != null -> Color(0xFFFFFBEB)
+                                            card.colorFlipped || card.wild -> Color(0xFFF0FDFA)
+                                            else -> Color.White
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(bgColor)
+                                                .border(
+                                                    width = if (card.totem != null || card.colorFlipped || card.wild || isRestricted) 1.5.dp else 0.7.dp,
+                                                    color = borderColor,
+                                                    shape = RoundedCornerShape(7.dp)
+                                                )
+                                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                                        ) {
+                                            Text(
+                                                text = "${card.rankLabel}${if (card.wild) "*" else ""}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (card.isRed) Color(0xFFDC2626) else Color(0xFF1F2422)
+                                            )
+                                            val tagText = when {
+                                                card.totem != null -> card.totem.badge
+                                                card.wild -> "百"
+                                                card.colorFlipped -> "变"
+                                                card.id in lockedCardIds -> "锁"
+                                                else -> zone.take(2)
+                                            }
+                                            Text(
+                                                text = tagText,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                color = when {
+                                                    card.totem != null -> Color(0xFFB45309)
+                                                    card.wild || card.colorFlipped -> Color(0xFF0F766E)
+                                                    isRestricted -> Color(0xFFDC2626)
+                                                    else -> SolitaireDialogMutedInk
+                                                }
+                                            )
+                                        }
+                                    }
+                                    repeat(7 - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckStatBadge(label: String, value: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.12f))
+            .border(0.8.dp, color.copy(alpha = 0.35f), CircleShape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(value, fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = color)
     }
 }

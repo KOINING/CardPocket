@@ -81,11 +81,13 @@ internal enum class SolitaireTableTheme(
     EMERALD("翡翠绿", Color(0xFF2AA583), Color(0xFF1C7E64), Color(0xFF125846), Color(0xFF1F8F71), SolitaireCardRed),
     ROYAL_BLUE("皇家蓝", Color(0xFF2457BC), Color(0xFF1A4296), Color(0xFF112C68), Color(0xFF1E4EAE), SolitaireCardRed),
     CRIMSON("绯红绒", Color(0xFFA01E38), Color(0xFF7B142A), Color(0xFF560D1D), Color(0xFF8C1830), SolitaireCardBackBlue),
-    CARAMEL("暖焦糖", Color(0xFFD19668), Color(0xFFBE8155), Color(0xFF9F6742), Color(0xFFC28457), SolitaireCardBackBlue);
+    CARAMEL("暖焦糖", Color(0xFFD19668), Color(0xFFBE8155), Color(0xFF9F6742), Color(0xFFC28457), SolitaireCardBackBlue),
+    DUSK_PEAKS("暮色山峦", Color(0xFF5B3B6B), Color(0xFFA95B6E), Color(0xFF42274A), Color(0xFFC06C72), SolitaireCardBackBlue),
+    STARRY_FELT("星空长桌", Color(0xFF141E3B), Color(0xFF1F305C), Color(0xFF0E162B), Color(0xFF283E74), SolitaireCardRed);
 
     fun resolveForStage(stage: Int): SolitaireTableTheme {
         if (this != AUTO) return this
-        val cycle = listOf(EMERALD, ROYAL_BLUE, CRIMSON, CARAMEL)
+        val cycle = listOf(EMERALD, ROYAL_BLUE, CRIMSON, CARAMEL, DUSK_PEAKS, STARRY_FELT)
         return cycle[(stage - 1).coerceAtLeast(0) % cycle.size]
     }
 }
@@ -155,6 +157,122 @@ internal fun SolitaireTabletopBackground(
                 )
                 x += step
             }
+            // Scenic low-contrast vector silhouettes for unlockable landscape tabletop themes
+            when (active) {
+                SolitaireTableTheme.DUSK_PEAKS -> {
+                    // Soft low sunset sun glow
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFDE68A).copy(alpha = 0.26f),
+                                Color(0xFFFDA4AF).copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.50f, h * 0.62f),
+                            radius = w * 0.56f
+                        ),
+                        radius = w * 0.56f,
+                        center = Offset(w * 0.50f, h * 0.62f)
+                    )
+                    drawCircle(
+                        color = Color(0xFFFEF3C7).copy(alpha = 0.20f),
+                        radius = w * 0.16f,
+                        center = Offset(w * 0.50f, h * 0.62f)
+                    )
+                    // Distant ridge
+                    val farRidge = Path().apply {
+                        moveTo(0f, h * 0.78f)
+                        lineTo(w * 0.18f, h * 0.68f)
+                        lineTo(w * 0.36f, h * 0.74f)
+                        lineTo(w * 0.58f, h * 0.65f)
+                        lineTo(w * 0.79f, h * 0.72f)
+                        lineTo(w, h * 0.66f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(farRidge, color = Color(0xFF3E2247).copy(alpha = 0.42f))
+                    // Mid mountain ridge
+                    val midRidge = Path().apply {
+                        moveTo(0f, h * 0.84f)
+                        lineTo(w * 0.22f, h * 0.75f)
+                        lineTo(w * 0.46f, h * 0.82f)
+                        lineTo(w * 0.68f, h * 0.73f)
+                        lineTo(w * 0.89f, h * 0.80f)
+                        lineTo(w, h * 0.76f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(midRidge, color = Color(0xFF281533).copy(alpha = 0.52f))
+                    // Foreground subtle hills
+                    val nearRidge = Path().apply {
+                        moveTo(0f, h * 0.90f)
+                        quadraticTo(w * 0.28f, h * 0.84f, w * 0.55f, h * 0.91f)
+                        quadraticTo(w * 0.82f, h * 0.96f, w, h * 0.88f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(nearRidge, color = Color(0xFF1A0D24).copy(alpha = 0.55f))
+                }
+                SolitaireTableTheme.STARRY_FELT -> {
+                    // Subtle aurora wash across upper sky
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.12f), Color.Transparent),
+                            center = Offset(w * 0.26f, h * 0.24f),
+                            radius = w * 0.62f
+                        ),
+                        radius = w * 0.62f,
+                        center = Offset(w * 0.26f, h * 0.24f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFA78BFA).copy(alpha = 0.11f), Color.Transparent),
+                            center = Offset(w * 0.76f, h * 0.36f),
+                            radius = w * 0.54f
+                        ),
+                        radius = w * 0.54f,
+                        center = Offset(w * 0.76f, h * 0.36f)
+                    )
+                    // Crisp deterministic starfield
+                    val stars = listOf(
+                        Triple(0.08f, 0.11f, 1.8f), Triple(0.19f, 0.06f, 1.2f), Triple(0.28f, 0.17f, 2.2f),
+                        Triple(0.41f, 0.09f, 1.4f), Triple(0.55f, 0.14f, 1.6f), Triple(0.67f, 0.07f, 2.0f),
+                        Triple(0.79f, 0.16f, 1.3f), Triple(0.91f, 0.10f, 1.9f), Triple(0.13f, 0.28f, 1.5f),
+                        Triple(0.34f, 0.32f, 1.2f), Triple(0.62f, 0.27f, 1.8f), Triple(0.84f, 0.29f, 1.4f),
+                        Triple(0.06f, 0.45f, 1.3f), Triple(0.22f, 0.49f, 1.6f), Triple(0.48f, 0.43f, 1.1f),
+                        Triple(0.73f, 0.47f, 1.5f), Triple(0.94f, 0.44f, 1.7f), Triple(0.17f, 0.64f, 1.3f),
+                        Triple(0.52f, 0.61f, 1.2f), Triple(0.86f, 0.62f, 1.5f)
+                    )
+                    stars.forEachIndexed { idx, (sx, sy, sr) ->
+                        val alpha = if (idx % 3 == 0) 0.46f else if (idx % 2 == 0) 0.30f else 0.20f
+                        drawCircle(
+                            color = Color(0xFFE0F2FE).copy(alpha = alpha),
+                            radius = sr * density,
+                            center = Offset(w * sx, h * sy)
+                        )
+                    }
+                    // Faint crescent moon in top right
+                    val moonCenter = Offset(w * 0.80f, h * 0.13f)
+                    val moonR = w * 0.055f
+                    drawCircle(color = Color(0xFFFEF9C3).copy(alpha = 0.22f), radius = moonR, center = moonCenter)
+                    drawCircle(color = topCol.copy(alpha = 0.92f), radius = moonR * 0.86f, center = Offset(moonCenter.x - moonR * 0.28f, moonCenter.y - moonR * 0.14f))
+                    // Soft night hills along the bottom edge
+                    val nightHill = Path().apply {
+                        moveTo(0f, h * 0.86f)
+                        quadraticTo(w * 0.32f, h * 0.78f, w * 0.64f, h * 0.87f)
+                        quadraticTo(w * 0.85f, h * 0.92f, w, h * 0.83f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(nightHill, color = Color(0xFF0A1124).copy(alpha = 0.56f))
+                }
+                else -> Unit
+            }
+
             // Outer vignette darkening around table edges
             drawRect(
                 brush = Brush.radialGradient(
@@ -727,6 +845,7 @@ internal fun SolitairePerkArtCard(
     showLabel: Boolean = false,
     isTriggered: Boolean = false,
     cornerRadius: Dp = 8.dp,
+    useFitImage: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -762,7 +881,7 @@ internal fun SolitairePerkArtCard(
             .clip(shape)
             .background(
                 if (unlocked) Brush.verticalGradient(listOf(bgTop, bgBottom))
-                else Brush.verticalGradient(listOf(outerPaper, Color(0xFFEAE2D3)))
+                else Brush.verticalGradient(listOf(lockedTint.first, lockedTint.second))
             )
             .border(
                 width = if (isTriggered) 2.dp else 1.dp,
@@ -771,7 +890,7 @@ internal fun SolitairePerkArtCard(
                     unlocked && rarity == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFFDE047).copy(alpha = 0.62f)
                     unlocked && rarity == SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF93C5FD).copy(alpha = 0.56f)
                     unlocked -> Color.White.copy(alpha = 0.28f)
-                    else -> Color(0xFFD6CCBA)
+                    else -> Color.White.copy(alpha = 0.22f)
                 },
                 shape = shape
             )
@@ -789,7 +908,7 @@ internal fun SolitairePerkArtCard(
                     Image(
                         painter = painterResource(id = customArtRes),
                         contentDescription = perk.title,
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (useFitImage) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                     // Subtle static diagonal sheen overlay for Rare / Legendary art cards
@@ -884,20 +1003,12 @@ internal fun SolitairePerkArtCard(
                 }
             }
         } else {
-            // solitaire(ish)-inspired framed collectible mystery card back
-            val innerRadius = (cornerRadius - 3.dp).coerceAtLeast(4.dp)
-            val innerShape = RoundedCornerShape(innerRadius)
+            // Full-bleed mystery card back matching unlocked cards (no outer cream gap)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(4.dp)
-                    .clip(innerShape)
+                    .clip(shape)
                     .background(Brush.verticalGradient(listOf(lockedTint.first, lockedTint.second)))
-                    .border(
-                        width = 0.8.dp,
-                        color = Color.White.copy(alpha = 0.16f),
-                        shape = innerShape
-                    )
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width

@@ -3,6 +3,7 @@ package com.koining.cardpocket.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -46,7 +47,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.PlatformTextStyle
@@ -78,6 +83,7 @@ internal fun SolitaireShopScene(
     onInspectOfferPerk: (SolitaireRoguelikeEngine.ShopOffer) -> Unit = { offer -> offer.perk?.let(onInspectPerk) },
     onNextStage: () -> Unit,
     onSkipStage: () -> Unit = {},
+    onOpenDeckViewer: () -> Unit = {},
     onBackToLobby: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -114,19 +120,35 @@ internal fun SolitaireShopScene(
                 }
             }
             Row(
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = coinPulse.value
-                        scaleY = coinPulse.value
-                    }
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFFACC15)))
-                Text("${run.coins} 金币", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(0.9.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                        .clickable(onClick = onOpenDeckViewer)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("牌库", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                Row(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = coinPulse.value
+                            scaleY = coinPulse.value
+                        }
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+                    Text("${run.coins} 金币", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                }
             }
         }
 
@@ -203,28 +225,35 @@ internal fun SolitaireShopScene(
                     pair.forEachIndexed { colIdx, offer ->
                         val cardOrder = rowIdx * 2 + colIdx
                         val offerAlpha = remember(offer.id) { Animatable(if (reduceMotion) 1f else 0f) }
-                        val offerScale = remember(offer.id) { Animatable(if (reduceMotion) 1f else 0.88f) }
+                        val offerScale = remember(offer.id) { Animatable(if (reduceMotion) 1f else 0.84f) }
                         val offerSlide = remember(offer.id) { Animatable(if (reduceMotion) 0f else 24f) }
+                        val puffProgress = remember(offer.id) { Animatable(if (reduceMotion) 1f else 0f) }
                         LaunchedEffect(offer.id, reduceMotion) {
                             if (reduceMotion) {
                                 offerAlpha.snapTo(1f)
                                 offerSlide.snapTo(0f)
                                 offerScale.snapTo(1f)
+                                puffProgress.snapTo(1f)
                             } else {
-                                delay(cardOrder * if (fastMode) 15L else 38L)
+                                delay(cardOrder * if (fastMode) 22L else 56L)
                                 launch { offerAlpha.animateTo(1f, tween(if (fastMode) 110 else 180)) }
-                                launch { offerSlide.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
-                                offerScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                                launch { offerSlide.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 420f)) }
+                                launch { offerScale.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 400f)) }
+                                puffProgress.animateTo(1f, tween(if (fastMode) 240 else 440))
                             }
                         }
                         val blockedBySlotFull = offer.perk != null && slotsFull && offer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
                         val affordable = !offer.purchased && !blockedBySlotFull && run.coins >= offer.cost
                         val canAffordLock = offer.locked || run.coins >= nextLockCost
                         val cardShape = RoundedCornerShape(16.dp)
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(248.dp)
+                        ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
                                 .graphicsLayer {
                                     alpha = offerAlpha.value
                                     scaleX = offerScale.value
@@ -517,9 +546,61 @@ internal fun SolitaireShopScene(
                                 )
                             }
                         }
+                        // Fluffy white cloud puff burst overlay on shop entry / reroll
+                        val p = puffProgress.value
+                        if (!reduceMotion && p < 0.99f) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val alpha = ((1f - p) * (1f - p) * 0.92f).coerceIn(0f, 1f)
+                                val spread = p * size.minDimension * 0.34f
+                                val cx = size.width * 0.5f
+                                val cy = size.height * 0.48f
+                                val baseR = size.minDimension * (0.30f + p * 0.16f)
+                                val puffs = listOf(
+                                    Offset(cx, cy - spread * 0.72f) to baseR * 0.95f,
+                                    Offset(cx - spread * 0.85f, cy - spread * 0.25f) to baseR * 0.82f,
+                                    Offset(cx + spread * 0.85f, cy - spread * 0.20f) to baseR * 0.84f,
+                                    Offset(cx - spread * 0.56f, cy + spread * 0.65f) to baseR * 0.88f,
+                                    Offset(cx + spread * 0.58f, cy + spread * 0.62f) to baseR * 0.80f,
+                                    Offset(cx, cy) to baseR * 1.05f
+                                )
+                                puffs.forEach { (center, r) ->
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = alpha),
+                                        radius = r * (1f - p * 0.35f),
+                                        center = center
+                                    )
+                                }
+                            }
+                        }
+                        }
                     }
                     if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
+            }
+            // Dashed sell/browse hint strip inspired by solitaire(ish) shop drop zone
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .height(42.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.26f),
+                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                        style = Stroke(
+                            width = 1.4.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f)
+                        )
+                    )
+                }
+                Text(
+                    text = "点击上方已拥有技能卡可查看或出售 · 点击商品卡放大详情",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.72f)
+                )
             }
             // Extra space so the bottom card row scrolls fully clear of the floating action bar
             Spacer(modifier = Modifier.navigationBarsPadding().height(88.dp))
