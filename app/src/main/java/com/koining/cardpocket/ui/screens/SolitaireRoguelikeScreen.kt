@@ -1006,6 +1006,17 @@ internal fun SolitaireRoguelikeScreen(
                             persistRun(next)
                             route = SolitaireRoute.TABLE
                         },
+                        onSkipStage = {
+                            SolitaireRoguelikeEngine.skipToNextStage(run)?.let { skipped ->
+                                sfxPlayer.play(SolitaireSfx.BUY)
+                                undoStack = emptyList()
+                                selection = null
+                                run = skipped
+                                persistRun(skipped)
+                                scoringBanner = "已跳过普通关 +4 金币！"
+                                route = SolitaireRoute.TABLE
+                            }
+                        },
                         onBackToLobby = { route = SolitaireRoute.LOBBY }
                     )
 
@@ -1750,11 +1761,33 @@ internal fun SolitaireRoguelikeScreen(
                             )
                         }
                     }
+                    val (nextBossStage, nextBossChallenge) = remember(run.stage) {
+                        SolitaireRoguelikeEngine.nextKingChallengePreview(run.stage)
+                    }
+                    ScoreDetailLine("下一位国王（第 ${nextBossStage} 关）", nextBossChallenge.title)
                     Text(
                         text = rankCounts.joinToString("  ") { "${it.first}:${it.second}" },
                         fontSize = 10.sp,
                         color = SolitaireMutedInk,
                         lineHeight = 15.sp
+                    )
+                    val goldCnt = allCards.count { it.totem == SolitaireRoguelikeEngine.Totem.GOLD }
+                    val glassCnt = allCards.count { it.totem == SolitaireRoguelikeEngine.Totem.GLASS }
+                    val echoCnt = allCards.count { it.totem == SolitaireRoguelikeEngine.Totem.ECHO }
+                    val ironCnt = allCards.count { it.totem == SolitaireRoguelikeEngine.Totem.IRON }
+                    val wildCnt = allCards.count { it.wild }
+                    val flipCnt = allCards.count { it.colorFlipped }
+                    val modTotal = goldCnt + glassCnt + echoCnt + ironCnt + wildCnt + flipCnt
+                    Text(
+                        text = if (modTotal > 0) {
+                            "已改造牌：金$goldCnt 玻$glassCnt 回$echoCnt 铁$ironCnt 百搭$wildCnt 变色$flipCnt（本关有效）"
+                        } else {
+                            "提示：使用「变色/改点/贴纸/百搭」改造的牌会在当前关卡持续生效。"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (modTotal > 0) Color(0xFFB45309) else SolitaireMutedInk,
+                        lineHeight = 14.sp
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         SolitaireDialogButton(text = "知道了", onClick = { showStageInfo = false })
@@ -3885,6 +3918,83 @@ private fun SolitaireTableScene(
                         fontWeight = FontWeight.Black,
                         color = Color.White
                     )
+                }
+            }
+        }
+
+        // --- Overlay 7: Tap-to-Skip / Fast-Forward Playback Pill ---
+        if (isPlaybackActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(45f)
+                    .padding(bottom = 112.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xE81F2422))
+                    .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
+                    .clickable {
+                        activeEvalCardId = null
+                        activeEvalPerk = null
+                        activeScorePopupText = null
+                        isEvalFastHeld = false
+                    }
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (isEvalFastHeld) "×2 加速中 · 点此跳过" else "长按加速 · 点此跳过",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SolitaireGlowYellow
+                )
+            }
+        }
+
+        // --- Overlay 8: King Boss Entrance Banner ---
+        val stageBoss = run.kingChallenge
+        if (stageBoss != null) {
+            var showBossBanner by remember(run.stage) { mutableStateOf(true) }
+            LaunchedEffect(run.stage) {
+                delay(if (fastMode) 900L else 1600L)
+                showBossBanner = false
+            }
+            if (showBossBanner) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .zIndex(48f)
+                        .clickable { showBossBanner = false }
+                        .shadow(16.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xF57F1D1D), Color(0xF5450A0A))
+                            )
+                        )
+                        .border(1.8.dp, SolitaireGlowYellow, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 24.dp, vertical = 16.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "第 ${run.stage} 关 · 国王挑战",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SolitaireGlowYellow
+                        )
+                        Text(
+                            text = stageBoss.title,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                        Text(
+                            text = stageBoss.desc,
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                    }
                 }
             }
         }

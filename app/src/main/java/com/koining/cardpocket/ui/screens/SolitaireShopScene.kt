@@ -67,6 +67,7 @@ internal fun SolitaireShopScene(
     onReroll: () -> Unit,
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
     onNextStage: () -> Unit,
+    onSkipStage: () -> Unit = {},
     onBackToLobby: () -> Unit
 ) {
     val coinPulse = remember { Animatable(1f) }
@@ -228,11 +229,15 @@ internal fun SolitaireShopScene(
                                     width = when {
                                         offer.locked && !offer.purchased -> 1.8.dp
                                         offer.purchased -> 1.2.dp
+                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> 1.5.dp
+                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.RARE -> 1.2.dp
                                         else -> 0.8.dp
                                     },
                                     color = when {
                                         offer.locked && !offer.purchased -> SolitaireGlowYellow
                                         offer.purchased -> Color(0xFF10B981).copy(alpha = 0.42f)
+                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706).copy(alpha = 0.72f)
+                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB).copy(alpha = 0.55f)
                                         else -> Color.Black.copy(alpha = 0.05f)
                                     },
                                     shape = cardShape
@@ -241,14 +246,37 @@ internal fun SolitaireShopScene(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // Top-right escalating-cost Lock toggle
+                            // Top row: rarity pill (left) + escalating-cost Lock toggle (right)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(22.dp),
-                                horizontalArrangement = Arrangement.End,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val rarity = offer.perk?.let { SolitaireRoguelikeEngine.perkRarity(it) }
+                                if (rarity != null && !offer.purchased) {
+                                    val rarityBg = when (rarity) {
+                                        SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706)
+                                        SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB)
+                                        SolitaireRoguelikeEngine.PerkRarity.COMMON -> Color(0xFF64748B)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(rarityBg.copy(alpha = 0.14f))
+                                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                    ) {
+                                        Text(
+                                            text = rarity.label,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = rarityBg
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 if (!offer.purchased) {
                                     Row(
                                         modifier = Modifier
@@ -444,6 +472,24 @@ internal fun SolitaireShopScene(
                     color = if (canReroll) Color.White else Color.White.copy(alpha = 0.42f)
                 )
             }
+            if (!nextIsBoss) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF065F46).copy(alpha = 0.85f))
+                        .border(1.dp, Color(0xFF34D399).copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = onSkipStage)
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "跳过 +4币",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFA7F3D0)
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -457,8 +503,8 @@ internal fun SolitaireShopScene(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (nextIsBoss) "迎战国王 · 第 $nextStage 关" else "出发第 $nextStage 关",
-                    fontSize = 15.sp,
+                    text = if (nextIsBoss) "迎战国王 · 第 $nextStage 关" else "第 $nextStage 关",
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )

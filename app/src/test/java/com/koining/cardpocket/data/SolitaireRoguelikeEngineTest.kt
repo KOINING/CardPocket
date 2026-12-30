@@ -494,4 +494,27 @@ class SolitaireRoguelikeEngineTest {
         assertEquals(2, dupState!!.stock.size)
         assertTrue(dupState.stock.all { !it.faceUp })
     }
+
+    @Test
+    fun bossPreviewRarityAndSkipStage_workCorrectly() {
+        val (bossStage, bossChallenge) = SolitaireRoguelikeEngine.nextKingChallengePreview(1)
+        assertEquals(3, bossStage)
+        assertEquals(bossChallenge, SolitaireRoguelikeEngine.kingChallengeForStage(3))
+
+        assertEquals(SolitaireRoguelikeEngine.PerkRarity.COMMON, SolitaireRoguelikeEngine.perkRarity(SolitaireRoguelikeEngine.PerkId.RED_BOOST))
+        assertEquals(SolitaireRoguelikeEngine.PerkRarity.RARE, SolitaireRoguelikeEngine.perkRarity(SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN))
+        assertEquals(SolitaireRoguelikeEngine.PerkRarity.LEGENDARY, SolitaireRoguelikeEngine.perkRarity(SolitaireRoguelikeEngine.PerkId.SWEET_TREAT))
+
+        // Can skip non-boss stage (stage 1 -> skip stage 2 -> enter stage 3 with +4 coins)
+        val stage1Shop = SolitaireRoguelikeEngine.RunState(stage = 1, coins = 5, phase = SolitaireRoguelikeEngine.Phase.SHOP)
+        val skipped = SolitaireRoguelikeEngine.skipToNextStage(stage1Shop)
+        assertNotNull(skipped)
+        assertEquals(3, skipped!!.stage)
+        assertEquals(9, skipped.coins)
+        assertEquals(SolitaireRoguelikeEngine.Phase.PLAYING, skipped.phase)
+
+        // Cannot skip boss stage (stage 2 -> stage 3 is boss)
+        val stage2Shop = SolitaireRoguelikeEngine.RunState(stage = 2, coins = 5, phase = SolitaireRoguelikeEngine.Phase.SHOP)
+        assertNull(SolitaireRoguelikeEngine.skipToNextStage(stage2Shop))
+    }
 }

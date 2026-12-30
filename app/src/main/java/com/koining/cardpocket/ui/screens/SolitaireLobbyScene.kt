@@ -187,8 +187,46 @@ internal fun SolitaireLobbyScene(
             // Primary Actions
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Compact Daily Goals Strip (mirrors solitaire(ish) daily goals motivation)
+                val g1 = meta.bestChainLength >= 6
+                val g2 = meta.bestStage >= 3
+                val g3 = classicWins >= 1
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "目标",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolitaireGlowYellow
+                    )
+                    Text(
+                        text = "${if (g1) "✓" else "○"} 6连链",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (g1) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.78f)
+                    )
+                    Text(
+                        text = "${if (g2) "✓" else "○"} 破第3关",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (g2) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.78f)
+                    )
+                    Text(
+                        text = "${if (g3) "✓" else "○"} 经典首胜",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (g3) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.78f)
+                    )
+                }
                 if (hasSavedRun) {
                     LobbyPrimaryButton(
                         title = "继续闯关",

@@ -437,7 +437,28 @@ object SolitaireRoguelikeEngine {
     fun kingChallengeForStage(stage: Int, random: Random = Random.Default): KingChallenge? {
         if (stage <= 0 || stage % 3 != 0) return null
         val list = KingChallenge.entries
-        return list[((stage / 3) - 1 + random.nextInt(list.size)) % list.size]
+        return list[((stage / 3) - 1) % list.size]
+    }
+
+    /**
+     * Predicts the next upcoming King Boss stage number and its challenge so players can plan ahead.
+     */
+    fun nextKingChallengePreview(currentStage: Int): Pair<Int, KingChallenge> {
+        val nextBossStage = ((currentStage / 3) + 1) * 3
+        val challenge = kingChallengeForStage(nextBossStage) ?: KingChallenge.entries.first()
+        return nextBossStage to challenge
+    }
+
+    enum class PerkRarity(val label: String) {
+        COMMON("普通"),
+        RARE("稀有"),
+        LEGENDARY("传说")
+    }
+
+    fun perkRarity(perk: PerkId): PerkRarity = when {
+        perk.cost >= 8 -> PerkRarity.LEGENDARY
+        perk.cost >= 6 -> PerkRarity.RARE
+        else -> PerkRarity.COMMON
     }
 
     fun todaySeedKey(date: java.time.LocalDate = java.time.LocalDate.now()): String =
@@ -1469,6 +1490,23 @@ object SolitaireRoguelikeEngine {
         val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
         val next = state.copy(
             stage = state.stage + 1,
+            phase = Phase.PLAYING,
+            shopOffers = carriedLocked
+        )
+        return dealStageBoard(next, random)
+    }
+
+    /**
+     * Skips the upcoming non-Boss stage (Skip Blind), awarding +4 bonus coins and jumping
+     * directly to the stage after it. Boss stages (multiples of 3) cannot be skipped.
+     */
+    fun skipToNextStage(state: RunState, random: Random = Random.Default): RunState? {
+        val nextStage = state.stage + 1
+        if (nextStage % 3 == 0) return null
+        val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
+        val next = state.copy(
+            stage = nextStage + 1,
+            coins = state.coins + 4,
             phase = Phase.PLAYING,
             shopOffers = carriedLocked
         )

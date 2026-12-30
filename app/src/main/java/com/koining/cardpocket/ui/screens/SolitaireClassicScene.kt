@@ -481,6 +481,15 @@ internal fun SolitaireClassicScene(
                                         rowIdx >= selection!!.startRow
                                     val isHintSrc = activeHint?.selection?.colIndex == colIdx &&
                                         activeHint?.selection?.startRow == rowIdx
+                                    var prevFaceUp by remember(card.id) { mutableStateOf(card.faceUp) }
+                                    val flipY = remember(card.id) { Animatable(0f) }
+                                    LaunchedEffect(card.faceUp) {
+                                        if (card.faceUp && !prevFaceUp) {
+                                            flipY.snapTo(-90f)
+                                            flipY.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = if (fastMode) 900f else 440f))
+                                        }
+                                        prevFaceUp = card.faceUp
+                                    }
                                     SolitairePlayingCardFace(
                                         card = card,
                                         isSelected = isSel || isHintSrc,
@@ -491,6 +500,10 @@ internal fun SolitaireClassicScene(
                                             .height(cardH)
                                             .offset(y = stepDp * rowIdx)
                                             .zIndex(rowIdx.toFloat())
+                                            .graphicsLayer {
+                                                rotationY = flipY.value
+                                                cameraDistance = 12f * density.density
+                                            }
                                             .clickable(enabled = card.faceUp) {
                                                 val curSel = selection
                                                 val tapSel = ClassicSolitaireEngine.Selection(colIndex = colIdx, startRow = rowIdx)
