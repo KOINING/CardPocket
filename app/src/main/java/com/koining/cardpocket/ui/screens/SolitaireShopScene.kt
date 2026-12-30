@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,16 +127,11 @@ internal fun SolitaireShopScene(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .clickable(onClick = onBackToLobby),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
+                    LobbyIconPill(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        desc = "返回",
+                        onClick = onBackToLobby
+                    )
                     Column {
                         Text("过关商店", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
                         Text("已通过第 ${run.stage} 关", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f))
@@ -296,7 +292,11 @@ internal fun SolitaireShopScene(
                                     }
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedOfferId = offer.id
+                                        if (offer.perk != null) {
+                                            onInspectOfferPerk(offer)
+                                        } else {
+                                            selectedOfferId = offer.id
+                                        }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -520,31 +520,6 @@ internal fun SolitaireShopScene(
                     }
                 }
 
-                // Dashed sell/browse hint strip
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawRoundRect(
-                            color = Color.White.copy(alpha = 0.24f),
-                            cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                            style = Stroke(
-                                width = 1.2.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f)
-                            )
-                        )
-                    }
-                    Text(
-                        text = "点击上方已装备技能卡可查看或出售 · 点击货架卡片购买",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                }
-
                 // Clear space above floating bottom bar so nothing ever overlaps
                 Spacer(modifier = Modifier.navigationBarsPadding().height(86.dp))
             }
@@ -576,21 +551,19 @@ internal fun SolitaireShopScene(
                         .clip(rerollShape)
                         .background(
                             Brush.verticalGradient(
-                                colors = if (canReroll) {
-                                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.11f))
-                                } else {
-                                    listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
-                                }
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.24f),
+                                    Color.White.copy(alpha = 0.11f)
+                                )
                             )
                         )
                         .border(
                             width = 1.dp,
                             brush = Brush.verticalGradient(
-                                colors = if (canReroll) {
-                                    listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.16f))
-                                } else {
-                                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f))
-                                }
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.44f),
+                                    Color.White.copy(alpha = 0.16f)
+                                )
                             ),
                             shape = rerollShape
                         )
@@ -602,7 +575,7 @@ internal fun SolitaireShopScene(
                         text = "刷新 (${run.rerollCost} 金币)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (canReroll) Color.White else Color.White.copy(alpha = 0.42f)
+                        color = Color.White
                     )
                 }
                 if (!nextIsBoss) {
@@ -781,138 +754,193 @@ private fun ShopOfferDetailDialog(
     val blockedBySlotFull = offer.perk != null && slotsFull && offer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
     val affordable = !offer.purchased && !blockedBySlotFull && coins >= offer.cost
     val canAffordLock = offer.locked || coins >= nextLockCost
+    val isTotemItem = offer.item?.name?.startsWith("TOTEM_") == true
+    val ribbonText = if (isTotemItem) "★ 图腾" else "★ 道具"
+    val ribbonColor = if (isTotemItem) Color(0xFF7E22CE) else Color(0xFF0F766E)
+    val categoryLabel = if (isTotemItem) "图腾" else "消耗道具"
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.84f)) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+        ) {
+            // Diagonal top-left category ribbon matching 10782.jpg
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 28.dp)
+                    .graphicsLayer {
+                        rotationZ = -45f
+                        translationX = -46f
+                    }
+                    .width(172.dp)
+                    .background(ribbonColor.copy(alpha = 0.92f))
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // Close button row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val badgeText = when {
-                        offer.perk != null -> "技能卡 · ${SolitaireRoguelikeEngine.perkRarity(offer.perk).label}"
-                        else -> "道具卡 · 单次使用"
-                    }
-                    val badgeColor = when {
-                        offer.perk != null -> perkRarityColor(SolitaireRoguelikeEngine.perkRarity(offer.perk))
-                        else -> Color(0xFF0F766E)
-                    }
-                    Text(
-                        text = badgeText,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = badgeColor,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(badgeColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(SolitaireDialogChipSoft)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "关闭", tint = SolitaireInkDark, modifier = Modifier.size(16.dp))
-                    }
-                }
+                Text(
+                    text = ribbonText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    letterSpacing = 1.sp
+                )
+            }
 
-                // Large card preview
-                Box(modifier = Modifier.size(width = 112.dp, height = 156.dp)) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Hero card preview
+                Box(
+                    modifier = Modifier
+                        .size(width = 186.dp, height = 258.dp)
+                        .shadow(18.dp, RoundedCornerShape(18.dp))
+                ) {
                     if (offer.perk != null) {
                         SolitairePerkArtCard(
                             perk = offer.perk,
                             unlocked = true,
+                            showLabel = false,
+                            cornerRadius = 18.dp,
                             useFitImage = true,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else if (offer.item != null) {
                         SolitairePowerItemArtCard(
                             item = offer.item,
+                            cornerRadius = 18.dp,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
                 }
 
+                // Title
                 Text(
                     text = offer.perk?.title ?: offer.item?.title.orEmpty(),
-                    fontSize = 18.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Black,
-                    color = SolitaireInkDark,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = offer.perk?.desc ?: offer.item?.desc.orEmpty(),
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    color = SolitaireMutedInk,
+                    color = Color.White,
                     textAlign = TextAlign.Center
                 )
 
-                // Lock + Buy buttons
+                // Category pill + Price
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(ribbonColor)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = categoryLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                    Text(
+                        text = "价值 ${offer.cost} 金币",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                }
+
+                // Description
+                Text(
+                    text = offer.perk?.desc ?: offer.item?.desc.orEmpty(),
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    color = Color.White.copy(alpha = 0.92f),
+                    textAlign = TextAlign.Center
+                )
+
+                // Action Row: Lock + Buy
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!offer.purchased) {
                         Row(
                             modifier = Modifier
-                                .height(40.dp)
+                                .height(42.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
                                         offer.locked -> SolitaireInkDark
-                                        canAffordLock -> SolitaireDialogChipSoft
-                                        else -> Color(0xFFEDE7DC)
+                                        canAffordLock -> Color.White.copy(alpha = 0.16f)
+                                        else -> Color.White.copy(alpha = 0.08f)
                                     }
                                 )
                                 .border(
-                                    width = if (offer.locked) 1.dp else 0.dp,
-                                    color = if (offer.locked) SolitaireGlowYellow else Color.Transparent,
+                                    width = 1.dp,
+                                    color = if (offer.locked) SolitaireGlowYellow else Color.White.copy(alpha = 0.30f),
                                     shape = CircleShape
                                 )
                                 .clickable(onClick = onToggleLock)
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Lock,
                                 contentDescription = null,
-                                tint = if (offer.locked) SolitaireGlowYellow else SolitaireInkDark,
-                                modifier = Modifier.size(13.dp)
+                                tint = if (offer.locked) SolitaireGlowYellow else Color.White,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = if (offer.locked) "已锁定" else "锁定 $nextLockCost",
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (offer.locked) SolitaireGlowYellow else SolitaireInkDark
+                                color = if (offer.locked) SolitaireGlowYellow else Color.White
                             )
                         }
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
+                            .height(42.dp)
                             .clip(CircleShape)
                             .background(
                                 when {
                                     offer.purchased -> Color(0xFF065F46)
                                     affordable -> SolitaireInkDark
-                                    else -> Color(0xFFD6CEC0)
+                                    else -> Color.White.copy(alpha = 0.14f)
                                 }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = when {
+                                    offer.purchased -> Color(0xFF34D399)
+                                    affordable -> SolitaireGlowYellow
+                                    else -> Color.White.copy(alpha = 0.24f)
+                                },
+                                shape = CircleShape
                             )
                             .clickable(enabled = affordable, onClick = onBuy),
                         contentAlignment = Alignment.Center
@@ -924,16 +952,36 @@ private fun ShopOfferDetailDialog(
                                 coins < offer.cost -> "金币不足 (${offer.cost})"
                                 else -> "购买 (${offer.cost} 金币)"
                             },
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = when {
                                 offer.purchased -> Color(0xFFA7F3D0)
                                 affordable -> SolitaireGlowYellow
-                                else -> SolitaireMutedInk
+                                else -> Color.White.copy(alpha = 0.62f)
                             }
                         )
                     }
                 }
+            }
+
+            // Bottom Close Pill matching 10782.jpg
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 36.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 30.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "关闭",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
             }
         }
     }
@@ -1037,6 +1085,7 @@ private fun BoosterPackPickerDialog(
                                 fontSize = 9.sp,
                                 lineHeight = 12.sp,
                                 color = SolitaireMutedInk,
+                                minLines = 3,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center
@@ -1044,9 +1093,9 @@ private fun BoosterPackPickerDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(30.dp)
                                     .clip(CircleShape)
-                                    .background(if (blocked) Color(0xFFFEE2E2) else SolitaireInkDark)
-                                    .padding(vertical = 4.dp),
+                                    .background(if (blocked) Color(0xFFFEE2E2) else SolitaireInkDark),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1061,16 +1110,18 @@ private fun BoosterPackPickerDialog(
                 }
                 Box(
                     modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(38.dp)
                         .clip(CircleShape)
                         .background(SolitaireDialogChipSoft)
-                        .clickable(onClick = onSkip)
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                        .border(0.8.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+                        .clickable(onClick = onSkip),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "跳过（退回 +${packType.skipRefund} 金币）",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = "跳过 · 退回 +${packType.skipRefund} 金币",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         color = SolitaireInkDark
                     )
                 }

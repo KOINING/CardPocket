@@ -93,6 +93,7 @@ internal val SolitaireAchievementCatalog = listOf(
 @Composable
 internal fun SolitaireSolidexScene(
     discovered: Set<SolitaireRoguelikeEngine.PerkId>,
+    feltTopColor: Color = Color(0xFF0F3D2E),
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
     onBack: () -> Unit
 ) {
@@ -136,15 +137,11 @@ internal fun SolitaireSolidexScene(
     val scrollFraction by remember {
         derivedStateOf { (gridScroll.value / 72f).coerceIn(0f, 1f) }
     }
-    val cream = Color(0xFFF6EFE0)
-
     ProgressiveBlurTopContainer(
         blurStrength = scrollFraction,
         scrollSignal = { gridScroll.value },
-        tintColor = cream,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cream),
+        tintColor = feltTopColor,
+        modifier = Modifier.fillMaxSize(),
         topBar = {
             Column(
                 modifier = Modifier
@@ -160,42 +157,27 @@ internal fun SolitaireSolidexScene(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.10f),
-                                spotColor = Color.Black.copy(alpha = 0.14f)
-                            )
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.94f))
-                            .luminousContourGlow(
-                                shape = CircleShape,
-                                isDark = false,
-                                intensity = 0.85f,
-                                strokeWidth = 1.dp
-                            )
-                            .clickable(onClick = onBack),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = SolitaireDialogInkDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text("技能图鉴", fontSize = 20.sp, fontWeight = FontWeight.Black, color = SolitaireDialogInkDark)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LobbyIconPill(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        desc = "返回",
+                        onClick = onBack
+                    )
+                    Text("技能图鉴", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
                 }
-                Text(
-                    text = "($pct% 已发现 · ${discovered.size}/${allPerks.size})",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SolitaireDialogMutedInk
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "$pct% · ${discovered.size}/${allPerks.size}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolitaireGlowYellow
+                    )
+                }
             }
 
             // Category pills with live progress counts
@@ -222,9 +204,8 @@ internal fun SolitaireSolidexScene(
                             .clickable { selectedCat = cat }
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
-                        val catPct = if (total > 0) got * 100 / total else 0
                         Text(
-                            text = "$cat $got/$total ($catPct%)",
+                            text = "$cat $got/$total",
                             fontSize = 11.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -320,31 +301,6 @@ internal fun SolitaireSolidexScene(
                     .background(Color(0xFFFCFAF2))
                     .border(2.dp, Color(0xFFD6C3A0), RoundedCornerShape(18.dp))
             ) {
-                // Subtle center book spine shadow crease
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(18.dp)
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color(0xFF8B6B43).copy(alpha = 0.09f),
-                                        Color(0xFF5C4226).copy(alpha = 0.14f),
-                                        Color(0xFF8B6B43).copy(alpha = 0.09f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-                }
-
                 AnimatedContent(
                     targetState = Triple(selectedCat, selectedUnlockFilter, currentPage),
                     transitionSpec = {
@@ -1289,22 +1245,12 @@ internal fun SolitaireDeckViewerDialog(
                     }
                 }
 
-                // Live summary highlight chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DeckStatBadge(label = "图腾", value = "$totemCount", color = Color(0xFFB45309))
-                    DeckStatBadge(label = "改造", value = "$modifiedCount", color = Color(0xFF0F766E))
-                    if (run.kingChallenge != null) {
-                        DeckStatBadge(
-                            label = "Boss受限",
-                            value = "$bossRestrictedCount",
-                            color = Color(0xFFB91C1C)
-                        )
-                    }
+                if (run.kingChallenge != null) {
+                    DeckStatBadge(
+                        label = "Boss受限",
+                        value = "$bossRestrictedCount",
+                        color = Color(0xFFB91C1C)
+                    )
                 }
 
                 if (run.kingChallenge != null) {
@@ -1324,14 +1270,6 @@ internal fun SolitaireDeckViewerDialog(
                         )
                     }
                 }
-
-                // Clear divider separating fixed header from scroll viewport
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.Black.copy(alpha = 0.08f))
-                )
 
                 // 4-suit mini-card grid matching the game's two-tone card aesthetic
                 Column(
@@ -1472,13 +1410,6 @@ internal fun SolitaireDeckViewerDialog(
                     }
                 }
 
-                // Bottom divider & standard game action button
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.Black.copy(alpha = 0.08f))
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End

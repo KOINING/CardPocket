@@ -1272,6 +1272,10 @@ internal fun SolitaireRoguelikeScreen(
 
                     SolitaireRoute.SOLIDEX -> SolitaireSolidexScene(
                         discovered = meta.discoveredPerks + run.perks,
+                        feltTopColor = tableTheme.resolveForStage(run.stage).top.let { c ->
+                            val dim = if (isDark) 0.78f else 1f
+                            Color(c.red * dim, c.green * dim, c.blue * dim, 1f)
+                        },
                         onInspectPerk = { perk ->
                             inspectedPerk = perk
                             inspectedPerkCanSell = false

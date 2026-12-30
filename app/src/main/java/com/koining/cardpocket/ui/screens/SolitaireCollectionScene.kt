@@ -55,6 +55,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +80,7 @@ internal enum class SolitaireCollectionCategory(
     DECKS("牌组", "起始构筑风格", 6, Color(0xFF0F766E)),
     TOTEMS("图腾", "卡牌附加强化", 9, Color(0xFFB45309)),
     ITEMS("消耗道具", "单次局内干预", 9, Color(0xFF2563EB)),
-    PACKS("盲盒卡包", "商店 3 选 1 盲包", 6, Color(0xFF9333EA)),
+    PACKS("盲盒卡包", "商店 3 选 1 盲包", 6, Color(0xFF312E81)),
     BOSSES("国王挑战", "首领关特殊规则", 6, Color(0xFFBE123C))
 }
 
@@ -90,6 +92,7 @@ private data class CollectionDetailItem(
     val extra: String? = null,
     val quote: String? = null,
     val bossRank: Int? = null,
+    val bossType: KingChallenge? = null,
     val itemType: PowerItemType? = null,
     val totem: Totem? = null
 )
@@ -133,60 +136,40 @@ internal fun SolitaireCollectionScene(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF6EFE0))
             .safeDrawingPadding()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header Bar
+        // Header Bar aligned with SolitaireUpgradesScene (theme felt + LobbyIconPill + white title)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .shadow(2.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, Color(0xFFE2D9C8), CircleShape)
-                    .clickable {
-                        if (selectedCategory != null) {
-                            selectedCategory = null
-                            currentPage = 0
-                        } else {
-                            onBack()
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = SolitaireDialogInkDark,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = selectedCategory?.title ?: "收藏图鉴",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
-                    color = SolitaireDialogInkDark
-                )
-                Text(
-                    text = selectedCategory?.subtitle ?: "总收录 $unlockedItemsAll / $totalItemsAll",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = SolitaireDialogMutedInk
-                )
-            }
+            LobbyIconPill(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                desc = "返回",
+                onClick = {
+                    if (selectedCategory != null) {
+                        selectedCategory = null
+                        currentPage = 0
+                    } else {
+                        onBack()
+                    }
+                }
+            )
+            Text(
+                text = selectedCategory?.title ?: "收藏图鉴",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(SolitaireDialogInkDark)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 val badgeText = when (val cat = selectedCategory) {
                     null -> "${(unlockedItemsAll * 100 / totalItemsAll.coerceAtLeast(1))}%"
@@ -398,29 +381,6 @@ private fun CollectionHubGrid(
             }
         }
 
-        // Compact footer note
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(SolitaireDialogPaperSurface.copy(alpha = 0.8f))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "点击任意类别卡片，翻页浏览完整效果与图鉴数据",
-                fontSize = 11.sp,
-                color = SolitaireDialogMutedInk,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = "共 6 大类",
-                fontSize = 11.sp,
-                color = SolitaireDialogInkDark,
-                fontWeight = FontWeight.Bold
-            )
-        }
     }
 }
 
@@ -646,7 +606,8 @@ private fun CollectionCategoryBrowser(
                                                             accent = accent,
                                                             desc = boss.desc,
                                                             quote = quote,
-                                                            bossRank = rank
+                                                            bossRank = rank,
+                                                            bossType = boss
                                                         )
                                                     )
                                                 }
@@ -674,7 +635,7 @@ private fun CollectionCategoryBrowser(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (canPrev) SolitaireDialogInkDark else SolitaireDialogChipSoft)
+                    .background(if (canPrev) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.16f))
                     .clickable(enabled = canPrev) { onPageChange(safePage - 1) }
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
@@ -682,19 +643,19 @@ private fun CollectionCategoryBrowser(
                     text = "‹ 上一页",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (canPrev) SolitaireGlowYellow else SolitaireDialogMutedInk.copy(alpha = 0.6f)
+                    color = if (canPrev) SolitaireGlowYellow else Color.White.copy(alpha = 0.38f)
                 )
             }
             Text(
                 text = "第 ${safePage + 1} / $pageCount 页",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = SolitaireDialogInkDark
+                color = Color.White
             )
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (canNext) SolitaireDialogInkDark else SolitaireDialogChipSoft)
+                    .background(if (canNext) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.16f))
                     .clickable(enabled = canNext) { onPageChange(safePage + 1) }
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
@@ -702,7 +663,7 @@ private fun CollectionCategoryBrowser(
                     text = "下一页 ›",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (canNext) SolitaireGlowYellow else SolitaireDialogMutedInk.copy(alpha = 0.6f)
+                    color = if (canNext) SolitaireGlowYellow else Color.White.copy(alpha = 0.38f)
                 )
             }
         }
@@ -719,7 +680,7 @@ private fun CollectionDeckCard(deck: StarterDeck, onClick: () -> Unit) {
             .shadow(2.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.94f))
-            .border(1.2.dp, Color(0xFFD6C3A0), RoundedCornerShape(16.dp))
+            .border(0.8.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -764,9 +725,9 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(1.5.dp, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
-            .border(1.2.dp, c1.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -776,10 +737,8 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth(0.78f)
                 .aspectRatio(0.74f)
-                .shadow(2.dp, RoundedCornerShape(9.dp))
                 .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFFFCFAF2))
-                .border(1.8.dp, c1, RoundedCornerShape(9.dp))
+                .background(Color(0xFFF6EFE0))
         ) {
             // Top-left rank & suit preview
             Column(
@@ -802,25 +761,29 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
                     lineHeight = 10.sp
                 )
             }
-            // Corner Totem Badge (matches in-game table card corner badge)
+            // Corner Totem Badge — pixel-centered CJK glyph, borderless
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(c1, c2)))
-                    .border(1.dp, Color.White, CircleShape),
+                    .background(Brush.verticalGradient(listOf(c1, c2))),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = totem.badge,
-                    fontSize = 9.5.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 10.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
                 )
             }
-            // Center emblem
+            // Borderless center emblem
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -833,8 +796,13 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
                 Text(
                     text = totem.badge,
                     fontSize = 15.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
                 )
             }
         }
@@ -864,7 +832,7 @@ private fun CollectionPowerItemCard(item: PowerItemType, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
-            .border(1.dp, Color(0xFFE2D9C8), RoundedCornerShape(12.dp))
+            .border(0.8.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -983,7 +951,7 @@ private fun CollectionBossCard(
             .height(152.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White)
-            .border(1.3.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .border(0.8.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -992,27 +960,30 @@ private fun CollectionBossCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(78.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFF6EFE0))
-                .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                .height(82.dp)
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawGeometricCourtPortrait(rank = rank, accent = accent)
-            }
+            BossUniquePortrait(
+                boss = boss,
+                rank = rank,
+                accent = accent,
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(4.dp)
                     .clip(RoundedCornerShape(5.dp))
                     .background(accent)
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (rank == 13) "K" else "Q",
                     fontSize = 9.sp,
+                    lineHeight = 9.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White
+                    color = Color.White,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                 )
             }
         }
@@ -1048,44 +1019,84 @@ private fun CollectionDetailDialog(
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        SolitaireDialogCard {
-            Box(modifier = Modifier.fillMaxWidth()) {
+        SolitaireDialogCard(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Standard header matching SolitaireDeckViewerDialog & SolitaireProfileDialog
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = item.title,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireDialogInkDark
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(SolitaireDialogChipSoft)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = item.badge,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireDialogMutedInk
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(SolitaireDialogChipSoft)
+                            .border(0.8.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            tint = SolitaireDialogInkDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(SolitaireDialogChipSoft)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "关闭",
-                        tint = SolitaireDialogInkDark,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Column(
-                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .height(1.dp)
+                        .background(Color.Black.copy(alpha = 0.07f))
+                )
+
+                // Body preview + description
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     when {
-                        item.bossRank != null -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(92.dp, 114.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF6EFE0))
-                                    .border(1.5.dp, item.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawGeometricCourtPortrait(rank = item.bossRank, accent = item.accent)
-                                }
-                            }
+                        item.bossType != null && item.bossRank != null -> {
+                            BossUniquePortrait(
+                                boss = item.bossType,
+                                rank = item.bossRank,
+                                accent = item.accent,
+                                modifier = Modifier.size(104.dp, 112.dp)
+                            )
                         }
                         item.itemType != null -> {
                             SolitairePowerItemArtCard(
@@ -1098,42 +1109,75 @@ private fun CollectionDetailDialog(
                             val (c1, c2) = collectionTotemColors(item.totem)
                             Box(
                                 modifier = Modifier
-                                    .size(82.dp, 108.dp)
+                                    .size(78.dp, 102.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Brush.verticalGradient(listOf(c1, c2))),
-                                contentAlignment = Alignment.Center
+                                    .background(Color(0xFFF6EFE0))
                             ) {
-                                Text(
-                                    text = item.totem.badge,
-                                    fontSize = 36.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(start = 7.dp, top = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "A",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = SolitaireDialogInkDark,
+                                        lineHeight = 12.sp
+                                    )
+                                    Text(
+                                        text = "♠",
+                                        fontSize = 11.sp,
+                                        color = SolitaireDialogInkDark,
+                                        lineHeight = 11.sp
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.verticalGradient(listOf(c1, c2))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.totem.badge,
+                                        fontSize = 11.sp,
+                                        lineHeight = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center,
+                                        style = TextStyle(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        )
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(top = 10.dp)
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Brush.verticalGradient(listOf(c1, c2))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.totem.badge,
+                                        fontSize = 18.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center,
+                                        style = TextStyle(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(item.accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = item.badge,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = item.accent
-                        )
-                    }
-
-                    Text(
-                        text = item.title,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SolitaireDialogInkDark,
-                        textAlign = TextAlign.Center
-                    )
 
                     Text(
                         text = item.desc,
@@ -1171,17 +1215,23 @@ private fun CollectionDetailDialog(
                             lineHeight = 16.sp
                         )
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        SolitaireDialogButton(
-                            text = "知道了",
-                            onClick = onDismiss
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.Black.copy(alpha = 0.07f))
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SolitaireDialogButton(
+                        text = "知道了",
+                        onClick = onDismiss
+                    )
                 }
             }
         }
@@ -1214,7 +1264,7 @@ private fun collectionTotemTag(totem: Totem): String = when (totem) {
     Totem.IRON -> "+20 底分"
     Totem.MAGIC -> "30% 产随机道具"
     Totem.CLONE -> "链尾复制同点数"
-    Totem.LUCKY -> "35% +3金/+0.35倍"
+    Totem.LUCKY -> "35% +3金/+0.35"
 }
 
 private fun collectionTotemDesc(totem: Totem): String = when (totem) {
@@ -1278,4 +1328,165 @@ private fun collectionBossMeta(boss: KingChallenge): Triple<Int, Color, String> 
         Color(0xFF9A3412),
         "「结算机会先扣你 1 次！不过撑过去的话额外赏你 +6 金币。」"
     )
+}
+
+
+@Composable
+private fun BossUniquePortrait(
+    boss: KingChallenge,
+    rank: Int,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val bgTop = accent.copy(alpha = 0.20f)
+    val bgBot = Color(0xFFF6EFE0)
+    val propGlyph = when (boss) {
+        KingChallenge.RED_TYRANT -> "♥"
+        KingChallenge.SHADOW_TABLE -> "☾"
+        KingChallenge.SHORT_CHAIN_TAX -> "✂"
+        KingChallenge.LOCKED_COLUMN -> "🔒"
+        KingChallenge.HIGH_ULTIMATUM -> "★"
+        KingChallenge.NO_TENS -> "⊘"
+        KingChallenge.BLACK_TYRANT -> "♠"
+        KingChallenge.ASCENDING_ORDER -> "↗"
+        KingChallenge.SAME_COLOR_OATH -> "◆"
+        KingChallenge.MISER_TAX -> "−1"
+    }
+    val crownTint = when (boss) {
+        KingChallenge.RED_TYRANT -> Color(0xFFE11D48)
+        KingChallenge.SHADOW_TABLE -> Color(0xFF334155)
+        KingChallenge.SHORT_CHAIN_TAX -> Color(0xFF475569)
+        KingChallenge.LOCKED_COLUMN -> Color(0xFFBE123C)
+        KingChallenge.HIGH_ULTIMATUM -> Color(0xFFD97706)
+        KingChallenge.NO_TENS -> Color(0xFF64748B)
+        KingChallenge.BLACK_TYRANT -> Color(0xFF1F2422)
+        KingChallenge.ASCENDING_ORDER -> Color(0xFF0F766E)
+        KingChallenge.SAME_COLOR_OATH -> Color(0xFF7E22CE)
+        KingChallenge.MISER_TAX -> Color(0xFF9A3412)
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
+    ) {
+        // Signature faded background motif per boss
+        Text(
+            text = propGlyph,
+            fontSize = 38.sp,
+            fontWeight = FontWeight.Black,
+            color = accent.copy(alpha = 0.16f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 6.dp, top = 2.dp)
+        )
+        // Court portrait base
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+
+            // Unique cape matching boss color
+            val cape = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.14f, h)
+                lineTo(w * 0.30f, h * 0.72f)
+                lineTo(w * 0.70f, h * 0.72f)
+                lineTo(w * 0.86f, h)
+                close()
+            }
+            drawPath(cape, color = accent)
+
+            // Crisp white collar
+            val collar = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.28f, h * 0.72f)
+                lineTo(w * 0.72f, h * 0.72f)
+                lineTo(w * 0.60f, h * 0.84f)
+                lineTo(cx, h * 0.76f)
+                lineTo(w * 0.40f, h * 0.84f)
+                close()
+            }
+            drawPath(collar, color = Color.White.copy(alpha = 0.94f))
+
+            // Beard / jaw
+            val faceColor = Color(0xFFD6B99A)
+            val shadowBeard = Color(0xFF7B634B)
+            drawRoundRect(
+                color = if (rank == 13) shadowBeard else faceColor,
+                topLeft = androidx.compose.ui.geometry.Offset(w * 0.31f, h * 0.36f),
+                size = androidx.compose.ui.geometry.Size(w * 0.38f, h * 0.38f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.08f, w * 0.08f)
+            )
+            // Face interior
+            drawRoundRect(
+                color = Color(0xFFF3DEC6),
+                topLeft = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.38f),
+                size = androidx.compose.ui.geometry.Size(w * 0.32f, h * 0.26f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.05f, w * 0.05f)
+            )
+
+            // Expressive eyes
+            val eyeY = h * 0.48f
+            val eyeR = w * 0.048f
+            drawCircle(Color.White, radius = eyeR, center = androidx.compose.ui.geometry.Offset(w * 0.43f, eyeY))
+            drawCircle(Color.White, radius = eyeR, center = androidx.compose.ui.geometry.Offset(w * 0.57f, eyeY))
+            val pupilShift = when (boss) {
+                KingChallenge.SHADOW_TABLE, KingChallenge.BLACK_TYRANT -> -w * 0.012f
+                KingChallenge.ASCENDING_ORDER, KingChallenge.HIGH_ULTIMATUM -> w * 0.012f
+                else -> 0f
+            }
+            drawCircle(Color(0xFF1F2422), radius = eyeR * 0.52f, center = androidx.compose.ui.geometry.Offset(w * 0.43f + pupilShift, eyeY))
+            drawCircle(Color(0xFF1F2422), radius = eyeR * 0.52f, center = androidx.compose.ui.geometry.Offset(w * 0.57f + pupilShift, eyeY))
+
+            // Distinct brow / mustache per rank & mood
+            if (rank == 13) {
+                drawLine(
+                    color = Color(0xFF3E2C1A),
+                    start = androidx.compose.ui.geometry.Offset(w * 0.41f, h * 0.59f),
+                    end = androidx.compose.ui.geometry.Offset(w * 0.59f, h * 0.59f),
+                    strokeWidth = w * 0.045f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            } else {
+                drawLine(
+                    color = accent,
+                    start = androidx.compose.ui.geometry.Offset(w * 0.44f, h * 0.59f),
+                    end = androidx.compose.ui.geometry.Offset(w * 0.56f, h * 0.59f),
+                    strokeWidth = w * 0.03f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            }
+
+            // Distinct Crown shape (tall spikes for K, curved tiara for Q)
+            val crownPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.28f, h * 0.37f)
+                lineTo(w * 0.25f, h * 0.19f)
+                lineTo(w * 0.39f, h * 0.28f)
+                lineTo(cx, if (rank == 13) h * 0.12f else h * 0.16f)
+                lineTo(w * 0.61f, h * 0.28f)
+                lineTo(w * 0.75f, h * 0.19f)
+                lineTo(w * 0.72f, h * 0.37f)
+                close()
+            }
+            drawPath(crownPath, color = Color(0xFFF59E0B))
+            drawCircle(color = crownTint, radius = w * 0.055f, center = androidx.compose.ui.geometry.Offset(cx, h * 0.29f))
+        }
+        // Bottom-right tiny signature rule glyph badge
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(5.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(accent)
+                .padding(horizontal = 5.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = propGlyph,
+                fontSize = 9.sp,
+                lineHeight = 9.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+            )
+        }
+    }
 }

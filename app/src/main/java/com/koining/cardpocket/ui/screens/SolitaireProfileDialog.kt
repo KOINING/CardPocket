@@ -1,7 +1,6 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,54 +93,84 @@ internal fun SolitaireProfileDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(22.dp),
-                    ambientColor = Color(0xFF3E2C1A).copy(alpha = 0.28f),
-                    spotColor = Color(0xFF3E2C1A).copy(alpha = 0.34f)
-                )
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFFFCFAF2))
-                .border(2.dp, Color(0xFFD6C3A0), RoundedCornerShape(22.dp))
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+        SolitaireDialogCard(
+            modifier = Modifier.fillMaxWidth(0.90f)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header: Title + Close text
+                // Standard Header aligned with SolitaireDeckViewerDialog & Glossary
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = "存档配置",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SolitaireDialogInkDark
-                    )
-                    Text(
-                        text = "独立保存进度",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = SolitaireDialogMutedInk
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "存档配置",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SolitaireDialogInkDark
+                            )
+                            Text(
+                                text = if (isCurrent) "当前 P$viewingSlot" else "预览 P$viewingSlot",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireDialogMutedInk,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(SolitaireDialogChipSoft)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = "3 个槽位独立保存进度与局内状态",
+                            fontSize = 11.sp,
+                            color = SolitaireDialogMutedInk
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(SolitaireDialogChipSoft)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            tint = SolitaireDialogInkDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
-                // Merged Top Slot Tabs: P1 (当前) | P2 | P3
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.Black.copy(alpha = 0.07f))
+                )
+
+                // Slot Segmented Control: P1 | P2 | P3
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFEDE4D3))
-                        .border(1.dp, Color(0xFFD6C3A0), RoundedCornerShape(12.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .background(SolitaireDialogChipSoft)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     (1..3).forEach { slot ->
                         val selected = slot == viewingSlot
@@ -147,7 +178,7 @@ internal fun SolitaireProfileDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(38.dp)
+                                .height(36.dp)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(
                                     if (selected) SolitaireDialogInkDark else Color.Transparent
@@ -164,8 +195,8 @@ internal fun SolitaireProfileDialog(
                             ) {
                                 Text(
                                     text = "P$slot",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Black,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = if (selected) SolitaireGlowYellow else SolitaireDialogInkDark
                                 )
                                 if (slotIsActive) {
@@ -183,7 +214,7 @@ internal fun SolitaireProfileDialog(
                     }
                 }
 
-                // 3-Column Summary Stat Strip
+                // 3-Column Summary Pills
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -208,17 +239,15 @@ internal fun SolitaireProfileDialog(
                     )
                 }
 
-                // Full-Width Warm-Paper Progress Panel (labels strictly outside bars)
+                // Progress Breakdown Panel (soft paper tone matching other dialogs)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFF6EFE0))
-                        .border(1.2.dp, Color(0xFFD6C3A0), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                        .background(Color.White.copy(alpha = 0.72f))
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Overall Progress Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -226,24 +255,24 @@ internal fun SolitaireProfileDialog(
                     ) {
                         Text(
                             text = "总进度",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = SolitaireDialogInkDark,
                             modifier = Modifier.width(42.dp)
                         )
                         ProfileFillBar(
                             pct = overallPct,
                             barColor = SolitaireDialogInkDark,
-                            trackColor = Color(0xFFE7E0D3),
-                            heightDp = 12,
+                            trackColor = SolitaireDialogChipSoft,
+                            heightDp = 10,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "$overallPct%",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = SolitaireDialogInkDark,
-                            modifier = Modifier.width(38.dp)
+                            modifier = Modifier.width(36.dp)
                         )
                     }
 
@@ -251,7 +280,7 @@ internal fun SolitaireProfileDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Color(0xFFD6C3A0).copy(alpha = 0.65f))
+                            .background(Color.Black.copy(alpha = 0.05f))
                     )
 
                     ProfileStatRow(
@@ -280,28 +309,29 @@ internal fun SolitaireProfileDialog(
                     )
                 }
 
-                // Primary Switch / Current Action
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isCurrent) SolitaireDialogChipSoft else SolitaireDialogInkDark)
-                        .clickable(enabled = !isCurrent) {
-                            onSwitchSlot(viewingSlot)
-                            confirmResetSlot = null
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isCurrent) "当前使用 P$viewingSlot" else "切换至 P$viewingSlot",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isCurrent) SolitaireDialogMutedInk else SolitaireGlowYellow
-                    )
+                // Slot Action Buttons
+                if (!isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(SolitaireDialogInkDark)
+                            .clickable {
+                                onSwitchSlot(viewingSlot)
+                                confirmResetSlot = null
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "切换至 P$viewingSlot",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireGlowYellow
+                        )
+                    }
                 }
 
-                // Secondary Actions Side-by-Side (consistent palette)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -310,14 +340,9 @@ internal fun SolitaireProfileDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(
                                 if (awaitingConfirm) SolitaireCardRed else SolitaireDialogChipSoft
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (awaitingConfirm) Color(0xFFB91C1C) else Color(0xFFD6C3A0),
-                                shape = RoundedCornerShape(10.dp)
                             )
                             .clickable {
                                 if (awaitingConfirm) {
@@ -330,7 +355,7 @@ internal fun SolitaireProfileDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (awaitingConfirm) "确认重设 P$viewingSlot？" else "重设配置",
+                            text = if (awaitingConfirm) "确认重设？" else "重设配置",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (awaitingConfirm) Color.White else Color(0xFFB91C1C),
@@ -343,9 +368,9 @@ internal fun SolitaireProfileDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(
-                                if (allPerksUnlocked) SolitaireDialogChipSoft else SolitaireDialogInkDark.copy(alpha = 0.90f)
+                                if (allPerksUnlocked) SolitaireDialogChipSoft else SolitaireDialogInkDark
                             )
                             .clickable(enabled = !allPerksUnlocked) {
                                 onUnlockAllPerks(viewingSlot)
@@ -363,23 +388,19 @@ internal fun SolitaireProfileDialog(
                     }
                 }
 
-                // Bottom Return Button
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFEDE4D3))
-                        .border(1.dp, Color(0xFFD6C3A0), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
+                        .height(1.dp)
+                        .background(Color.Black.copy(alpha = 0.07f))
+                )
+
+                // Standard Bottom-Right Dialog Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Text(
-                        text = "返回",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = SolitaireDialogInkDark
-                    )
+                    SolitaireDialogButton(text = "知道了", onClick = onDismiss)
                 }
             }
         }
@@ -396,8 +417,7 @@ private fun ProfileSummaryPill(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(11.dp))
-            .background(Color(0xFFF6EFE0))
-            .border(1.dp, Color(0xFFD6C3A0), RoundedCornerShape(11.dp))
+            .background(SolitaireDialogChipSoft)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -411,7 +431,7 @@ private fun ProfileSummaryPill(
         )
         Text(
             text = value,
-            fontSize = 14.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Black,
             color = valueColor,
             maxLines = 1,
@@ -434,7 +454,7 @@ private fun ProfileStatRow(
     ) {
         Text(
             text = title,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
             color = SolitaireDialogInkDark,
             modifier = Modifier.width(34.dp)
@@ -442,8 +462,8 @@ private fun ProfileStatRow(
         ProfileFillBar(
             pct = pct,
             barColor = barColor,
-            trackColor = Color(0xFFE7E0D3),
-            heightDp = 9,
+            trackColor = SolitaireDialogChipSoft,
+            heightDp = 8,
             modifier = Modifier.weight(1f)
         )
         Text(
@@ -471,7 +491,6 @@ private fun ProfileFillBar(
             .height(heightDp.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .border(0.6.dp, Color(0xFFD6C3A0).copy(alpha = 0.8f), CircleShape)
     ) {
         if (clamped > 0f) {
             Box(
