@@ -391,8 +391,8 @@ internal fun SolitaireUpgradesScene(
             )
 
             UpgradeCardRow(
-                title = "特权卡槽扩容",
-                desc = "开局可同时装备更多特权卡（当前上限 ${meta.maxPerkSlots} 张）",
+                title = "技能卡槽扩容",
+                desc = "开局可同时装备更多技能卡（当前上限 ${meta.maxPerkSlots} 张）",
                 level = "${meta.extraPerkSlotLevel}/2",
                 cost = if (meta.extraPerkSlotLevel >= 2) null else 20 + meta.extraPerkSlotLevel * 20,
                 metaCoins = meta.metaCoins,

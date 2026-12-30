@@ -67,6 +67,7 @@ internal fun SolitaireShopScene(
     onToggleLock: (String) -> Unit = {},
     onReroll: () -> Unit,
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
+    onInspectOfferPerk: (SolitaireRoguelikeEngine.ShopOffer) -> Unit = { offer -> offer.perk?.let(onInspectPerk) },
     onNextStage: () -> Unit,
     onSkipStage: () -> Unit = {},
     onBackToLobby: () -> Unit
@@ -122,13 +123,13 @@ internal fun SolitaireShopScene(
         // Owned perks row (tap to sell!)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "已装备特权卡（${run.perks.size}/${run.maxPerkSlots}，点击可半价出售）",
+                text = "已装备技能卡（${run.perks.size}/${run.maxPerkSlots}，点击可半价出售）",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.85f)
             )
             if (run.perks.isEmpty()) {
-                Text("暂无特权卡，快从下方货架选购吧", fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f))
+                Text("暂无技能卡，快从下方货架选购吧", fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f))
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -252,8 +253,8 @@ internal fun SolitaireShopScene(
                                     color = when {
                                         offer.locked && !offer.purchased -> SolitaireGlowYellow
                                         offer.purchased -> Color(0xFF10B981).copy(alpha = 0.42f)
-                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706).copy(alpha = 0.72f)
-                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB).copy(alpha = 0.55f)
+                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> perkRarityColor(SolitaireRoguelikeEngine.PerkRarity.LEGENDARY).copy(alpha = 0.72f)
+                                        offer.perk != null && SolitaireRoguelikeEngine.perkRarity(offer.perk) == SolitaireRoguelikeEngine.PerkRarity.RARE -> perkRarityColor(SolitaireRoguelikeEngine.PerkRarity.RARE).copy(alpha = 0.55f)
                                         offer.item != null -> Color(0xFF0D9488).copy(alpha = 0.45f)
                                         else -> Color.Black.copy(alpha = 0.05f)
                                     },
@@ -272,11 +273,7 @@ internal fun SolitaireShopScene(
                             ) {
                                 val rarity = offer.perk?.let { SolitaireRoguelikeEngine.perkRarity(it) }
                                 if (rarity != null && !offer.purchased) {
-                                    val rarityBg = when (rarity) {
-                                        SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706)
-                                        SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB)
-                                        SolitaireRoguelikeEngine.PerkRarity.COMMON -> Color(0xFF64748B)
-                                    }
+                                    val rarityBg = perkRarityColor(rarity)
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
@@ -348,7 +345,7 @@ internal fun SolitaireShopScene(
                                             modifier = Modifier.size(10.dp)
                                         )
                                         Text(
-                                            text = if (offer.locked) "已锁定" else "锁定 ${nextLockCost}币",
+                                            text = if (offer.locked) "已锁定" else "锁定 ${nextLockCost} 金币",
                                             fontSize = 9.sp,
                                             lineHeight = 10.sp,
                                             fontWeight = FontWeight.Bold,
@@ -367,18 +364,11 @@ internal fun SolitaireShopScene(
                             Spacer(modifier = Modifier.height(2.dp))
                             if (offer.perk != null) {
                                 val cardRarity = SolitaireRoguelikeEngine.perkRarity(offer.perk)
-                                val rarityColor = when (cardRarity) {
-                                    SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706)
-                                    SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB)
-                                    SolitaireRoguelikeEngine.PerkRarity.COMMON -> Color(0xFF64748B)
-                                }
-                                val rarityStars = when (cardRarity) {
-                                    SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> "★★★"
-                                    SolitaireRoguelikeEngine.PerkRarity.RARE -> "★★"
-                                    SolitaireRoguelikeEngine.PerkRarity.COMMON -> "★"
-                                }
+                                val rarityColor = perkRarityColor(cardRarity)
+                                val rarityStars = perkRarityStars(cardRarity)
                                 Box(
-                                    modifier = if (offer.purchased) Modifier.graphicsLayer { alpha = 0.62f } else Modifier
+                                    modifier = (if (offer.purchased) Modifier.graphicsLayer { alpha = 0.62f } else Modifier)
+                                        .clickable { onInspectOfferPerk(offer) }
                                 ) {
                                     SolitairePerkArtCard(
                                         perk = offer.perk,
@@ -417,7 +407,7 @@ internal fun SolitaireShopScene(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "特权卡 · 永久生效",
+                                    text = "技能卡 · 永久生效",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (offer.purchased) SolitaireMutedInk.copy(alpha = 0.48f) else Color(0xFF475569),
@@ -569,7 +559,7 @@ internal fun SolitaireShopScene(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "刷新 (${run.rerollCost}币)",
+                    text = "刷新 (${run.rerollCost} 金币)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (canReroll) Color.White else Color.White.copy(alpha = 0.42f)
@@ -586,7 +576,7 @@ internal fun SolitaireShopScene(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "跳过 +4币",
+                        text = "跳过 +4 金币",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFA7F3D0)

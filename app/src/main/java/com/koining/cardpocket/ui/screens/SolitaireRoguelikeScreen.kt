@@ -24,6 +24,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -188,7 +189,7 @@ private enum class SolitaireGuideStep(val message: String, val badge: String) {
     STACK("点击亮黄高亮的目标列堆叠，或再点一次选中牌自动落位", "2/3"),
     SUBMIT("已凑出可计分长链！点右下 ▶ 结算得分（越过虚线额外加底分）", "3/3"),
     SHOP("过关商店：用金币购买「技能卡」或「道具」，点上方已装备卡可半价出售", "商店"),
-    PERKS("特权卡槽：会联动触发的卡牌会自动抬升亮黄发光，点击可查看详情", "技巧")
+    PERKS("技能卡槽：会联动触发的卡牌会自动抬升亮黄发光，点击可查看详情", "技巧")
 }
 
 private data class SolitaireSellBurstData(
@@ -374,6 +375,7 @@ internal fun SolitaireRoguelikeScreen(
     var inspectedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
     var inspectedPerkCanSell by remember { mutableStateOf(false) }
     var inspectedPerkUnlocked by remember { mutableStateOf(true) }
+    var inspectedShopOfferId by remember { mutableStateOf<String?>(null) }
     var scoringBanner by remember { mutableStateOf<String?>(null) }
     var lastScorePopup by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var scoreStepSequence by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
@@ -476,7 +478,10 @@ internal fun SolitaireRoguelikeScreen(
 
     BackHandler {
         when {
-            inspectedPerk != null -> inspectedPerk = null
+            inspectedPerk != null -> {
+                inspectedPerk = null
+                inspectedShopOfferId = null
+            }
             showScoreDetail -> showScoreDetail = false
             showStageInfo -> showStageInfo = false
             showThemeDialog -> showThemeDialog = false
@@ -503,9 +508,11 @@ internal fun SolitaireRoguelikeScreen(
             AnimatedContent(
                 targetState = route,
                 transitionSpec = {
-                    val dur = if (fastMode) 120 else 230
-                    (fadeIn(tween(dur)) + slideInVertically(tween(dur)) { it / 28 }) togetherWith
-                        (fadeOut(tween((dur * 0.72f).toInt())) + slideOutVertically(tween((dur * 0.72f).toInt())) { -it / 42 })
+                    val inDur = if (fastMode) 130 else 280
+                    val scaleDur = if (fastMode) 140 else 300
+                    val outDur = if (fastMode) 100 else 200
+                    (fadeIn(animationSpec = tween(inDur)) + scaleIn(initialScale = 0.975f, animationSpec = tween(scaleDur)))
+                        .togetherWith(fadeOut(animationSpec = tween(outDur)))
                 },
                 label = "solitaire_route"
             ) { current ->
@@ -775,6 +782,7 @@ internal fun SolitaireRoguelikeScreen(
                             inspectedPerk = perk
                             inspectedPerkCanSell = true
                             inspectedPerkUnlocked = true
+                            inspectedShopOfferId = null
                         },
                         onSellPerk = { perk ->
                             val refund = (perk.cost / 2).coerceAtLeast(2)
@@ -1031,6 +1039,15 @@ internal fun SolitaireRoguelikeScreen(
                             inspectedPerk = perk
                             inspectedPerkCanSell = true
                             inspectedPerkUnlocked = true
+                            inspectedShopOfferId = null
+                        },
+                        onInspectOfferPerk = { offer ->
+                            offer.perk?.let { perk ->
+                                inspectedPerk = perk
+                                inspectedPerkCanSell = false
+                                inspectedPerkUnlocked = true
+                                inspectedShopOfferId = offer.id
+                            }
                         },
                         onNextStage = {
                             val next = SolitaireRoguelikeEngine.advanceToNextStage(run)
@@ -1068,6 +1085,7 @@ internal fun SolitaireRoguelikeScreen(
                             inspectedPerk = perk
                             inspectedPerkCanSell = false
                             inspectedPerkUnlocked = perk in (meta.discoveredPerks + run.perks)
+                            inspectedShopOfferId = null
                         },
                         onBack = { route = previousRoute }
                     )
@@ -1307,126 +1325,335 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
 
-    // Perk detail dialog (used in Table, Shop, Solidex)
+    // Full-screen Perk showcase overlay (used in Table, Shop, Solidex)
     inspectedPerk?.let { perk ->
         val refund = (perk.cost / 2).coerceAtLeast(2)
+        val activeShopOffer = inspectedShopOfferId?.let { id ->
+            run.shopOffers.firstOrNull { it.id == id }
+        }
+        val rarity = SolitaireRoguelikeEngine.perkRarity(perk)
+        val rarityColor = if (inspectedPerkUnlocked) perkRarityColor(rarity) else Color(0xFF475569)
+        val categoryColor = perkCategoryColor(perk.category)
+        val dismissOverlay: () -> Unit = {
+            inspectedPerk = null
+            inspectedShopOfferId = null
+        }
         Dialog(
-            onDismissRequest = { inspectedPerk = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            onDismissRequest = dismissOverlay,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
-            SolitaireDialogCard(modifier = Modifier.fillMaxWidth(0.86f)) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xE814161D))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = dismissOverlay
+                    )
+            ) {
+                // Top-left diagonal rarity ribbon
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = (-34).dp, y = 26.dp)
+                        .graphicsLayer { rotationZ = -45f }
+                        .width(140.dp)
+                        .background(rarityColor)
+                        .padding(vertical = 5.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = if (inspectedPerkUnlocked) "${perkRarityStars(rarity)} ${rarity.label}" else "未发现",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                // Centered showcase card & details
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp)
+                        .padding(bottom = 52.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .shadow(
+                                elevation = 24.dp,
+                                shape = RoundedCornerShape(18.dp),
+                                ambientColor = Color.Black.copy(alpha = 0.55f),
+                                spotColor = Color.Black.copy(alpha = 0.65f)
+                            )
                     ) {
                         SolitairePerkArtCard(
                             perk = perk,
                             unlocked = inspectedPerkUnlocked,
-                            modifier = Modifier.width(62.dp).height(86.dp)
+                            modifier = Modifier
+                                .width(204.dp)
+                                .height(286.dp)
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = if (inspectedPerkUnlocked) perk.title else "未解锁卡牌",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (inspectedPerkUnlocked) categoryColor else Color.White.copy(alpha = 0.14f)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
                             Text(
-                                text = if (inspectedPerkUnlocked) perk.title else "未解锁卡牌",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = SolitaireInkDark
-                            )
-                            Text(
-                                text = if (inspectedPerkUnlocked) "${perk.category} · 价值 ${perk.cost} 金币" else "${perk.category} · 尚未发现",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (inspectedPerkUnlocked) Color(0xFFD97706) else SolitaireMutedInk
-                            )
-                            Text(
-                                text = if (inspectedPerkUnlocked) perk.desc else "在过关商店中购入此特权卡即可解锁完整图鉴与插画。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SolitaireInkDark.copy(alpha = 0.88f),
-                                lineHeight = 18.sp
+                                text = perk.category,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
                             )
                         }
+                        Text(
+                            text = when {
+                                !inspectedPerkUnlocked -> "尚未发现"
+                                activeShopOffer != null && activeShopOffer.purchased -> "已购买"
+                                activeShopOffer != null -> "商店售价 ${activeShopOffer.cost} 金币"
+                                else -> "价值 ${perk.cost} 金币"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.68f)
+                        )
                     }
-                    // Prev / Next perk browsing (no need to close & reopen!)
-                    val browsePool = if (inspectedPerkCanSell && run.perks.size > 1) {
-                        run.perks
-                    } else if (!inspectedPerkCanSell) {
-                        SolitaireRoguelikeEngine.PerkId.entries
-                    } else emptyList()
+
+                    Text(
+                        text = if (inspectedPerkUnlocked) perk.desc else "在过关商店中购入此技能卡即可解锁完整图鉴与插画。",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.90f),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 23.sp,
+                        modifier = Modifier.widthIn(max = 300.dp)
+                    )
+
+                    // Prev / Next perk browsing (when browsing owned perks or Solidex)
+                    val browsePool = when {
+                        activeShopOffer != null -> emptyList()
+                        inspectedPerkCanSell && run.perks.size > 1 -> run.perks
+                        !inspectedPerkCanSell -> SolitaireRoguelikeEngine.PerkId.entries
+                        else -> emptyList()
+                    }
                     val browseIdx = browsePool.indexOf(perk)
                     if (browsePool.size > 1 && browseIdx >= 0) {
+                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "‹ 上一张",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = SolitaireInkDark,
+                                color = Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(SolitaireChipSoft)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                     .clickable {
                                         val prev = browsePool[(browseIdx - 1 + browsePool.size) % browsePool.size]
                                         inspectedPerk = prev
                                         inspectedPerkUnlocked = inspectedPerkCanSell || prev in (meta.discoveredPerks + run.perks)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                             Text(
                                 text = "${browseIdx + 1} / ${browsePool.size}",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = SolitaireMutedInk
+                                color = Color.White.copy(alpha = 0.62f)
                             )
                             Text(
                                 text = "下一张 ›",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = SolitaireInkDark,
+                                color = Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(SolitaireChipSoft)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                     .clickable {
                                         val next = browsePool[(browseIdx + 1) % browsePool.size]
                                         inspectedPerk = next
                                         inspectedPerkUnlocked = inspectedPerkCanSell || next in (meta.discoveredPerks + run.perks)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (inspectedPerkCanSell) {
-                            Text(
-                                text = "出售 (+$refund 金币)",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFDC2626),
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                                    .clickable {
-                                        SolitaireRoguelikeEngine.sellPerk(run, perk)?.let { sold ->
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            run = sold
-                                            persistRun(sold)
-                                            scoringBanner = "已出售「${perk.title}」+$refund 金币"
+                }
+
+                // Bottom floating pill actions (adaptive by scenario)
+                val slotsFull = run.perks.size >= run.maxPerkSlots
+                val showShopBuy = activeShopOffer != null && !activeShopOffer.purchased
+                val showSell = inspectedPerkCanSell
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 36.dp, vertical = 28.dp),
+                    horizontalArrangement = if (showShopBuy || showSell) Arrangement.SpaceBetween else Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showShopBuy) {
+                        val blockedBySlotFull = perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT && slotsFull
+                        val affordable = !blockedBySlotFull && run.coins >= activeShopOffer.cost
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (affordable) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (affordable) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.14f),
+                                    CircleShape
+                                )
+                                .clickable(enabled = affordable) {
+                                    SolitaireRoguelikeEngine.buyOffer(run, activeShopOffer.id)?.let { bought ->
+                                        markGuideDone(SolitaireGuideStep.SHOP)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sfxPlayer.play(SolitaireSfx.BUY)
+                                        val firstNewPerk = bought.perks.firstOrNull { it !in meta.discoveredPerks }
+                                        run = bought
+                                        persistRun(bought)
+                                        if (firstNewPerk != null) {
+                                            newlyUnlockedPerk = firstNewPerk
                                         }
-                                        inspectedPerk = null
+                                        val discovered = meta.discoveredPerks + bought.perks
+                                        val baseMeta = if (discovered.size != meta.discoveredPerks.size) {
+                                            meta.copy(discoveredPerks = discovered)
+                                        } else meta
+                                        val (rewardedMeta, newlyUnlocked) = SolitaireRoguelikeEngine.applyAchievementRewards(bought, baseMeta)
+                                        if (rewardedMeta != meta) {
+                                            meta = rewardedMeta
+                                            persistMeta(rewardedMeta)
+                                            notifyAchievements(newlyUnlocked)
+                                        }
+                                        dismissOverlay()
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                }
+                                .padding(horizontal = 22.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    blockedBySlotFull -> "槽位已满"
+                                    !affordable -> "金币不足"
+                                    else -> "购买"
+                                },
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (affordable) Color.White else Color.White.copy(alpha = 0.48f)
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(if (affordable) Color(0xFFFBBF24) else Color(0xFF94A3B8).copy(alpha = 0.4f))
+                                    .border(1.2.dp, if (affordable) Color(0xFFF59E0B) else Color.Transparent, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${activeShopOffer.cost}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (affordable) Color(0xFF78350F) else Color.White.copy(alpha = 0.65f)
+                                )
+                            }
                         }
-                        SolitaireDialogButton(text = "知道了", onClick = { inspectedPerk = null })
+                    } else if (showSell) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0xFFEF4444).copy(alpha = 0.24f))
+                                .border(1.dp, Color(0xFFF87171).copy(alpha = 0.45f), CircleShape)
+                                .clickable {
+                                    SolitaireRoguelikeEngine.sellPerk(run, perk)?.let { sold ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        run = sold
+                                        persistRun(sold)
+                                        scoringBanner = "已出售「${perk.title}」+$refund 金币"
+                                    }
+                                    dismissOverlay()
+                                }
+                                .padding(horizontal = 22.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "出售",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFECACA)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFBBF24)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "+$refund",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF78350F)
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .clickable(onClick = dismissOverlay)
+                            .padding(horizontal = 28.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "关闭",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
                     }
                 }
             }
@@ -1712,7 +1939,7 @@ internal fun SolitaireRoguelikeScreen(
                     ScoreDetailLine("高度档位奖励", "+${SolitaireRoguelikeEngine.formatScore(breakdown.heightBonusChips)} 底分", accent = Color(0xFFD97706))
                     ScoreDetailLine("合计基础底分", SolitaireRoguelikeEngine.formatScore(breakdown.baseChips))
                     ScoreDetailLine("基础倍率", "× ${SolitaireRoguelikeEngine.formatScore(breakdown.flatMult)}")
-                    ScoreDetailLine("特权乘区", "× ${"%.2f".format(breakdown.xMult)}", accent = Color(0xFF7C3AED))
+                    ScoreDetailLine("技能乘区", "× ${"%.2f".format(breakdown.xMult)}", accent = Color(0xFF7C3AED))
                     ScoreDetailLine("预计本轮得分", "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}", accent = Color(0xFF059669))
                     if (breakdown.bonusCoins > 0) {
                         ScoreDetailLine("额外金币", "+${breakdown.bonusCoins} 金币", accent = Color(0xFFD97706))
@@ -1861,7 +2088,7 @@ internal fun SolitaireRoguelikeScreen(
                         if (route == SolitaireRoute.LOBBY) {
                             Text("【经典接龙模式】大厅新增独立「经典接龙」入口：标准 7 列 + 4 花色基础堆（A→K 升序），支持抽 1 / 抽 3、提示、撤销与自动收牌，并记录专属胜场与成就。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                         }
-                        Text("【第二行：牌库与特权卡】点牌库发牌；发完可重洗（默认免费，开启「限制重洗」后每关前 2 次免费，之后 1 金币/次）；右侧自由摆放特权卡，触发时抬升发光，上拖可出售。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【第二行：牌库与技能卡】点牌库发牌；发完可重洗（默认免费，开启「限制重洗」后每关前 2 次免费，之后 1 金币/次）；右侧自由摆放技能卡，触发时抬升发光，上拖可出售。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                         Text("【中央 6 列牌桌】支持点击选中/自动落位，也支持直接整叠拖拽移牌（空列放 K）；拖移时合法列实时高亮。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                         Text("【下方道具与底栏】左侧微缩卡槽使用已购道具；右侧 3 个付费槽直接花金币「升一点/反转红黑/降一点」；底栏提供撤销、提示、菜单、信息（含牌组构成速览）与右下 ▶ 结算按钮；极速动画与音频在暂停菜单中开关。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                     }
@@ -2013,7 +2240,7 @@ private fun SolitaireSetupScene(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("初始特权槽 ${meta.maxPerkSlots}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("初始技能槽 ${meta.maxPerkSlots}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("初始变色 ${meta.starterFlips}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("初始金币 ${meta.starterCoins}", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.SemiBold)
             }
@@ -2734,7 +2961,7 @@ private fun SolitaireTableScene(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "特权卡槽 (0/${run.maxPerkSlots})",
+                            text = "技能卡槽 (0/${run.maxPerkSlots})",
                             fontSize = 10.sp,
                             color = Color.White.copy(alpha = 0.55f)
                         )

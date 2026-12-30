@@ -959,6 +959,29 @@ internal fun SolitairePerkArtCard(
     }
 }
 
+internal fun perkCategoryColor(category: String): Color = when (category) {
+    "筹码" -> Color(0xFF0EA5E9)
+    "倍率" -> Color(0xFFEF4444)
+    "乘区" -> Color(0xFF7C3AED)
+    "成长" -> Color(0xFF10B981)
+    "复触" -> Color(0xFFF59E0B)
+    "规则" -> Color(0xFF14B8A6)
+    "经济" -> Color(0xFFEAB308)
+    else -> Color(0xFF64748B)
+}
+
+internal fun perkRarityColor(rarity: SolitaireRoguelikeEngine.PerkRarity): Color = when (rarity) {
+    SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> Color(0xFFD97706)
+    SolitaireRoguelikeEngine.PerkRarity.RARE -> Color(0xFF2563EB)
+    SolitaireRoguelikeEngine.PerkRarity.COMMON -> Color(0xFF64748B)
+}
+
+internal fun perkRarityStars(rarity: SolitaireRoguelikeEngine.PerkRarity): String = when (rarity) {
+    SolitaireRoguelikeEngine.PerkRarity.LEGENDARY -> "★★★"
+    SolitaireRoguelikeEngine.PerkRarity.RARE -> "★★"
+    SolitaireRoguelikeEngine.PerkRarity.COMMON -> "★"
+}
+
 private data class PerkPalette(val top: Color, val bottom: Color, val accent: Color)
 
 private fun perkPalette(perk: SolitaireRoguelikeEngine.PerkId): PerkPalette {
