@@ -80,7 +80,9 @@ internal fun SolitaireLobbyScene(
     bgmMuted: Boolean,
     onOpenMusic: () -> Unit,
     onOpenRules: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onOpenClassic: () -> Unit = {},
+    classicWins: Int = 0
 ) {
     Box(
         modifier = Modifier
@@ -212,6 +214,16 @@ internal fun SolitaireLobbyScene(
                         onClick = onNewRun
                     )
                 }
+
+                // Standalone Classic Klondike Solitaire Mode (mirrors solitaire(ish) multi-mode structure)
+                LobbyPrimaryButton(
+                    title = "经典接龙",
+                    subtitle = if (classicWins > 0) "4 槽收牌 · 抽1/抽3 · 已胜 $classicWins 局" else "传统克朗代克 · 4 槽收牌 · 自动完成",
+                    bg = Color.Black.copy(alpha = 0.28f),
+                    contentColor = Color.White,
+                    accent = Color(0xFF34D399),
+                    onClick = onOpenClassic
+                )
 
                 // Secondary horizontal tiles
                 Row(

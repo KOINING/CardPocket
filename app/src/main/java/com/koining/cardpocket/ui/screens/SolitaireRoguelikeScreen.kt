@@ -136,6 +136,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.koining.cardpocket.R
 import com.koining.cardpocket.data.SolitaireBgmPlayer
 import com.koining.cardpocket.data.SolitaireBgmTrack
+import com.koining.cardpocket.data.ClassicSolitaireEngine
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
 import com.koining.cardpocket.data.SolitaireSfx
 import com.koining.cardpocket.data.SolitaireSfxPlayer
@@ -164,6 +165,8 @@ internal const val KEY_SOLITAIRE_CUSTOM_BGM_URI = "solitaire_roguelike_custom_bg
 internal const val KEY_SOLITAIRE_CUSTOM_BGM_NAME = "solitaire_roguelike_custom_bgm_name"
 internal const val KEY_SOLITAIRE_SFX_ENABLED = "solitaire_roguelike_sfx_enabled"
 internal const val KEY_SOLITAIRE_LIMIT_RESHUFFLE = "solitaire_roguelike_limit_reshuffle"
+internal const val KEY_CLASSIC_SOLITAIRE_STATE = "solitaire_classic_state"
+internal const val KEY_CLASSIC_SOLITAIRE_STATS = "solitaire_classic_stats"
 
 internal val SolitairePaperSurface = Color(0xFFF5F2EB)
 internal val SolitaireInkDark = Color(0xFF1F2422)
@@ -171,7 +174,7 @@ internal val SolitaireMutedInk = Color(0xFF57534E)
 internal val SolitaireChipSoft = Color(0xFFE7E0D3)
 
 private enum class SolitaireRoute {
-    LOBBY, SETUP, TABLE, STAGE_CLEAR, SHOP, GAME_OVER, SOLIDEX, UPGRADES, ACHIEVEMENTS
+    LOBBY, SETUP, TABLE, STAGE_CLEAR, SHOP, GAME_OVER, SOLIDEX, UPGRADES, ACHIEVEMENTS, CLASSIC
 }
 
 private enum class SolitaireGuideStep(val message: String, val badge: String) {
@@ -233,6 +236,20 @@ internal fun SolitaireRoguelikeScreen(
     var hasActiveSavedRun by remember {
         val saved = SolitaireRoguelikeEngine.decodeRun(prefs.getString(KEY_SOLITAIRE_RUN, null))
         mutableStateOf(saved != null && saved.phase != SolitaireRoguelikeEngine.Phase.GAME_OVER)
+    }
+    var classicStats by remember {
+        mutableStateOf(ClassicSolitaireEngine.decodeStats(prefs.getString(KEY_CLASSIC_SOLITAIRE_STATS, null)))
+    }
+    var classicState by remember {
+        val saved = ClassicSolitaireEngine.decodeState(prefs.getString(KEY_CLASSIC_SOLITAIRE_STATE, null))
+        mutableStateOf(saved ?: ClassicSolitaireEngine.newGame(drawCount = 1))
+    }
+    var classicUndoStack by remember { mutableStateOf<List<ClassicSolitaireEngine.State>>(emptyList()) }
+    fun persistClassicState(next: ClassicSolitaireEngine.State) {
+        prefs.edit().putString(KEY_CLASSIC_SOLITAIRE_STATE, ClassicSolitaireEngine.encodeState(next)).apply()
+    }
+    fun persistClassicStats(next: ClassicSolitaireEngine.Stats) {
+        prefs.edit().putString(KEY_CLASSIC_SOLITAIRE_STATS, ClassicSolitaireEngine.encodeStats(next)).apply()
     }
 
     var route by rememberSaveable { mutableStateOf(SolitaireRoute.LOBBY) }
@@ -452,6 +469,7 @@ internal fun SolitaireRoguelikeScreen(
             showPauseMenu -> showPauseMenu = false
             route == SolitaireRoute.SOLIDEX || route == SolitaireRoute.UPGRADES || route == SolitaireRoute.ACHIEVEMENTS -> route = previousRoute
             route == SolitaireRoute.SETUP -> route = SolitaireRoute.LOBBY
+            route == SolitaireRoute.CLASSIC -> route = SolitaireRoute.LOBBY
             route == SolitaireRoute.TABLE -> showPauseMenu = true
             route == SolitaireRoute.STAGE_CLEAR -> route = SolitaireRoute.SHOP
             route == SolitaireRoute.SHOP -> route = SolitaireRoute.LOBBY
@@ -499,7 +517,79 @@ internal fun SolitaireRoguelikeScreen(
                         bgmMuted = bgmTrack == SolitaireBgmTrack.OFF,
                         onOpenMusic = { showMusicDialog = true },
                         onOpenRules = { showRules = true },
-                        onExit = onBack
+                        onExit = onBack,
+                        onOpenClassic = {
+                            navigate(SolitaireRoute.CLASSIC)
+                        },
+                        classicWins = classicStats.wins
+                    )
+
+                    SolitaireRoute.CLASSIC -> SolitaireClassicScene(
+                        state = classicState,
+                        stats = classicStats,
+                        cardBackColor = resolvedBackColor,
+                        canUndo = classicUndoStack.isNotEmpty(),
+                        fastMode = fastMode,
+                        onDraw = {
+                            val next = ClassicSolitaireEngine.draw(classicState)
+                            if (next != classicState) {
+                                classicUndoStack = (classicUndoStack + classicState).takeLast(20)
+                                classicState = next
+                                persistClassicState(next)
+                            }
+                        },
+                        onStateChange = { next, pushUndo ->
+                            if (pushUndo) {
+                                classicUndoStack = (classicUndoStack + classicState).takeLast(20)
+                            }
+                            classicState = next
+                            persistClassicState(next)
+                        },
+                        onUndo = {
+                            classicUndoStack.lastOrNull()?.let { prev ->
+                                classicState = prev
+                                classicUndoStack = classicUndoStack.dropLast(1)
+                                persistClassicState(prev)
+                            }
+                        },
+                        onNewGame = { drawCount ->
+                            val fresh = ClassicSolitaireEngine.newGame(drawCount = drawCount)
+                            classicUndoStack = emptyList()
+                            classicState = fresh
+                            val nextStats = classicStats.copy(gamesPlayed = classicStats.gamesPlayed + 1)
+                            classicStats = nextStats
+                            persistClassicState(fresh)
+                            persistClassicStats(nextStats)
+                        },
+                        onWinRecorded = { wonState ->
+                            val nextStats = ClassicSolitaireEngine.recordWin(classicStats, wonState)
+                            classicStats = nextStats
+                            persistClassicStats(nextStats)
+                            // Award Classic achievements & meta coins
+                            val unlocked = meta.unlockedAchievements.toMutableSet()
+                            val newlyUnlocked = mutableListOf<String>()
+                            fun tryUnlock(id: String, condition: Boolean) {
+                                if (condition && unlocked.add(id)) {
+                                    newlyUnlocked.add(id)
+                                }
+                            }
+                            tryUnlock("CLASSIC_FIRST_WIN", nextStats.wins >= 1)
+                            tryUnlock("CLASSIC_SPEED_3M", wonState.elapsedSec in 1..180)
+                            tryUnlock("CLASSIC_DRAW3_WIN", wonState.drawCount == 3)
+                            tryUnlock("CLASSIC_WIN_5", nextStats.wins >= 5)
+                            if (newlyUnlocked.isNotEmpty()) {
+                                val bonusMeta = newlyUnlocked.sumOf { SolitaireRoguelikeEngine.achievementRewardCoins(it) }
+                                val nextMeta = meta.copy(
+                                    unlockedAchievements = unlocked,
+                                    metaCoins = meta.metaCoins + bonusMeta
+                                )
+                                meta = nextMeta
+                                persistMeta(nextMeta)
+                                notifyAchievements(newlyUnlocked)
+                            }
+                        },
+                        onBack = { route = SolitaireRoute.LOBBY },
+                        onPlaySfx = { sfx -> sfxPlayer.play(sfx) }
                     )
 
                     SolitaireRoute.SETUP -> SolitaireSetupScene(
@@ -1203,6 +1293,57 @@ internal fun SolitaireRoguelikeScreen(
                             )
                         }
                     }
+                    // Prev / Next perk browsing (no need to close & reopen!)
+                    val browsePool = if (inspectedPerkCanSell && run.perks.size > 1) {
+                        run.perks
+                    } else if (!inspectedPerkCanSell) {
+                        SolitaireRoguelikeEngine.PerkId.entries
+                    } else emptyList()
+                    val browseIdx = browsePool.indexOf(perk)
+                    if (browsePool.size > 1 && browseIdx >= 0) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "‹ 上一张",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireInkDark,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(SolitaireChipSoft)
+                                    .clickable {
+                                        val prev = browsePool[(browseIdx - 1 + browsePool.size) % browsePool.size]
+                                        inspectedPerk = prev
+                                        inspectedPerkUnlocked = inspectedPerkCanSell || prev in (meta.discoveredPerks + run.perks)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                            Text(
+                                text = "${browseIdx + 1} / ${browsePool.size}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SolitaireMutedInk
+                            )
+                            Text(
+                                text = "下一张 ›",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireInkDark,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(SolitaireChipSoft)
+                                    .clickable {
+                                        val next = browsePool[(browseIdx + 1) % browsePool.size]
+                                        inspectedPerk = next
+                                        inspectedPerkUnlocked = inspectedPerkCanSell || next in (meta.discoveredPerks + run.perks)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
@@ -1563,6 +1704,49 @@ internal fun SolitaireRoguelikeScreen(
                     ScoreDetailLine("本关目标分", SolitaireRoguelikeEngine.formatScore(run.targetScore))
                     ScoreDetailLine("剩余结算次数", "${run.handsLeft} / ${run.maxHands}")
                     ScoreDetailLine("牌库剩余张数", "${run.stock.size} 张")
+                    // Deck Breakdown (suits & ranks across tableau + stock + waste)
+                    val allCards = remember(run.tableau, run.stock, run.waste) {
+                        run.tableau.flatten() + run.stock + run.waste
+                    }
+                    val suitCounts = remember(allCards) {
+                        SolitaireRoguelikeEngine.Suit.entries.associateWith { s ->
+                            allCards.count { it.suit == s }
+                        }
+                    }
+                    val rankCounts = remember(allCards) {
+                        (1..13).map { r ->
+                            val lbl = when (r) {
+                                1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> r.toString()
+                            }
+                            lbl to allCards.count { it.rank == r }
+                        }
+                    }
+                    Text(
+                        text = "当前牌组构成（共 ${allCards.size} 张）",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SolitaireInkDark,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SolitaireRoguelikeEngine.Suit.entries.forEach { s ->
+                            Text(
+                                text = "${s.symbol} ${suitCounts[s] ?: 0}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (s.isRedDefault) Color(0xFFDC2626) else SolitaireInkDark
+                            )
+                        }
+                    }
+                    Text(
+                        text = rankCounts.joinToString("  ") { "${it.first}:${it.second}" },
+                        fontSize = 10.sp,
+                        color = SolitaireMutedInk,
+                        lineHeight = 15.sp
+                    )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         SolitaireDialogButton(text = "知道了", onClick = { showStageInfo = false })
                     }
@@ -1586,7 +1770,7 @@ internal fun SolitaireRoguelikeScreen(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("接龙奇旅 · 游戏规则与区域说明", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                    Text("接龙奇旅 · 游戏规则与术语表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
@@ -1595,10 +1779,11 @@ internal fun SolitaireRoguelikeScreen(
                     ) {
                         Text("【核心玩法与胜负】用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店买技能卡与道具，每 3 关迎战国王；次数耗尽仍未达标则本局结束并保留「皇家徽记」。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                         Text("【底分与算分公式】总分 = 底分 × 倍率 × 乘区（无合法牌链时底分为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（如 7 为 9，10 为 12）。\n• 牌链奖励（每条）：2 张 +6；3~4 张 = 张数 × 7；5~7 张 = 张数 × 12；≥8 张 = 张数 × 18。\n• 高度虚线奖励：≥4 张 +20，≥6 张 +50，≥8 张 +100。\n• 徽记与技能卡：金徽记 +10 底分、铁徽记 +20 底分，玻璃徽记 ×1.35 乘区，回响徽记额外复触 1 次。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
-                        Text("【顶部计分区】左显示公式与总分（点击看算分明细）；右显示关卡 / 国王挑战（点击看规则）与靶心目标分。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【术语速查】\n• 底分：单牌与牌链基础分之和。\n• 倍率：加法叠加的倍数加成（+倍率）。\n• 乘区：独立乘法放大器（×乘区）。\n• 图腾/徽记：永久附着在单张牌上的特殊增益。\n• 付费功能槽：牌桌右下快捷花费金币执行「加抽 / 重洗 / 改色」。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【经典接龙模式】大厅新增独立「经典接龙」入口：标准 7 列 + 4 花色基础堆（A→K 升序），支持抽 1 / 抽 3、提示、撤销与自动收牌，并记录专属胜场与成就。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                         Text("【第二行：牌库与特权卡】点牌库发牌；发完可重洗（默认免费，开启「限制重洗」后每关前 2 次免费，之后 1 金币/次）；右侧自由摆放特权卡，触发时抬升发光，上拖可出售。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                         Text("【中央 6 列牌桌】支持点击选中/自动落位，也支持直接整叠拖拽移牌（空列放 K）；拖移时合法列实时高亮。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
-                        Text("【下方道具与底栏】道具栏可改造卡牌；右侧提供提示、撤销与极速按钮；右下 ▶「结算本轮」计分（无分时为「弃牌重整」）；暂停菜单可打开外观、音频与规则。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
+                        Text("【下方道具与底栏】左侧微缩卡槽使用已购道具；右侧 3 个付费槽直接花金币「加抽/重洗/改色」；底栏提供撤销、提示、菜单、信息（含牌组构成速览）与右下 ▶ 结算按钮；极速动画与音频在暂停菜单中开关。", style = MaterialTheme.typography.bodySmall, color = SolitaireInkDark.copy(alpha = 0.90f), lineHeight = 18.sp)
                     }
                     Row(
                         modifier = Modifier

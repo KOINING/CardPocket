@@ -1551,10 +1551,10 @@ object SolitaireRoguelikeEngine {
     }
 
     fun achievementRewardCoins(id: String): Int = when (id) {
-        "FIRST_STAGE" -> 3
-        "CHAIN_6", "PERKS_10", "FULL_LOCK" -> 4
-        "STAGE_5", "CHAIN_8", "SCORE_1000", "BOSS_1", "RICH_25" -> 5
-        "PERKS_30" -> 6
+        "FIRST_STAGE", "CLASSIC_FIRST_WIN" -> 3
+        "CHAIN_6", "PERKS_10", "FULL_LOCK", "CLASSIC_DRAW3_WIN" -> 4
+        "STAGE_5", "CHAIN_8", "SCORE_1000", "BOSS_1", "RICH_25", "CLASSIC_SPEED_3M" -> 5
+        "PERKS_30", "CLASSIC_WIN_5" -> 6
         "STAGE_10", "CHAIN_10", "SCORE_3000", "BOSS_3" -> 8
         else -> 3
     }
@@ -1574,6 +1574,10 @@ object SolitaireRoguelikeEngine {
         "PERKS_30" -> "战术收藏家"
         "RICH_25" -> "小有积蓄"
         "FULL_LOCK" -> "精打细算"
+        "CLASSIC_FIRST_WIN" -> "经典首胜"
+        "CLASSIC_SPEED_3M" -> "疾风收牌"
+        "CLASSIC_DRAW3_WIN" -> "抽三达人"
+        "CLASSIC_WIN_5" -> "接龙名家"
         else -> id
     }
 

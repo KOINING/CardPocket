@@ -68,7 +68,11 @@ private val SolitaireAchievementCatalog = listOf(
     SolitaireAchievementDef("PERKS_10", "初窥门径", "累计发现 10 张技能卡", "收集"),
     SolitaireAchievementDef("PERKS_30", "战术收藏家", "累计发现 30 张技能卡", "收集"),
     SolitaireAchievementDef("RICH_25", "小有积蓄", "单局持有 ≥ 25 金币", "经济"),
-    SolitaireAchievementDef("FULL_LOCK", "精打细算", "同时锁定 ≥ 2 张商店商品", "经济")
+    SolitaireAchievementDef("FULL_LOCK", "精打细算", "同时锁定 ≥ 2 张商店商品", "经济"),
+    SolitaireAchievementDef("CLASSIC_FIRST_WIN", "经典首胜", "在经典接龙模式赢得 1 局", "经典"),
+    SolitaireAchievementDef("CLASSIC_SPEED_3M", "疾风收牌", "经典接龙 3 分钟内获胜", "经典"),
+    SolitaireAchievementDef("CLASSIC_DRAW3_WIN", "抽三达人", "使用抽 3 规则赢得经典接龙", "经典"),
+    SolitaireAchievementDef("CLASSIC_WIN_5", "接龙名家", "经典接龙累计赢得 5 局", "经典")
 )
 
 /**
