@@ -117,6 +117,16 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val crashPrefs = getSharedPreferences("cardpocket_crash_prefs", MODE_PRIVATE)
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val trace = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) [${t.name}]\n" +
+                    e.stackTraceToString().take(6000)
+                crashPrefs.edit().putString("last_crash", trace).commit()
+            }
+            prevHandler?.uncaughtException(t, e)
+        }
         com.koining.cardpocket.ui.components.ActiveVaultSessionBridge.attach(viewModel)
         handleFocusTimerIntent(intent)
 
@@ -139,6 +149,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            var pendingCrashLog by remember { mutableStateOf(crashPrefs.getString("last_crash", null)) }
 
             LaunchedEffect(uiState.isUnlocked, pendingOpenFocusTimer.value) {
                 if (uiState.isUnlocked && pendingOpenFocusTimer.value) {
@@ -163,6 +174,45 @@ class MainActivity : FragmentActivity() {
                         activity = this@MainActivity,
                         viewModel = viewModel
                     )
+                    pendingCrashLog?.let { logText ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = {
+                                crashPrefs.edit().remove("last_crash").apply()
+                                pendingCrashLog = null
+                            },
+                            title = { Text("检测到上次闪退日志") },
+                            text = {
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    item {
+                                        Text(
+                                            text = logText,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("crash_log", logText))
+                                        crashPrefs.edit().remove("last_crash").apply()
+                                        pendingCrashLog = null
+                                    }
+                                ) { Text("复制并关闭") }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        crashPrefs.edit().remove("last_crash").apply()
+                                        pendingCrashLog = null
+                                    }
+                                ) { Text("忽略") }
+                            }
+                        )
+                    }
                 }
             }
         }

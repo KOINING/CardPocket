@@ -921,17 +921,38 @@ internal fun SolitaireRoguelikeScreen(
                         },
                         cardPositions = cardPositions,
                         scoreStepSequence = scoreStepSequence,
-                        evalPlayback = evalPlayback
+                        evalPlayback = evalPlayback,
+                        reduceMotion = reducedVfx,
+                        onPlaySfx = { sfx, pitch -> sfxPlayer.play(sfx, pitch) }
                     )
 
                     SolitaireRoute.STAGE_CLEAR -> {
                         val reward = run.lastStageReward
                         if (reward != null) {
+                            val showVictoryChoice = run.honorCleared18 && !run.isEndless && reward.stage == 18
                             SolitaireStageClearScene(
                                 reward = reward,
                                 totalCoins = run.coins,
                                 fastMode = fastMode,
+                                reduceMotion = reducedVfx,
+                                showStage18VictoryChoice = showVictoryChoice,
                                 onClaim = {
+                                    sfxPlayer.play(SolitaireSfx.BUY)
+                                    route = SolitaireRoute.SHOP
+                                },
+                                onFinishHonor = {
+                                    val (finished, nextMeta) = SolitaireRoguelikeEngine.finishHonorRun(run, meta)
+                                    run = finished
+                                    meta = nextMeta
+                                    persistRun(finished)
+                                    persistMeta(nextMeta)
+                                    sfxPlayer.play(SolitaireSfx.CLEAR)
+                                    route = SolitaireRoute.GAME_OVER
+                                },
+                                onContinueEndless = {
+                                    val endlessRun = SolitaireRoguelikeEngine.continueEndless(run)
+                                    run = endlessRun
+                                    persistRun(endlessRun)
                                     sfxPlayer.play(SolitaireSfx.BUY)
                                     route = SolitaireRoute.SHOP
                                 }
