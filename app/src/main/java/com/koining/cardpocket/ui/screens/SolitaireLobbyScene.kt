@@ -74,6 +74,7 @@ internal fun SolitaireLobbyScene(
     onNewRun: () -> Unit,
     onDaily: () -> Unit,
     onOpenSolidex: () -> Unit,
+    onOpenCollection: () -> Unit = onOpenSolidex,
     onOpenUpgrades: () -> Unit,
     onOpenAchievements: () -> Unit,
     onOpenTheme: () -> Unit,
@@ -82,7 +83,9 @@ internal fun SolitaireLobbyScene(
     onOpenRules: () -> Unit,
     onExit: () -> Unit,
     onOpenClassic: () -> Unit = {},
-    classicWins: Int = 0
+    classicWins: Int = 0,
+    activeProfileSlot: Int = 1,
+    onOpenProfile: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -189,6 +192,51 @@ internal fun SolitaireLobbyScene(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Profile Slot Button (Balatro-inspired bottom-left P1/P2/P3 entry in Solitaire pill style)
+                val profilePct = remember(meta) { computeOverallProfileProgressPct(meta) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.28f))
+                            .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(12.dp))
+                            .clickable(onClick = onOpenProfile)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            text = "配置",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.90f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(SolitaireInkDark)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "P$activeProfileSlot",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Black,
+                                color = SolitaireGlowYellow
+                            )
+                        }
+                        Text(
+                            text = "$profilePct%",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                    }
+                }
                 // Compact Daily Goals Strip (mirrors solitaire(ish) daily goals motivation)
                 val g1 = meta.bestChainLength >= 6
                 val g2 = meta.bestStage >= 3
@@ -297,9 +345,9 @@ internal fun SolitaireLobbyScene(
                     )
                     LobbySecondaryTile(
                         icon = Icons.AutoMirrored.Filled.MenuBook,
-                        label = "图鉴 ${meta.discoveredPerks.size}/${SolitaireRoguelikeEngine.PerkId.entries.size}",
+                        label = "收藏 ${meta.discoveredPerks.size}/${SolitaireRoguelikeEngine.PerkId.entries.size}",
                         modifier = Modifier.weight(1f),
-                        onClick = onOpenSolidex
+                        onClick = onOpenCollection
                     )
                     LobbySecondaryTile(
                         icon = Icons.Filled.Bolt,

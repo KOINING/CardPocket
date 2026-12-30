@@ -363,6 +363,9 @@ internal fun SolitairePlayingCardFace(
         SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF38BDF8)
         SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFFA855F7)
         SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF94A3B8)
+        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFFC084FC)
+        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF2DD4BF)
+        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFFB7185)
         null -> null
     }
     val outerBorderColor = when {
@@ -429,6 +432,9 @@ internal fun SolitairePlayingCardFace(
                             SolitaireRoguelikeEngine.Totem.GLASS -> Brush.verticalGradient(listOf(Color(0xFFF0F9FF), Color(0xFFE0F2FE)))
                             SolitaireRoguelikeEngine.Totem.ECHO -> Brush.verticalGradient(listOf(Color(0xFFFAF5FF), Color(0xFFF3E8FF)))
                             SolitaireRoguelikeEngine.Totem.IRON -> Brush.verticalGradient(listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)))
+                            SolitaireRoguelikeEngine.Totem.MAGIC -> Brush.verticalGradient(listOf(Color(0xFFFAF5FF), Color(0xFFEDE9FE)))
+                            SolitaireRoguelikeEngine.Totem.CLONE -> Brush.verticalGradient(listOf(Color(0xFFF0FDFA), Color(0xFFCCFBF1)))
+                            SolitaireRoguelikeEngine.Totem.LUCKY -> Brush.verticalGradient(listOf(Color(0xFFFFF1F2), Color(0xFFFFE4E6)))
                             null -> Brush.verticalGradient(listOf(SolitaireCardCream, Color(0xFFECE6DA)))
                         }
                     )
@@ -500,6 +506,9 @@ internal fun SolitairePlayingCardFace(
                         SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0284C7) to "玻"
                         SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF7E22CE) to "响"
                         SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569) to "铁"
+                        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFF9333EA) to "魔"
+                        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF0D9488) to "复"
+                        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFE11D48) to "运"
                     }
                     Box(
                         modifier = Modifier
@@ -1560,7 +1569,7 @@ private fun DrawScope.drawPerkRoleBadge(category: String, bx: Float, by: Float, 
     }
 }
 
-private fun DrawScope.drawGeometricCourtPortrait(
+internal fun DrawScope.drawGeometricCourtPortrait(
     rank: Int,
     accent: Color,
     eyeShiftX: Float = 0f,
@@ -1733,6 +1742,12 @@ internal fun SolitairePowerItemArtCard(
             Triple(Color(0xFFA855F7), Color(0xFF6B21A8), Color(0xFFF3E8FF))
         SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON ->
             Triple(Color(0xFF64748B), Color(0xFF334155), Color(0xFFE2E8F0))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC ->
+            Triple(Color(0xFFC084FC), Color(0xFF7E22CE), Color(0xFFFAF5FF))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE ->
+            Triple(Color(0xFF2DD4BF), Color(0xFF0F766E), Color(0xFFF0FDFA))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY ->
+            Triple(Color(0xFFFB7185), Color(0xFFBE123C), Color(0xFFFFF1F2))
         SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE ->
             Triple(Color(0xFF6366F1), Color(0xFF3730A3), Color(0xFFE0E7FF))
         SolitaireRoguelikeEngine.PowerItemType.WILD_CARD ->
@@ -1888,6 +1903,38 @@ internal fun SolitairePowerItemArtCard(
                         radius = r * 0.36f,
                         center = Offset(cx, cy)
                     )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC -> {
+                    val star = Path().apply {
+                        moveTo(cx, cy - h * 0.24f)
+                        lineTo(cx + w * 0.08f, cy - h * 0.06f)
+                        lineTo(cx + w * 0.26f, cy)
+                        lineTo(cx + w * 0.08f, cy + h * 0.06f)
+                        lineTo(cx, cy + h * 0.24f)
+                        lineTo(cx - w * 0.08f, cy + h * 0.06f)
+                        lineTo(cx - w * 0.26f, cy)
+                        lineTo(cx - w * 0.08f, cy - h * 0.06f)
+                        close()
+                    }
+                    drawPath(star, Color.White)
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.72f),
+                        topLeft = Offset(cx - w * 0.20f, cy - h * 0.18f),
+                        size = Size(w * 0.28f, h * 0.30f),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(cx - w * 0.06f, cy - h * 0.10f),
+                        size = Size(w * 0.28f, h * 0.30f),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> {
+                    drawCircle(color = Color.White, radius = minOf(w, h) * 0.22f, center = Offset(cx, cy))
+                    drawCircle(color = Color(0xFFBE123C), radius = minOf(w, h) * 0.10f, center = Offset(cx, cy))
                 }
                 SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> {
                     // Bold geometric shield emblem

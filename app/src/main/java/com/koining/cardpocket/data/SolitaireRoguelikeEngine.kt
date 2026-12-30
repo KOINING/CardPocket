@@ -35,7 +35,10 @@ object SolitaireRoguelikeEngine {
         GOLD("金边", "金"),
         GLASS("玻璃", "玻"),
         ECHO("回响", "回"),
-        IRON("铁盾", "铁")
+        IRON("铁盾", "铁"),
+        MAGIC("魔术", "魔"),
+        CLONE("复制", "复"),
+        LUCKY("幸运", "运")
     }
 
     @Serializable
@@ -75,7 +78,7 @@ object SolitaireRoguelikeEngine {
         TRICKSTER("魔术牌组", "+2 变色刷、+1 升点，自带变色大师"),
         GAMBLER("长链赌徒", "结算次数 +1、初始金币 -2，自带三连节奏"),
         ROYAL("皇家宫廷", "自带王冠加分，+1 升点，主攻 J/Q/K"),
-        ECHO("极速复触", "自带首牌二重奏与 1 张回响贴纸")
+        ECHO("极速复触", "自带首牌二重奏与 1 张回响图腾")
     }
 
     @Serializable
@@ -137,7 +140,7 @@ object SolitaireRoguelikeEngine {
         HEAD_RETRIGGER("首牌二重奏", "每条链第 1 张牌额外再结算 1 次", 7, "复触"),
         TAIL_RETRIGGER("尾牌回响", "每条链最后 1 张牌额外再结算 1 次", 7, "复触"),
         SEVEN_RETRIGGER("七星连珠", "每条链里的 7 额外再结算 1 次", 8, "复触"),
-        TOTEM_RETRIGGER("图腾共振", "带有图腾贴纸的牌额外再结算 1 次", 9, "复触"),
+        TOTEM_RETRIGGER("图腾共振", "带有图腾的牌额外再结算 1 次", 9, "复触"),
 
         // 规则型 (Rules)
         ANY_ON_EMPTY("自由落座", "空列可放置任意牌（不限于 K）", 6, "规则"),
@@ -260,10 +263,13 @@ object SolitaireRoguelikeEngine {
         COLOR_FLIP("变色刷", "变色", "翻转选中牌的红/黑属性", 4),
         RANK_UP("升一点", "+1点", "将选中牌点数 +1（K→A）", 4),
         RANK_DOWN("降一点", "-1点", "将选中牌点数 -1（A→K）", 4),
-        TOTEM_GOLD("金边贴纸", "金边", "给选中牌贴上金边(+10底分/+1 金币)", 5),
-        TOTEM_GLASS("玻璃贴纸", "玻璃", "给选中牌贴上玻璃(×1.35乘区)", 6),
-        TOTEM_ECHO("回响贴纸", "回响", "给选中牌贴上回响(额外结算1次)", 6),
-        TOTEM_IRON("铁盾贴纸", "铁盾", "给选中牌贴上铁盾(+20底分)", 4),
+        TOTEM_GOLD("金边图腾", "金边", "给选中牌挂载金边图腾(+10底分/+1 金币)", 5),
+        TOTEM_GLASS("玻璃图腾", "玻璃", "给选中牌挂载玻璃图腾(×1.35乘区)", 6),
+        TOTEM_ECHO("回响图腾", "回响", "给选中牌挂载回响图腾(额外结算1次)", 6),
+        TOTEM_IRON("铁盾图腾", "铁盾", "给选中牌挂载铁盾图腾(+20底分)", 4),
+        TOTEM_MAGIC("魔术图腾", "魔术", "挂载魔术图腾(结算 30% 产 1 张随机道具)", 6),
+        TOTEM_CLONE("复制图腾", "复制", "挂载复制图腾(链尾结算复制同点数进牌库)", 6),
+        TOTEM_LUCKY("幸运图腾", "幸运", "挂载幸运图腾(结算 35% +3 金币/+0.35 倍率)", 5),
         RESHUFFLE("重洗抽屉", "重洗", "将废牌堆重洗回牌库", 3),
         WILD_CARD("百搭鬼牌", "百搭", "将选中牌变成万能连接牌", 5),
         DUPLICATE_STACK("复制牌叠", "复制", "复制选中牌至该列尾部的序列入牌库", 6)
@@ -278,7 +284,12 @@ object SolitaireRoguelikeEngine {
         SHADOW_TABLE("暗影牌桌", "开局每列最底下的 1~2 张牌背面朝上"),
         SHORT_CHAIN_TAX("短链税", "长度不足 4 的牌链本关不计分"),
         LOCKED_COLUMN("锁链之王", "开局锁定第 6 列，结算 1 次后解锁"),
-        HIGH_ULTIMATUM("高额通牒", "目标分数 ×1.4，通关额外奖励 +8 金币")
+        HIGH_ULTIMATUM("高额通牒", "目标分数 ×1.4，通关额外奖励 +8 金币"),
+        NO_TENS("十点抹除", "本关移除牌库中所有 10，构筑更需规划"),
+        BLACK_TYRANT("黑夜之王", "本关所有黑色牌基础底分减半"),
+        ASCENDING_ORDER("逆序暴政", "本关牌桌改为点数升序叠牌（如 5→6→7）"),
+        SAME_COLOR_OATH("同色之誓", "本关牌桌只能红叠红 / 黑叠黑"),
+        MISER_TAX("吝啬税官", "本关结算次数 -1（至少 2 次），通关额外 +6 金币")
     }
 
     @Serializable
@@ -375,6 +386,7 @@ object SolitaireRoguelikeEngine {
         val items: Map<PowerItemType, Int> = emptyMap(),
         val sevenGrowthBonus: Double = 0.0,
         val kingChallenge: KingChallenge? = null,
+        val bossOrder: List<KingChallenge> = emptyList(),
         val lockedColumnIndex: Int = -1,
         val starterDeck: StarterDeck = StarterDeck.CLASSIC,
         val isDaily: Boolean = false,
@@ -454,18 +466,25 @@ object SolitaireRoguelikeEngine {
         }
     }
 
-    fun kingChallengeForStage(stage: Int, random: Random = Random.Default): KingChallenge? {
+    fun kingChallengeForStage(
+        stage: Int,
+        random: Random = Random.Default,
+        bossOrder: List<KingChallenge> = emptyList()
+    ): KingChallenge? {
         if (stage <= 0 || stage % 3 != 0) return null
-        val list = KingChallenge.entries
+        val list = if (bossOrder.size == KingChallenge.entries.size) bossOrder else KingChallenge.entries
         return list[((stage / 3) - 1) % list.size]
     }
 
     /**
      * Predicts the next upcoming King Boss stage number and its challenge so players can plan ahead.
      */
-    fun nextKingChallengePreview(currentStage: Int): Pair<Int, KingChallenge> {
+    fun nextKingChallengePreview(
+        currentStage: Int,
+        bossOrder: List<KingChallenge> = emptyList()
+    ): Pair<Int, KingChallenge> {
         val nextBossStage = ((currentStage / 3) + 1) * 3
-        val challenge = kingChallengeForStage(nextBossStage) ?: KingChallenge.entries.first()
+        val challenge = kingChallengeForStage(nextBossStage, bossOrder = bossOrder) ?: KingChallenge.entries.first()
         return nextBossStage to challenge
     }
 
@@ -535,12 +554,20 @@ object SolitaireRoguelikeEngine {
             phase = Phase.PLAYING,
             limitReshuffles = limitReshuffles
         )
-        return dealStageBoard(base, rng)
+        return dealStageBoard(base.copy(bossOrder = KingChallenge.entries.shuffled(rng)), rng)
     }
 
     fun dealStageBoard(state: RunState, random: Random = Random.Default): RunState {
-        val challenge = kingChallengeForStage(state.stage, random)
-        val (deck, nextId) = buildStandardDeck(state.nextCardId, random)
+        val resolvedOrder = if (state.bossOrder.size == KingChallenge.entries.size) {
+            state.bossOrder
+        } else {
+            KingChallenge.entries.shuffled(random)
+        }
+        val challenge = kingChallengeForStage(state.stage, random, resolvedOrder)
+        val (rawDeck, nextId) = buildStandardDeck(state.nextCardId, random)
+        val deck = if (challenge == KingChallenge.NO_TENS) {
+            rawDeck.filter { it.rank != 10 }
+        } else rawDeck
         var cursor = 0
         val cols = MutableList(6) { mutableListOf<Card>() }
         for (c in 0 until 6) {
@@ -560,10 +587,14 @@ object SolitaireRoguelikeEngine {
         val adjustedTarget = if (challenge == KingChallenge.HIGH_ULTIMATUM) {
             ((baseTarget * 1.4) / 10.0).roundToLong() * 10.0
         } else baseTarget
+        val initialHands = if (challenge == KingChallenge.MISER_TAX) {
+            (state.maxHands - 1).coerceAtLeast(2)
+        } else state.maxHands
         return state.copy(
+            bossOrder = resolvedOrder,
             targetScore = adjustedTarget,
             currentScore = 0.0,
-            handsLeft = state.maxHands,
+            handsLeft = initialHands,
             stock = remainingStock,
             waste = emptyList(),
             holdCards = emptyList(),
@@ -579,7 +610,8 @@ object SolitaireRoguelikeEngine {
     fun canStackOn(
         movingTop: Card,
         targetTop: Card?,
-        perks: List<PerkId>
+        perks: List<PerkId>,
+        challenge: KingChallenge? = null
     ): Boolean {
         if (targetTop == null) {
             return movingTop.rank == 13 || movingTop.wild || PerkId.ANY_ON_EMPTY in perks
@@ -589,18 +621,32 @@ object SolitaireRoguelikeEngine {
 
         if (PerkId.SWEET_TREAT in perks && movingTop.rank == 1 && targetTop.rank == 1) return true
 
-        val colorOk = movingTop.isRed != targetTop.isRed
-        val rankOk = movingTop.rank == targetTop.rank - 1 ||
+        val colorOk = if (challenge == KingChallenge.SAME_COLOR_OATH) {
+            movingTop.isRed == targetTop.isRed
+        } else {
+            movingTop.isRed != targetTop.isRed
+        }
+        val expectedNextRank = if (challenge == KingChallenge.ASCENDING_ORDER) {
+            targetTop.rank + 1
+        } else {
+            targetTop.rank - 1
+        }
+        val rankOk = movingTop.rank == expectedNextRank ||
             (PerkId.ACE_WRAP in perks && movingTop.rank == 13 && targetTop.rank == 1) ||
             (PerkId.ACE_WRAP in perks && movingTop.rank == 1 && targetTop.rank == 13)
         return colorOk && rankOk
     }
 
-    fun isMovableStack(cards: List<Card>, startRow: Int, perks: List<PerkId>): Boolean {
+    fun isMovableStack(
+        cards: List<Card>,
+        startRow: Int,
+        perks: List<PerkId>,
+        challenge: KingChallenge? = null
+    ): Boolean {
         if (startRow !in cards.indices) return false
         if (!cards[startRow].faceUp) return false
         for (i in startRow until cards.lastIndex) {
-            if (!canStackOn(cards[i + 1], cards[i], perks)) return false
+            if (!canStackOn(cards[i + 1], cards[i], perks, challenge)) return false
         }
         return true
     }
@@ -641,7 +687,7 @@ object SolitaireRoguelikeEngine {
 
         if (selection.fromWaste) {
             val card = state.waste.lastOrNull() ?: return null
-            if (!canStackOn(card, destTop, state.perks)) return null
+            if (!canStackOn(card, destTop, state.perks, state.kingChallenge)) return null
             val newTableau = state.tableau.toMutableList()
             newTableau[targetCol] = destCol + card.copy(faceUp = true)
             return state.copy(
@@ -652,9 +698,9 @@ object SolitaireRoguelikeEngine {
             val fromCol = selection.colIndex
             if (fromCol !in state.tableau.indices || fromCol == targetCol || fromCol == state.lockedColumnIndex) return null
             val srcCol = state.tableau[fromCol]
-            if (!isMovableStack(srcCol, selection.startRow, state.perks)) return null
+            if (!isMovableStack(srcCol, selection.startRow, state.perks, state.kingChallenge)) return null
             val moving = srcCol.subList(selection.startRow, srcCol.size)
-            if (!canStackOn(moving.first(), destTop, state.perks)) return null
+            if (!canStackOn(moving.first(), destTop, state.perks, state.kingChallenge)) return null
 
             val remaining = srcCol.subList(0, selection.startRow).toMutableList()
             if (remaining.isNotEmpty() && !remaining.last().faceUp) {
@@ -710,7 +756,7 @@ object SolitaireRoguelikeEngine {
         if (targetCol !in state.tableau.indices || targetCol == state.lockedColumnIndex) return null
         val card = state.holdCards[holdIndex]
         val destCol = state.tableau[targetCol]
-        if (!canStackOn(card, destCol.lastOrNull(), state.perks)) return null
+        if (!canStackOn(card, destCol.lastOrNull(), state.perks, state.kingChallenge)) return null
         val newHold = state.holdCards.toMutableList().apply { removeAt(holdIndex) }
         val newTableau = state.tableau.toMutableList()
         newTableau[targetCol] = destCol + card.copy(faceUp = true)
@@ -752,7 +798,7 @@ object SolitaireRoguelikeEngine {
             val col = selection.colIndex
             if (col !in state.tableau.indices) return null
             val list = state.tableau[col]
-            if (!isMovableStack(list, selection.startRow, state.perks)) return null
+            if (!isMovableStack(list, selection.startRow, state.perks, state.kingChallenge)) return null
             val baseId = (state.tableau.flatten() + state.stock + state.waste).maxOfOrNull { it.id }?.plus(1) ?: 500
             val cloned = list.subList(selection.startRow, list.size).mapIndexed { idx, c ->
                 c.copy(id = baseId + idx, faceUp = false)
@@ -768,6 +814,9 @@ object SolitaireRoguelikeEngine {
             PowerItemType.TOTEM_GLASS -> c.copy(totem = Totem.GLASS)
             PowerItemType.TOTEM_ECHO -> c.copy(totem = Totem.ECHO)
             PowerItemType.TOTEM_IRON -> c.copy(totem = Totem.IRON)
+            PowerItemType.TOTEM_MAGIC -> c.copy(totem = Totem.MAGIC)
+            PowerItemType.TOTEM_CLONE -> c.copy(totem = Totem.CLONE)
+            PowerItemType.TOTEM_LUCKY -> c.copy(totem = Totem.LUCKY)
             PowerItemType.WILD_CARD -> c.copy(wild = true)
             PowerItemType.RESHUFFLE, PowerItemType.DUPLICATE_STACK -> c
         }
@@ -850,7 +899,7 @@ object SolitaireRoguelikeEngine {
         for (col in state.tableau) {
             if (col.isEmpty() || !col.last().faceUp) continue
             var start = col.lastIndex
-            while (start > 0 && col[start - 1].faceUp && canStackOn(col[start], col[start - 1], state.perks)) {
+            while (start > 0 && col[start - 1].faceUp && canStackOn(col[start], col[start - 1], state.perks, state.kingChallenge)) {
                 start--
             }
             val chain = col.subList(start, col.size)
@@ -1108,7 +1157,9 @@ object SolitaireRoguelikeEngine {
 
                 repeat(repeats) {
                     var chips = card.baseChipValue
-                    if (state.kingChallenge == KingChallenge.RED_TYRANT && card.isRed) {
+                    if ((state.kingChallenge == KingChallenge.RED_TYRANT && card.isRed) ||
+                        (state.kingChallenge == KingChallenge.BLACK_TYRANT && !card.isRed)
+                    ) {
                         chips *= 0.5
                     }
                     if (idx == 0 && PerkId.FIRST_CARD_CHIPS in state.perks) { chips += 30.0; triggered.add(PerkId.FIRST_CARD_CHIPS) }
@@ -1126,6 +1177,15 @@ object SolitaireRoguelikeEngine {
                         }
                         Totem.ECHO -> {
                             if (PerkId.ECHO_CARD_X in state.perks) { xMult *= 1.25; triggered.add(PerkId.ECHO_CARD_X) }
+                        }
+                        Totem.MAGIC -> {
+                            chips += 8.0
+                        }
+                        Totem.CLONE -> {
+                            chips += 10.0
+                        }
+                        Totem.LUCKY -> {
+                            chips += 6.0
                         }
                         null -> Unit
                     }
@@ -1293,7 +1353,30 @@ object SolitaireRoguelikeEngine {
             (if (PerkId.TEN_GROWER in state.perks) flatCards.count { it.rank == 10 } * 0.15 else 0.0) +
             (if (PerkId.FACE_GROWER in state.perks) flatCards.count { it.rank in 11..13 } * 0.08 else 0.0) +
             (if (PerkId.COMBO_GROWER in state.perks && preview.maxChainLength >= 4) 0.12 else 0.0)
-        val newSevenGrowth = state.sevenGrowthBonus + growthGain
+        val genItems = state.items.toMutableMap()
+        var genStock = state.stock
+        var genNextId = state.nextCardId
+        var luckyCoins = 0
+        var luckyMult = 0.0
+        chains.forEach { ch ->
+            ch.forEachIndexed { idx, card ->
+                when (card.totem) {
+                    Totem.MAGIC -> if (random.nextFloat() < 0.30f) {
+                        val rItem = PowerItemType.entries[random.nextInt(PowerItemType.entries.size)]
+                        genItems[rItem] = (genItems[rItem] ?: 0) + 1
+                    }
+                    Totem.CLONE -> if (idx == ch.lastIndex) {
+                        genStock = genStock + card.copy(id = genNextId++, faceUp = false, totem = null)
+                    }
+                    Totem.LUCKY -> if (random.nextFloat() < 0.35f) {
+                        luckyCoins += 3
+                        luckyMult += 0.35
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        val newSevenGrowth = state.sevenGrowthBonus + growthGain + luckyMult
 
         val newScore = state.currentScore + preview.totalScore
         val remainingHands = (state.handsLeft - 1).coerceAtLeast(0)
@@ -1309,14 +1392,18 @@ object SolitaireRoguelikeEngine {
         if (newScore >= state.targetScore) {
             val thriftCoins = if (PerkId.THRIFT_BONUS in state.perks) remainingHands * 4 else 0
             val interestCoins = if (PerkId.RICH_INTEREST in state.perks) (state.coins / 10) * 2 else 0
-            val ultimatumBonus = if (state.kingChallenge == KingChallenge.HIGH_ULTIMATUM) 8 else 0
+            val ultimatumBonus = when (state.kingChallenge) {
+                KingChallenge.HIGH_ULTIMATUM -> 8
+                KingChallenge.MISER_TAX -> 6
+                else -> 0
+            }
             val paydayCoins = if (PerkId.STAGE_PAYDAY in state.perks) 5 else 0
             val bossBounty = if (state.kingChallenge != null && PerkId.BOSS_BOUNTY in state.perks) 10 else 0
             val bossSlayerGrow = if (state.kingChallenge != null && PerkId.BOSS_SLAYER in state.perks) 0.5 else 0.0
             val stageGrow = if (PerkId.STAGE_GROWER in state.perks) 0.18 else 0.0
             val baseClearCoins = 4
             val bossClearCoins = (if (state.kingChallenge != null) 6 else 0) + bossBounty
-            val extraBonusCoins = preview.bonusCoins + ultimatumBonus + paydayCoins
+            val extraBonusCoins = preview.bonusCoins + ultimatumBonus + paydayCoins + luckyCoins
             val stageRewardCoins = baseClearCoins + bossClearCoins + thriftCoins + interestCoins + extraBonusCoins
             val metaGain = 3 + state.stage + (if (state.kingChallenge != null) 5 else 0)
             val stageReward = StageRewardBreakdown(
@@ -1334,10 +1421,11 @@ object SolitaireRoguelikeEngine {
             )
             val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
             val shopOffers = generateShopOffers(state.perks, random, preserved = carriedLocked)
-            val nextItems = if (PerkId.START_FULL_HAND in state.perks) {
+            if (PerkId.START_FULL_HAND in state.perks) {
                 val randomItem = PowerItemType.entries[random.nextInt(PowerItemType.entries.size)]
-                state.items.toMutableMap().apply { put(randomItem, (get(randomItem) ?: 0) + 1) }
-            } else state.items
+                genItems[randomItem] = (genItems[randomItem] ?: 0) + 1
+            }
+            val nextItems = genItems
             val nextRerollCost = if (PerkId.CHEAP_REROLL in state.perks) 2 else 3
             val next = state.copy(
                 currentScore = if (newScore.isFinite()) newScore.coerceAtMost(MAX_FINITE_SCORE) else MAX_FINITE_SCORE,
@@ -1347,6 +1435,7 @@ object SolitaireRoguelikeEngine {
                 totalInterestEarned = state.totalInterestEarned + interestCoins,
                 items = nextItems,
                 sevenGrowthBonus = newSevenGrowth + bossSlayerGrow + stageGrow,
+                nextCardId = genNextId,
                 lockedColumnIndex = unlockedCol,
                 phase = Phase.SHOP,
                 shopOffers = shopOffers,
@@ -1371,7 +1460,7 @@ object SolitaireRoguelikeEngine {
         val nextTableau = state.tableau.map { col ->
             if (col.isEmpty() || !col.last().faceUp) return@map col
             var start = col.lastIndex
-            while (start > 0 && col[start - 1].faceUp && canStackOn(col[start], col[start - 1], state.perks)) {
+            while (start > 0 && col[start - 1].faceUp && canStackOn(col[start], col[start - 1], state.perks, state.kingChallenge)) {
                 start--
             }
             val minLen = if (state.kingChallenge == KingChallenge.SHORT_CHAIN_TAX) 4 else 2
@@ -1499,6 +1588,74 @@ object SolitaireRoguelikeEngine {
         }
     }
 
+    enum class BoosterPackType(
+        val title: String,
+        val subtitle: String,
+        val cost: Int,
+        val skipRefund: Int
+    ) {
+        PERK_PACK("技能盲包", "翻开 3 张 · 任选 1 张", 6, 2),
+        ITEM_PACK("道具盲包", "图腾/道具 · 3 选 1", 4, 1)
+    }
+
+    data class BoosterChoice(
+        val id: String,
+        val perk: PerkId? = null,
+        val item: PowerItemType? = null
+    )
+
+    fun openBoosterPack(
+        state: RunState,
+        packType: BoosterPackType,
+        random: Random = Random.Default
+    ): Pair<RunState, List<BoosterChoice>>? {
+        if (state.phase != Phase.SHOP) return null
+        if (state.coins < packType.cost) return null
+        val choices: List<BoosterChoice> = when (packType) {
+            BoosterPackType.PERK_PACK -> {
+                val pool = PerkId.entries
+                    .filter { it !in state.perks }
+                    .shuffled(random)
+                    .take(3)
+                if (pool.isEmpty()) return null
+                pool.mapIndexed { idx, perk -> BoosterChoice(id = "bp_perk_${idx}_${perk.name}", perk = perk) }
+            }
+            BoosterPackType.ITEM_PACK -> {
+                val pool = PowerItemType.entries.shuffled(random).take(3)
+                pool.mapIndexed { idx, item -> BoosterChoice(id = "bp_item_${idx}_${item.name}", item = item) }
+            }
+        }
+        return state.copy(coins = state.coins - packType.cost) to choices
+    }
+
+    fun claimBoosterChoice(state: RunState, choice: BoosterChoice): RunState? {
+        return when {
+            choice.perk != null -> {
+                if (choice.perk in state.perks) return null
+                if (choice.perk == PerkId.EXTRA_PERK_SLOT) {
+                    state.copy(
+                        perks = state.perks + choice.perk,
+                        maxPerkSlots = state.maxPerkSlots + 1
+                    )
+                } else if (state.perks.size < state.maxPerkSlots) {
+                    state.copy(perks = state.perks + choice.perk)
+                } else {
+                    null
+                }
+            }
+            choice.item != null -> {
+                val nextItems = state.items.toMutableMap()
+                nextItems[choice.item] = (nextItems[choice.item] ?: 0) + 1
+                state.copy(items = nextItems)
+            }
+            else -> null
+        }
+    }
+
+    fun skipBoosterPack(state: RunState, packType: BoosterPackType): RunState {
+        return state.copy(coins = state.coins + packType.skipRefund)
+    }
+
     fun buyOffer(state: RunState, offerId: String): RunState? {
         if (state.phase != Phase.SHOP) return null
         val idx = state.shopOffers.indexOfFirst { it.id == offerId }
@@ -1604,7 +1761,7 @@ object SolitaireRoguelikeEngine {
         if (wasteCard != null) {
             for (c in state.tableau.indices) {
                 if (c == state.lockedColumnIndex) continue
-                if (canStackOn(wasteCard, state.tableau[c].lastOrNull(), state.perks)) return true
+                if (canStackOn(wasteCard, state.tableau[c].lastOrNull(), state.perks, state.kingChallenge)) return true
             }
         }
         for (srcCol in state.tableau.indices) {
@@ -1615,7 +1772,7 @@ object SolitaireRoguelikeEngine {
                 val card = col[r]
                 for (dstCol in state.tableau.indices) {
                     if (dstCol == srcCol || dstCol == state.lockedColumnIndex) continue
-                    if (canStackOn(card, state.tableau[dstCol].lastOrNull(), state.perks)) return true
+                    if (canStackOn(card, state.tableau[dstCol].lastOrNull(), state.perks, state.kingChallenge)) return true
                 }
             }
         }
@@ -1661,7 +1818,7 @@ object SolitaireRoguelikeEngine {
                 for (dstCol in state.tableau.indices) {
                     if (dstCol == srcCol || dstCol == state.lockedColumnIndex) continue
                     val dstTop = state.tableau[dstCol].lastOrNull()
-                    if (!canStackOn(moving, dstTop, state.perks)) continue
+                    if (!canStackOn(moving, dstTop, state.perks, state.kingChallenge)) continue
                     // Skip useless king-to-empty-column shuffling
                     if (emptiesCol && dstTop == null) continue
                     val priority = (if (exposesFaceDown) 30 else 0) +
@@ -1682,7 +1839,7 @@ object SolitaireRoguelikeEngine {
             for (dstCol in state.tableau.indices) {
                 if (dstCol == state.lockedColumnIndex) continue
                 val dstTop = state.tableau[dstCol].lastOrNull()
-                if (!canStackOn(wasteTop, dstTop, state.perks)) continue
+                if (!canStackOn(wasteTop, dstTop, state.perks, state.kingChallenge)) continue
                 val priority = (if (dstTop != null) 22 else 8) + state.tableau[dstCol].size
                 if (priority > bestPriority) {
                     bestPriority = priority
