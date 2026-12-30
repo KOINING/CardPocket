@@ -37,7 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Icon
@@ -54,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -220,31 +222,6 @@ internal fun SolitaireCollectionScene(
             }
         }
 
-        // Bottom Return Button
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .shadow(3.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .background(SolitaireDialogInkDark)
-                .clickable {
-                    if (selectedCategory != null) {
-                        selectedCategory = null
-                        currentPage = 0
-                    } else {
-                        onBack()
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (selectedCategory != null) "返回收藏总览" else "返回大厅",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = SolitaireGlowYellow
-            )
-        }
     }
 
     detailItem?.let { item ->
@@ -262,22 +239,26 @@ private fun CollectionHubGrid(
     onOpenPerkSolidex: () -> Unit,
     onSelectCategory: (SolitaireCollectionCategory) -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(18.dp),
-                ambientColor = Color(0xFF3E2C1A).copy(alpha = 0.22f),
-                spotColor = Color(0xFF3E2C1A).copy(alpha = 0.28f)
-            )
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFFFCFAF2))
-            .border(2.dp, Color(0xFFD6C3A0), RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = Color(0xFF3E2C1A).copy(alpha = 0.22f),
+                    spotColor = Color(0xFF3E2C1A).copy(alpha = 0.28f)
+                )
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFFFCFAF2))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -354,7 +335,7 @@ private fun CollectionHubGrid(
                     title = "消耗道具",
                     countLabel = "${PowerItemType.entries.size} / ${PowerItemType.entries.size}",
                     subtitle = "单次牌桌干预",
-                    icon = Icons.Filled.Layers,
+                    icon = Icons.Filled.Bolt,
                     accent = Color(0xFF2563EB),
                     cardBg = Color(0xFFF6EFE0),
                     titleColor = SolitaireDialogInkDark,
@@ -380,7 +361,7 @@ private fun CollectionHubGrid(
                 )
             }
         }
-
+        }
     }
 }
 
@@ -402,26 +383,17 @@ private fun CollectionHubTile(
             .shadow(3.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(cardBg)
-            .border(1.5.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
-        // Decorative top accent strip
-        Box(
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (cardBg == Color(0xFFF6EFE0)) accent else SolitaireGlowYellow,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (cardBg == Color(0xFFF6EFE0)) accent else SolitaireGlowYellow,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+                .size(24.dp)
+        )
 
         Column(
             modifier = Modifier.align(Alignment.BottomStart),
@@ -485,7 +457,6 @@ private fun CollectionCategoryBrowser(
                 )
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFFFCFAF2))
-                .border(2.dp, Color(0xFFD6C3A0), RoundedCornerShape(18.dp))
                 .padding(12.dp)
         ) {
             AnimatedContent(
@@ -575,7 +546,6 @@ private fun CollectionCategoryBrowser(
                                                             badge = "消耗道具 · ${item.cost} 金币",
                                                             accent = Color(0xFF2563EB),
                                                             desc = item.desc,
-                                                            extra = "拖拽至牌面即可直接使用（重洗抽屉拖入牌桌即可）",
                                                             itemType = item
                                                         )
                                                     )
@@ -635,15 +605,20 @@ private fun CollectionCategoryBrowser(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (canPrev) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.16f))
+                    .background(if (canPrev) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                    .border(
+                        width = 0.8.dp,
+                        color = if (canPrev) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+                        shape = CircleShape
+                    )
                     .clickable(enabled = canPrev) { onPageChange(safePage - 1) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
             ) {
                 Text(
                     text = "‹ 上一页",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (canPrev) SolitaireGlowYellow else Color.White.copy(alpha = 0.38f)
+                    color = if (canPrev) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.35f)
                 )
             }
             Text(
@@ -655,15 +630,20 @@ private fun CollectionCategoryBrowser(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (canNext) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.16f))
+                    .background(if (canNext) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                    .border(
+                        width = 0.8.dp,
+                        color = if (canNext) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+                        shape = CircleShape
+                    )
                     .clickable(enabled = canNext) { onPageChange(safePage + 1) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
             ) {
                 Text(
                     text = "下一页 ›",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (canNext) SolitaireGlowYellow else Color.White.copy(alpha = 0.38f)
+                    color = if (canNext) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.35f)
                 )
             }
         }
@@ -680,7 +660,6 @@ private fun CollectionDeckCard(deck: StarterDeck, onClick: () -> Unit) {
             .shadow(2.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.94f))
-            .border(0.8.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -832,7 +811,6 @@ private fun CollectionPowerItemCard(item: PowerItemType, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
-            .border(0.8.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -880,7 +858,6 @@ private fun CollectionPackCard(pack: BoosterPackType, onClick: () -> Unit) {
             .shadow(6.dp, shape)
             .clip(shape)
             .background(Brush.verticalGradient(gradient))
-            .border(1.6.dp, accentColor.copy(alpha = 0.85f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
@@ -914,7 +891,6 @@ private fun CollectionPackCard(pack: BoosterPackType, onClick: () -> Unit) {
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.34f))
-                        .border(0.8.dp, accentColor.copy(alpha = 0.65f), CircleShape)
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -951,7 +927,6 @@ private fun CollectionBossCard(
             .height(152.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White)
-            .border(0.8.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1063,7 +1038,6 @@ private fun CollectionDetailDialog(
                             .size(32.dp)
                             .clip(CircleShape)
                             .background(SolitaireDialogChipSoft)
-                            .border(0.8.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
                             .clickable(onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1075,13 +1049,6 @@ private fun CollectionDetailDialog(
                         )
                     }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.Black.copy(alpha = 0.07f))
-                )
 
                 // Body preview + description
                 Column(
@@ -1179,32 +1146,22 @@ private fun CollectionDetailDialog(
                         }
                     }
 
+                    item.quote?.let { quote ->
+                        BossSpeechBubble(
+                            quote = quote.trim().removePrefix("「").removeSuffix("」"),
+                            accent = item.accent,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     Text(
                         text = item.desc,
                         fontSize = 13.sp,
-                        color = SolitaireDialogInkDark,
+                        color = if (item.quote != null) SolitaireDialogMutedInk else SolitaireDialogInkDark,
+                        fontWeight = if (item.quote != null) FontWeight.Medium else FontWeight.Normal,
                         textAlign = TextAlign.Center,
                         lineHeight = 19.sp
                     )
-
-                    item.quote?.let { quote ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SolitaireDialogChipSoft)
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
-                        ) {
-                            Text(
-                                text = quote,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = SolitaireDialogInkDark,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
 
                     item.extra?.let { extra ->
                         Text(
@@ -1217,22 +1174,6 @@ private fun CollectionDetailDialog(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.Black.copy(alpha = 0.07f))
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    SolitaireDialogButton(
-                        text = "知道了",
-                        onClick = onDismiss
-                    )
-                }
             }
         }
     }
@@ -1330,6 +1271,77 @@ private fun collectionBossMeta(boss: KingChallenge): Triple<Int, Color, String> 
     )
 }
 
+
+@Composable
+private fun BossSpeechBubble(
+    quote: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .graphicsLayer { rotationZ = -1.2f }
+            .padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Seamless upward pointer tail aimed at the Boss portrait
+        Canvas(
+            modifier = Modifier
+                .size(width = 18.dp, height = 9.dp)
+        ) {
+            val tail = Path().apply {
+                moveTo(0f, size.height)
+                lineTo(size.width * 0.44f, 0f)
+                lineTo(size.width, size.height)
+                close()
+            }
+            drawPath(tail, color = Color.White)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 4.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = accent.copy(alpha = 0.16f),
+                    spotColor = accent.copy(alpha = 0.22f)
+                )
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "“",
+                fontSize = 36.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.Black,
+                color = accent.copy(alpha = 0.22f),
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                modifier = Modifier.align(Alignment.TopStart)
+            )
+            Text(
+                text = quote,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SolitaireDialogInkDark,
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+            Text(
+                text = "”",
+                fontSize = 28.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Black,
+                color = accent.copy(alpha = 0.18f),
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        }
+    }
+}
 
 @Composable
 private fun BossUniquePortrait(

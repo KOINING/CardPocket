@@ -234,20 +234,15 @@ internal fun SolitaireSolidexScene(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(if (active) Color(0xFF059669).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.68f))
-                                .border(
-                                    width = 0.8.dp,
-                                    color = if (active) Color(0xFF059669).copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.06f),
-                                    shape = CircleShape
-                                )
+                                .background(if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.84f))
                                 .clickable { selectedUnlockFilter = filter }
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = filter,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) Color(0xFF047857) else SolitaireDialogMutedInk
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark
                             )
                         }
                     }
@@ -396,7 +391,12 @@ internal fun SolitaireSolidexScene(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (hasPrev) SolitaireDialogInkDark else Color.Black.copy(alpha = 0.08f))
+                            .background(if (hasPrev) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                width = 0.8.dp,
+                                color = if (hasPrev) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+                                shape = CircleShape
+                            )
                             .clickable(enabled = hasPrev) { currentPage-- }
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
@@ -404,7 +404,7 @@ internal fun SolitaireSolidexScene(
                             text = "‹ 上一页",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (hasPrev) SolitaireGlowYellow else SolitaireDialogMutedInk.copy(alpha = 0.55f)
+                            color = if (hasPrev) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.35f)
                         )
                     }
                     Row(
@@ -427,16 +427,21 @@ internal fun SolitaireSolidexScene(
                         } else {
                             Text(
                                 text = "第 ${currentPage + 1} / $totalPages 页",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SolitaireDialogInkDark
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
                             )
                         }
                     }
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (hasNext) SolitaireDialogInkDark else Color.Black.copy(alpha = 0.08f))
+                            .background(if (hasNext) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                width = 0.8.dp,
+                                color = if (hasNext) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+                                shape = CircleShape
+                            )
                             .clickable(enabled = hasNext) { currentPage++ }
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
@@ -444,7 +449,7 @@ internal fun SolitaireSolidexScene(
                             text = "下一页 ›",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (hasNext) SolitaireGlowYellow else SolitaireDialogMutedInk.copy(alpha = 0.55f)
+                            color = if (hasNext) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.35f)
                         )
                     }
                 }

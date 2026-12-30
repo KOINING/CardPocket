@@ -156,13 +156,6 @@ internal fun SolitaireProfileDialog(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.Black.copy(alpha = 0.07f))
-                )
-
                 // Slot Segmented Control: P1 | P2 | P3
                 Row(
                     modifier = Modifier
@@ -388,20 +381,6 @@ internal fun SolitaireProfileDialog(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.Black.copy(alpha = 0.07f))
-                )
-
-                // Standard Bottom-Right Dialog Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    SolitaireDialogButton(text = "知道了", onClick = onDismiss)
-                }
             }
         }
     }
