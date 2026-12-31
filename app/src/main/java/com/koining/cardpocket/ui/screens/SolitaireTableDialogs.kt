@@ -897,3 +897,63 @@ internal fun SolitaireAnchoredTooltipMotion(
         content()
     }
 }
+
+@Composable
+internal fun SolitaireGuideSpotlightOverlay(
+    step: SolitaireGuideStep,
+    reduceMotion: Boolean = false
+) {
+    val (fx, fy, rFrac) = when (step) {
+        SolitaireGuideStep.DRAW -> Triple(0.16f, 0.24f, 0.14f)
+        SolitaireGuideStep.STACK -> Triple(0.50f, 0.46f, 0.22f)
+        SolitaireGuideStep.SUBMIT -> Triple(0.84f, 0.92f, 0.13f)
+        SolitaireGuideStep.PERKS -> Triple(0.32f, 0.24f, 0.16f)
+        SolitaireGuideStep.SHOP -> Triple(0.50f, 0.42f, 0.24f)
+    }
+    val ringPhase = if (reduceMotion) {
+        0.5f
+    } else {
+        val t by rememberInfiniteTransition(label = "spotlight_ring").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "spotlight_ring_phase"
+        )
+        t
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val cx = size.width * fx
+        val cy = size.height * fy
+        val baseR = size.minDimension * rFrac
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.Transparent,
+                    0.62f to Color.Black.copy(alpha = 0.08f),
+                    1.0f to Color.Black.copy(alpha = 0.44f)
+                ),
+                center = Offset(cx, cy),
+                radius = baseR * 1.9f
+            )
+        )
+        val r1 = baseR * (0.86f + ringPhase * 0.34f)
+        val a1 = ((1f - ringPhase) * 0.85f).coerceIn(0f, 1f)
+        drawCircle(
+            color = SolitaireGlowYellow.copy(alpha = a1),
+            radius = r1,
+            center = Offset(cx, cy),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.2f)
+        )
+        val r2 = baseR * (0.86f + ((ringPhase + 0.5f) % 1f) * 0.34f)
+        val a2 = ((1f - ((ringPhase + 0.5f) % 1f)) * 0.65f).coerceIn(0f, 1f)
+        drawCircle(
+            color = Color.White.copy(alpha = a2),
+            radius = r2,
+            center = Offset(cx, cy),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.0f)
+        )
+    }
+}

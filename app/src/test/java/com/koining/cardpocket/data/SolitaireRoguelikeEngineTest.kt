@@ -612,4 +612,104 @@ class SolitaireRoguelikeEngineTest {
         assertEquals(3, totalCards)
     }
 
+
+    @Test
+    fun dailyGoalsUseTodayProgressAndAwardOncePerDay() {
+        val day1 = "2026-12-31"
+        val day2 = "2027-01-01"
+        val veteranMeta = SolitaireRoguelikeEngine.MetaProgress(
+            metaCoins = 10,
+            bestChainLength = 12,
+            bestSingleScore = 999.0
+        )
+        // Lifetime records must NOT auto-complete today's daily goals
+        val before = SolitaireRoguelikeEngine.dailyGoalsForDate(day1, run = null, meta = veteranMeta)
+        assertEquals(3, before.size)
+        assertTrue(before.none { it.isCompleted })
+
+        // Completing a daily run reaching stage 4, 8-chain, 200 score, 3 perks, 1 boss completes all 3 goals
+        val strongDailyRun = SolitaireRoguelikeEngine.RunState(
+            isDaily = true,
+            dailySeedKey = day1,
+            stage = 4,
+            bestChainLength = 8,
+            bestSingleHandScore = 200.0,
+            bossesDefeated = 1,
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.FLIP_MASTER,
+                SolitaireRoguelikeEngine.PerkId.THREE_CHAIN_MULT,
+                SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN
+            )
+        )
+        val (afterClaim, claimed) = SolitaireRoguelikeEngine.applyDailyGoalRewards(strongDailyRun, veteranMeta, day1)
+        assertEquals(3, claimed.size)
+        assertEquals(10 + claimed.sumOf { it.rewardCoins }, afterClaim.metaCoins)
+
+        // Calling again on the same day must NOT double-award
+        val (afterRepeat, repeated) = SolitaireRoguelikeEngine.applyDailyGoalRewards(strongDailyRun, afterClaim, day1)
+        assertTrue(repeated.isEmpty())
+        assertEquals(afterClaim.metaCoins, afterRepeat.metaCoins)
+
+        // Rolling to the next day resets daily goal progress
+        val nextDayGoals = SolitaireRoguelikeEngine.dailyGoalsForDate(day2, run = null, meta = afterClaim)
+        assertTrue(nextDayGoals.none { it.isCompleted })
+    }
+
+    @Test
+    fun boosterExtraHandAndSellExtraPerkSlotKeepLimitsSymmetric() {
+        val base = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.CLASSIC, random = kotlin.random.Random(7L))
+        val extraHandChoice = SolitaireRoguelikeEngine.BoosterChoice(id = "c_hand", perk = SolitaireRoguelikeEngine.PerkId.EXTRA_HAND)
+        val afterBoosterHand = SolitaireRoguelikeEngine.claimBoosterChoice(base, extraHandChoice)
+        assertNotNull(afterBoosterHand)
+        assertEquals(base.maxHands + 1, afterBoosterHand!!.maxHands)
+
+        val afterSellHand = SolitaireRoguelikeEngine.sellPerk(afterBoosterHand, SolitaireRoguelikeEngine.PerkId.EXTRA_HAND)
+        assertNotNull(afterSellHand)
+        assertEquals(base.maxHands, afterSellHand!!.maxHands)
+
+        val extraSlotChoice = SolitaireRoguelikeEngine.BoosterChoice(id = "c_slot", perk = SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT)
+        val afterBoosterSlot = SolitaireRoguelikeEngine.claimBoosterChoice(base, extraSlotChoice)
+        assertNotNull(afterBoosterSlot)
+        assertEquals(base.maxPerkSlots + 1, afterBoosterSlot!!.maxPerkSlots)
+
+        val afterSellSlot = SolitaireRoguelikeEngine.sellPerk(afterBoosterSlot, SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT)
+        assertNotNull(afterSellSlot)
+        assertEquals(base.maxPerkSlots, afterSellSlot!!.maxPerkSlots)
+
+        val fullShopRun = base.copy(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 50,
+            maxPerkSlots = 2,
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.FLIP_MASTER,
+                SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN
+            )
+        )
+        assertNull(
+            SolitaireRoguelikeEngine.openBoosterPack(
+                fullShopRun,
+                SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK
+            )
+        )
+
+        val lockedDupOffer = SolitaireRoguelikeEngine.ShopOffer(
+            id = "dup_offer",
+            perk = SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN,
+            cost = 5,
+            locked = true
+        )
+        val dupRun = base.copy(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 50,
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN),
+            shopOffers = listOf(lockedDupOffer)
+        )
+        assertNull(SolitaireRoguelikeEngine.buyOffer(dupRun, "dup_offer"))
+        val refreshed = SolitaireRoguelikeEngine.generateShopOffers(
+            ownedPerks = dupRun.perks,
+            random = kotlin.random.Random(9L),
+            preserved = dupRun.shopOffers
+        )
+        assertTrue(refreshed.none { it.perk == SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN })
+    }
 }

@@ -77,6 +77,7 @@ internal fun SolitaireClassicScene(
     cardBackColor: Color,
     canUndo: Boolean,
     fastMode: Boolean,
+    reduceMotion: Boolean = false,
     onDraw: () -> Unit,
     onStateChange: (ClassicSolitaireEngine.State, Boolean) -> Unit, // nextState, pushUndo
     onUndo: () -> Unit,
@@ -157,6 +158,7 @@ internal fun SolitaireClassicScene(
     }
 
     val canAutoComplete = ClassicSolitaireEngine.isAutoCompletable(state)
+    val isDeadEnd = remember(state) { !state.won && !ClassicSolitaireEngine.hasAnyValidMove(state) }
     val mins = state.elapsedSec / 60
     val secs = state.elapsedSec % 60
 
@@ -307,8 +309,8 @@ internal fun SolitaireClassicScene(
                     val isWasteSel = selection?.fromWaste == true
                     val wasteSlideX = remember { Animatable(0f) }
                     val wasteFlipY = remember { Animatable(0f) }
-                    LaunchedEffect(wasteTop?.id) {
-                        if (wasteTop != null) {
+                    LaunchedEffect(wasteTop?.id, reduceMotion) {
+                        if (wasteTop != null && !reduceMotion) {
                             val stiff = if (fastMode) 900f else 420f
                             wasteSlideX.snapTo(with(density) { (-30).dp.toPx() })
                             wasteFlipY.snapTo(-52f)
@@ -370,8 +372,8 @@ internal fun SolitaireClassicScene(
                             ClassicSolitaireEngine.canMoveToFoundation(selectedCard, fIdx, state.foundations)
                         val isHintTarget = activeHint?.toFoundation == fIdx
                         val foundationPulse = remember(fIdx) { Animatable(1f) }
-                        LaunchedEffect(pile.size) {
-                            if (pile.isNotEmpty()) {
+                        LaunchedEffect(pile.size, reduceMotion) {
+                            if (pile.isNotEmpty() && !reduceMotion) {
                                 foundationPulse.snapTo(1.22f)
                                 foundationPulse.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = if (fastMode) 820f else 420f))
                             }
@@ -457,21 +459,45 @@ internal fun SolitaireClassicScene(
                 }
             }
 
-            // Hint banner (if active)
-            hintMessage?.let { msg ->
+            // Hint or Dead-end banner
+            if (isDeadEnd && !isAutoCompleting) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .clip(CircleShape)
-                        .background(Color(0xE810B981))
+                        .background(Color(0xEC991B1B))
+                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
+                        .clickable {
+                            selection = null
+                            activeHint = null
+                            isAutoCompleting = false
+                            onNewGame(state.drawCount)
+                        }
                         .padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = msg,
+                        text = "当前已无可用步法 · 点击重开新局",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
+                }
+            } else {
+                hintMessage?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .clip(CircleShape)
+                            .background(Color(0xE810B981))
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = msg,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
 
@@ -547,8 +573,8 @@ internal fun SolitaireClassicScene(
                                         activeHint?.selection?.startRow == rowIdx
                                     var prevFaceUp by remember(card.id) { mutableStateOf(card.faceUp) }
                                     val flipY = remember(card.id) { Animatable(0f) }
-                                    LaunchedEffect(card.faceUp) {
-                                        if (card.faceUp && !prevFaceUp) {
+                                    LaunchedEffect(card.faceUp, reduceMotion) {
+                                        if (card.faceUp && !prevFaceUp && !reduceMotion) {
                                             flipY.snapTo(-90f)
                                             flipY.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = if (fastMode) 900f else 440f))
                                         }
@@ -678,7 +704,7 @@ internal fun SolitaireClassicScene(
                 ClassicBottomPill(
                     label = "新局",
                     icon = Icons.Filled.Refresh,
-                    highlighted = false,
+                    highlighted = isDeadEnd,
                     enabled = true,
                     onClick = {
                         selection = null

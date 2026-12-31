@@ -139,4 +139,41 @@ class ClassicSolitaireEngineTest {
         val decodedStats = ClassicSolitaireEngine.decodeStats(ClassicSolitaireEngine.encodeStats(stats))
         assertEquals(stats, decodedStats)
     }
+
+    @Test
+    fun deadEndDetectionHandlesBlockedTableauAndStockCycle() {
+        val kingSpades = SolitaireRoguelikeEngine.Card(1, 13, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val queenHearts = SolitaireRoguelikeEngine.Card(2, 12, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val twoClubs = SolitaireRoguelikeEngine.Card(3, 2, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = false)
+        val blocked = ClassicSolitaireEngine.State(
+            tableau = listOf(
+                listOf(kingSpades),
+                listOf(queenHearts),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList()
+            ),
+            stock = listOf(twoClubs),
+            drawCount = 1
+        )
+        // Queen of Hearts can stack on King of Spades -> valid move exists
+        assertTrue(ClassicSolitaireEngine.hasAnyValidMove(blocked))
+
+        val trulyBlocked = ClassicSolitaireEngine.State(
+            tableau = listOf(
+                listOf(SolitaireRoguelikeEngine.Card(10, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)),
+                listOf(SolitaireRoguelikeEngine.Card(11, 8, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)),
+                listOf(SolitaireRoguelikeEngine.Card(12, 8, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)),
+                listOf(SolitaireRoguelikeEngine.Card(13, 8, SolitaireRoguelikeEngine.Suit.DIAMONDS, faceUp = true)),
+                listOf(SolitaireRoguelikeEngine.Card(14, 10, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)),
+                listOf(SolitaireRoguelikeEngine.Card(15, 10, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)),
+                listOf(SolitaireRoguelikeEngine.Card(16, 10, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true))
+            ),
+            stock = listOf(SolitaireRoguelikeEngine.Card(17, 5, SolitaireRoguelikeEngine.Suit.DIAMONDS, faceUp = false)),
+            drawCount = 1
+        )
+        assertFalse(ClassicSolitaireEngine.hasAnyValidMove(trulyBlocked))
+    }
 }

@@ -1,5 +1,6 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -117,6 +118,7 @@ internal fun SolitaireTabletopBackground(
     stage: Int = 1,
     isDark: Boolean = false,
     showWatermark: Boolean = true,
+    reduceMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val active = theme.resolveForStage(stage)
@@ -283,6 +285,9 @@ internal fun SolitaireTabletopBackground(
             )
         }
 
+        if (!reduceMotion) {
+            SolitaireAmbientTableMotes(active = active)
+        }
         if (showWatermark) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
@@ -2034,3 +2039,57 @@ internal fun SolitairePowerItemArtCard(
     }
 }
 
+
+@Composable
+private fun SolitaireAmbientTableMotes(active: SolitaireTableTheme) {
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "table_motes")
+    val drift by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(durationMillis = 18000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "table_motes_drift"
+    )
+    val tint = when (active) {
+        SolitaireTableTheme.DUSK_PEAKS -> Color(0xFFFDE68A)
+        SolitaireTableTheme.STARRY_FELT -> Color(0xFFBAE6FD)
+        else -> Color.White
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val count = 12
+        for (i in 0 until count) {
+            val baseX = ((i * 83 + 17) % 100) / 100f
+            val baseY = ((i * 47 + 11) % 100) / 100f
+            val yFrac = (baseY - drift * (0.28f + (i % 3) * 0.12f) + 2f) % 1f
+            val xFrac = (baseX + kotlin.math.sin((drift * 6.28318f + i * 0.9f)).toFloat() * 0.025f).coerceIn(0.03f, 0.97f)
+            val cx = w * xFrac
+            val cy = h * yFrac
+            val r = (5f + (i % 3) * 2.5f).dp.toPx() * 0.42f
+            val alpha = 0.055f + (i % 3) * 0.02f
+            if (i % 2 == 0) {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx, cy - r)
+                    lineTo(cx + r * 0.78f, cy)
+                    lineTo(cx, cy + r)
+                    lineTo(cx - r * 0.78f, cy)
+                    close()
+                }
+                drawPath(
+                    path = path,
+                    color = tint.copy(alpha = alpha),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f)
+                )
+            } else {
+                drawCircle(
+                    color = tint.copy(alpha = alpha * 0.9f),
+                    radius = r * 0.48f,
+                    center = Offset(cx, cy)
+                )
+            }
+        }
+    }
+}

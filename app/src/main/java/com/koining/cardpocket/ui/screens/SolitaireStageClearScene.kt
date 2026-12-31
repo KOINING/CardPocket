@@ -26,10 +26,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +105,7 @@ internal fun SolitaireStageClearScene(
     }
 
     val titlePink = Color(0xFFF472B6)
+    var showRoadmap by remember(reward.stage) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -141,6 +156,26 @@ internal fun SolitaireStageClearScene(
             }
         }
 
+        AnimatedContent(
+            targetState = showRoadmap,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(100)) togetherWith fadeOut(tween(100))
+                } else {
+                    (fadeIn(tween(220)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 6 }) togetherWith
+                        (fadeOut(tween(180)) + slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 6 })
+                }
+            },
+            label = "stage_clear_roadmap_switch"
+        ) { roadmapVisible ->
+            if (roadmapVisible) {
+                SolitaireStageRoadmapOverlay(
+                    clearedStage = reward.stage,
+                    fastMode = fastMode,
+                    reduceMotion = reduceMotion,
+                    onFinish = onClaim
+                )
+            } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -352,7 +387,7 @@ internal fun SolitaireStageClearScene(
                                 )
                             )
                             .border(1.6.dp, SolitaireGlowYellow, CircleShape)
-                            .clickable(onClick = onClaim)
+                            .clickable { showRoadmap = true }
                             .padding(horizontal = 26.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -373,6 +408,235 @@ internal fun SolitaireStageClearScene(
                         )
                     }
                 }
+            }
+        }
+            }
+        }
+    }
+}
+
+/**
+ * Vertical Stage Roadmap transition inspired by solitaire(ish):
+ * shows the player's climb from the just-cleared stage toward the next target and upcoming Boss node.
+ */
+@Composable
+private fun SolitaireStageRoadmapOverlay(
+    clearedStage: Int,
+    fastMode: Boolean,
+    reduceMotion: Boolean,
+    onFinish: () -> Unit
+) {
+    val startStage = (clearedStage - 1).coerceAtLeast(1)
+    val stages = remember(clearedStage) { (startStage + 4 downTo startStage).toList() }
+    val nextStage = clearedStage + 1
+    val climbProgress = remember(clearedStage) { Animatable(if (reduceMotion) 1f else 0f) }
+    var finished by remember(clearedStage) { mutableStateOf(false) }
+    val finishOnce: () -> Unit = {
+        if (!finished) {
+            finished = true
+            onFinish()
+        }
+    }
+
+    LaunchedEffect(clearedStage, reduceMotion) {
+        if (reduceMotion) {
+            climbProgress.snapTo(1f)
+            delay(650L)
+        } else {
+            climbProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = if (fastMode) 360 else 720,
+                    easing = FastOutSlowInEasing
+                )
+            )
+            delay(if (fastMode) 340L else 560L)
+        }
+        finishOnce()
+    }
+
+    val titlePink = Color(0xFFF472B6)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(onClick = finishOnce)
+            .stableStatusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 22.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 12.dp)
+            ) {
+                Text(
+                    text = "下一站",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titlePink.copy(alpha = 0.90f)
+                )
+                Text(
+                    text = if (nextStage % 3 == 0) "国王挑战 · 第 $nextStage 关" else "第 $nextStage 关",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = if (nextStage % 3 == 0) SolitaireGlowYellow else Color.White
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                stages.forEach { st ->
+                    val isCleared = st <= clearedStage
+                    val isNext = st == nextStage
+                    val isBoss = st % 3 == 0
+                    val target = SolitaireRoguelikeEngine.targetScoreForStage(st)
+                    val coinCount = (2 + (if (isBoss) 2 else 0) + (st / 6)).coerceIn(1, 5)
+                    val highlight = if (isNext) climbProgress.value else 0f
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                if (isNext) {
+                                    val s = 0.95f + 0.08f * highlight
+                                    scaleX = s
+                                    scaleY = s
+                                } else if (isCleared) {
+                                    alpha = 0.68f
+                                } else {
+                                    alpha = 0.80f
+                                }
+                            }
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                when {
+                                    isNext && isBoss -> Color(0xFF4F1D3A).copy(alpha = 0.92f)
+                                    isNext -> Color.White.copy(alpha = 0.14f + 0.08f * highlight)
+                                    isCleared -> Color.Black.copy(alpha = 0.22f)
+                                    else -> Color.Black.copy(alpha = 0.14f)
+                                }
+                            )
+                            .border(
+                                width = if (isNext) (1.2f + 0.8f * highlight).dp else 0.8.dp,
+                                color = when {
+                                    isNext -> (if (isBoss) SolitaireGlowYellow else Color(0xFFF472B6)).copy(alpha = 0.6f + 0.4f * highlight)
+                                    isCleared -> Color(0xFF34D399).copy(alpha = 0.40f)
+                                    isBoss -> SolitaireGlowYellow.copy(alpha = 0.36f)
+                                    else -> Color.White.copy(alpha = 0.16f)
+                                },
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = if (isNext) 14.dp else 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Stage node circle
+                        Box(
+                            modifier = Modifier
+                                .size(if (isNext) 40.dp else 32.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isCleared -> Color(0xFF065F46)
+                                        isNext && isBoss -> Color(0xFFB45309)
+                                        isNext -> titlePink
+                                        isBoss -> Color(0xFF78350F).copy(alpha = 0.72f)
+                                        else -> Color.White.copy(alpha = 0.16f)
+                                    }
+                                )
+                                .border(
+                                    width = if (isNext) 1.6.dp else 1.dp,
+                                    color = if (isNext) Color.White else Color.White.copy(alpha = 0.32f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isCleared) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "已通关",
+                                    tint = Color(0xFFA7F3D0),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "$st",
+                                    fontSize = if (isNext) 16.sp else 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        // Target score & coins
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (isBoss) "目标分 · 国王关" else "目标分数",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isBoss) SolitaireGlowYellow else titlePink.copy(alpha = 0.88f)
+                                )
+                                if (isNext) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(SolitaireGlowYellow)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = "即将开始",
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = SolitaireInkDark
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = SolitaireRoguelikeEngine.formatScore(target),
+                                fontSize = if (isNext) 22.sp else 17.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+
+                        GoldCoinStrip(count = coinCount)
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
+                    .clickable(onClick = onFinish)
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "点击任意处前往商店 →",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.92f)
+                )
             }
         }
     }

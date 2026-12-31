@@ -327,6 +327,73 @@ object SolitaireRoguelikeEngine {
         val stage: Int
     )
 
+    data class DailyGoal(
+        val id: String,
+        val title: String,
+        val rewardCoins: Int,
+        val isCompleted: Boolean
+    )
+
+    fun dailyGoalsForDate(
+        dateKey: String = todaySeedKey(),
+        run: RunState? = null,
+        meta: MetaProgress = MetaProgress()
+    ): List<DailyGoal> {
+        val seed = dateKey.hashCode().toLong()
+        val rng = Random(seed)
+        val sameDay = meta.dailyGoalsDate == dateKey
+        val dailyRun = run?.takeIf { it.isDaily && (it.dailySeedKey.isBlank() || it.dailySeedKey == dateKey) }
+        val bestChain = maxOf(dailyRun?.bestChainLength ?: 0, if (sameDay) meta.dailyBestChainToday else 0)
+        val bestSingle = maxOf(dailyRun?.bestSingleHandScore ?: 0.0, if (sameDay) meta.dailyBestSingleToday else 0.0)
+        val stageNow = maxOf(dailyRun?.stage ?: 0, if (sameDay) meta.dailyBestStageToday else 0)
+        val perksNow = maxOf(dailyRun?.perks?.size ?: 0, if (sameDay) meta.dailyBestPerksToday else 0)
+        val bossesNow = maxOf(dailyRun?.bossesDefeated ?: 0, if (sameDay) meta.dailyBossesToday else 0)
+        val claimed = if (sameDay) meta.dailyClaimedGoalIds else emptySet()
+        val pool = listOf(
+            DailyGoal("chain6", "单局凑出 6 连牌链", 2, bestChain >= 6 || "chain6" in claimed),
+            DailyGoal("stage2", "当日推进到第 2 关", 2, stageNow >= 2 || meta.dailyCompletedDate == dateKey || "stage2" in claimed),
+            DailyGoal("score120", "单次结算 ≥ 120 分", 3, bestSingle >= 120.0 || "score120" in claimed),
+            DailyGoal("perk3", "同时装备 3 张技能卡", 2, perksNow >= 3 || "perk3" in claimed),
+            DailyGoal("boss1", "挑战并通关国王关", 3, bossesNow >= 1 || meta.dailyCompletedDate == dateKey || "boss1" in claimed),
+            DailyGoal("chain5", "单局凑出 5 连牌链", 2, bestChain >= 5 || "chain5" in claimed)
+        )
+        return pool.shuffled(rng).take(3)
+    }
+
+    fun applyDailyGoalRewards(
+        state: RunState,
+        meta: MetaProgress,
+        dateKey: String = state.dailySeedKey.ifBlank { todaySeedKey() }
+    ): Pair<MetaProgress, List<DailyGoal>> {
+        if (!state.isDaily) return meta to emptyList()
+        val sameDay = meta.dailyGoalsDate == dateKey
+        val rolledMeta = if (sameDay) meta else meta.copy(
+            dailyGoalsDate = dateKey,
+            dailyClaimedGoalIds = emptySet(),
+            dailyBestChainToday = 0,
+            dailyBestSingleToday = 0.0,
+            dailyBestStageToday = 0,
+            dailyBestPerksToday = 0,
+            dailyBossesToday = 0
+        )
+        val progressed = rolledMeta.copy(
+            dailyBestChainToday = maxOf(rolledMeta.dailyBestChainToday, state.bestChainLength),
+            dailyBestSingleToday = maxOf(rolledMeta.dailyBestSingleToday, state.bestSingleHandScore),
+            dailyBestStageToday = maxOf(rolledMeta.dailyBestStageToday, state.stage),
+            dailyBestPerksToday = maxOf(rolledMeta.dailyBestPerksToday, state.perks.size),
+            dailyBossesToday = maxOf(rolledMeta.dailyBossesToday, state.bossesDefeated)
+        )
+        val goals = dailyGoalsForDate(dateKey, state, progressed)
+        val newlyCompleted = goals.filter { it.isCompleted && it.id !in progressed.dailyClaimedGoalIds }
+        if (newlyCompleted.isEmpty()) return progressed to emptyList()
+        val bonus = newlyCompleted.sumOf { it.rewardCoins }
+        val updated = progressed.copy(
+            metaCoins = progressed.metaCoins + bonus,
+            dailyClaimedGoalIds = progressed.dailyClaimedGoalIds + newlyCompleted.map { it.id }
+        )
+        return updated to newlyCompleted
+    }
+
     @Serializable
     data class RunHistoryEntry(
         val date: String,
@@ -358,6 +425,13 @@ object SolitaireRoguelikeEngine {
         val dailyCompletedDate: String = "",
         val dailyBestScore: Double = 0.0,
         val dailyStreak: Int = 0,
+        val dailyGoalsDate: String = "",
+        val dailyClaimedGoalIds: Set<String> = emptySet(),
+        val dailyBestChainToday: Int = 0,
+        val dailyBestSingleToday: Double = 0.0,
+        val dailyBestStageToday: Int = 0,
+        val dailyBestPerksToday: Int = 0,
+        val dailyBossesToday: Int = 0,
         val dailyHistory: List<DailyRecord> = emptyList(),
         val recentRuns: List<RunHistoryEntry> = emptyList(),
         val unlockedAchievements: Set<String> = emptySet()
@@ -1572,7 +1646,9 @@ object SolitaireRoguelikeEngine {
         preserved: List<ShopOffer> = emptyList()
     ): List<ShopOffer> {
         val discount = if (PerkId.SHOP_DISCOUNT in ownedPerks) 1 else 0
-        val lockedKept = preserved.filter { it.locked && !it.purchased }.take(4)
+        val lockedKept = preserved.filter {
+            it.locked && !it.purchased && (it.perk == null || it.perk !in ownedPerks)
+        }.take(4)
         val result = lockedKept.toMutableList()
         val existingPerkIds = result.mapNotNull { it.perk }.toSet()
         val existingItems = result.mapNotNull { it.item }.toSet()
@@ -1652,6 +1728,7 @@ object SolitaireRoguelikeEngine {
         if (state.coins < packType.cost) return null
         val choices: List<BoosterChoice> = when (packType) {
             BoosterPackType.PERK_PACK -> {
+                if (state.perks.size >= state.maxPerkSlots) return null
                 val pool = PerkId.entries
                     .filter { it !in state.perks }
                     .shuffled(random)
@@ -1677,7 +1754,11 @@ object SolitaireRoguelikeEngine {
                         maxPerkSlots = state.maxPerkSlots + 1
                     )
                 } else if (state.perks.size < state.maxPerkSlots) {
-                    state.copy(perks = state.perks + choice.perk)
+                    val extraHand = if (choice.perk == PerkId.EXTRA_HAND) 1 else 0
+                    state.copy(
+                        perks = state.perks + choice.perk,
+                        maxHands = state.maxHands + extraHand
+                    )
                 } else {
                     null
                 }
@@ -1706,6 +1787,7 @@ object SolitaireRoguelikeEngine {
         nextOffers[idx] = offer.copy(purchased = true, locked = false)
 
         return if (offer.perk != null) {
+            if (offer.perk in state.perks) return null
             if (state.perks.size >= state.maxPerkSlots && offer.perk != PerkId.EXTRA_PERK_SLOT) return null
             val extraHand = if (offer.perk == PerkId.EXTRA_HAND) 1 else 0
             val extraSlot = if (offer.perk == PerkId.EXTRA_PERK_SLOT) 1 else 0
@@ -1761,6 +1843,7 @@ object SolitaireRoguelikeEngine {
         val next = state.copy(
             stage = nextStage + 1,
             coins = state.coins + 4,
+            totalCoinsEarned = state.totalCoinsEarned + 4,
             phase = Phase.PLAYING,
             shopOffers = carriedLocked
         )
@@ -2020,6 +2103,8 @@ object SolitaireRoguelikeEngine {
 
     fun sellPerk(state: RunState, perk: PerkId): RunState? {
         if (perk !in state.perks) return null
+        val nextMaxSlots = if (perk == PerkId.EXTRA_PERK_SLOT) (state.maxPerkSlots - 1).coerceAtLeast(1) else state.maxPerkSlots
+        if (perk == PerkId.EXTRA_PERK_SLOT && state.perks.size - 1 > nextMaxSlots) return null
         val refund = (perk.cost / 2).coerceAtLeast(2)
         val nextMaxHands = if (perk == PerkId.EXTRA_HAND) (state.maxHands - 1).coerceAtLeast(2) else state.maxHands
         return state.copy(
@@ -2028,7 +2113,8 @@ object SolitaireRoguelikeEngine {
             totalCoinsEarned = state.totalCoinsEarned + refund,
             cardsSold = state.cardsSold + 1,
             maxHands = nextMaxHands,
-            handsLeft = state.handsLeft.coerceAtMost(nextMaxHands)
+            handsLeft = state.handsLeft.coerceAtMost(nextMaxHands),
+            maxPerkSlots = nextMaxSlots
         )
     }
 

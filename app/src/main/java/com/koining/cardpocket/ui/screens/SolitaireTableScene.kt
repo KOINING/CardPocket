@@ -1182,6 +1182,14 @@ internal fun SolitaireTableScene(
                             }
                         }
                     }
+                    SolitairePerkCapacityPill(
+                        current = run.perks.size,
+                        max = run.maxPerkSlots,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 2.dp, top = 0.dp)
+                            .zIndex(20f)
+                    )
                 }
             }
 
@@ -1332,7 +1340,7 @@ internal fun SolitaireTableScene(
             Triple(0.80f, 8, "+100")
         )
         var prevMaxChainLen by remember(run.stage) { mutableStateOf(preview.maxChainLength) }
-        var burstTierInfo by remember { mutableStateOf<Pair<Int, String>?>(null) }
+        var burstTierInfo by remember { mutableStateOf<Triple<Int, String, Float>?>(null) }
         val tierBurstProgress = remember { Animatable(1f) }
         LaunchedEffect(preview.maxChainLength, reduceMotion) {
             val cur = preview.maxChainLength
@@ -1341,7 +1349,20 @@ internal fun SolitaireTableScene(
             }
             prevMaxChainLen = cur
             if (crossed != null && !reduceMotion) {
-                burstTierInfo = crossed.second to crossed.third
+                val longestCol = run.tableau.indices.maxByOrNull { cIdx ->
+                    val col = run.tableau[cIdx]
+                    var best = 0
+                    var s = 0
+                    while (s < col.size) {
+                        if (col[s].faceUp && SolitaireRoguelikeEngine.isMovableStack(col, s, run.perks, run.kingChallenge)) {
+                            best = maxOf(best, col.size - s)
+                        }
+                        s++
+                    }
+                    best
+                } ?: 2
+                val colFrac = ((longestCol + 0.5f) / 6f).coerceIn(0.12f, 0.88f)
+                burstTierInfo = Triple(crossed.second, crossed.third, colFrac)
                 tierBurstProgress.snapTo(0f)
                 tierBurstProgress.animateTo(1f, tween(durationMillis = if (fastMode) 560 else 860))
                 burstTierInfo = null
@@ -1381,7 +1402,8 @@ internal fun SolitaireTableScene(
                     HeightTierBurstOverlay(
                         bFrac = tierTriple.first,
                         bonusText = activeBurst.second,
-                        bp = bp
+                        bp = bp,
+                        triggerColFrac = activeBurst.third
                     )
                 }
             }
@@ -1861,51 +1883,31 @@ internal fun SolitaireTableScene(
                 }
         ) {
             lastPreviewTooltip?.let { (tipTitle, tipDesc, alignEnd) ->
-                Popup(
-                    alignment = if (alignEnd) Alignment.BottomEnd else Alignment.BottomStart,
-                    offset = IntOffset(0, with(density) { (-78).dp.roundToPx() }),
-                    onDismissRequest = { previewTooltip = null }
-                ) {
-                    SolitaireAnchoredTooltipMotion(
-                        visible = previewTooltip != null,
-                        progress = previewTipAnim.value,
-                        pivotFractionX = if (alignEnd) 0.85f else 0.15f,
-                        belowAnchor = false
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .shadow(6.dp, RoundedCornerShape(10.dp))
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF1F2422))
-                                .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.78f), RoundedCornerShape(10.dp))
-                                .clickable { previewTooltip = null }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = tipTitle,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = SolitaireGlowYellow
-                            )
-                            Text(
-                                text = tipDesc,
-                                fontSize = 10.sp,
-                                color = Color.White.copy(alpha = 0.92f)
-                            )
-                        }
-                    }
-                }
+                SolitaireDockPreviewTooltipPopup(
+                    visible = previewTooltip != null,
+                    progress = previewTipAnim.value,
+                    tipTitle = tipTitle,
+                    tipDesc = tipDesc,
+                    alignEnd = alignEnd,
+                    offsetYPx = with(density) { (-78).dp.roundToPx() },
+                    onDismiss = { previewTooltip = null }
+                )
             }
         Row(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            // Left: Held consumable mini-cards (fanned white cards with bold icon & diagonal accent)
-            Row(
+            // Left: Held consumable mini-cards + always-visible held count pill
+            val totalHeldItems = activeItems.values.sum()
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+            ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(if (activeItems.size > 4) (-6).dp else 4.dp),
                 verticalAlignment = Alignment.Top
@@ -2000,197 +2002,27 @@ internal fun SolitaireTableScene(
                     }
                 }
             }
-
-            // Right: 3 exact solitaire(ish) white stacked Switcher decks (▲▲, /, ▼▼) with price pill below
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                SolitaireRoguelikeEngine.PaidTableAction.entries.forEach { action ->
-                    val canAfford = run.coins >= action.cost
-                    val cardAlpha = if (canAfford) 1f else 0.52f
-                    val topBounceY = remember(action) { Animatable(0f) }
-                    val topScale = remember(action) { Animatable(1f) }
-                    val switchDesc = when (action) {
-                        SolitaireRoguelikeEngine.PaidTableAction.RANK_UP -> "花 ${action.cost} 金币，将选中牌点数 +1（K→A）"
-                        SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP -> "花 ${action.cost} 金币，翻转选中牌红/黑属性"
-                        SolitaireRoguelikeEngine.PaidTableAction.RANK_DOWN -> "花 ${action.cost} 金币，将选中牌点数 -1（A→K）"
-                    }
-                    @OptIn(ExperimentalFoundationApi::class)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .combinedClickable(
-                                onClick = {
-                                    previewTooltip = null
-                                    if (!reduceMotion) {
-                                        scope.launch {
-                                            topBounceY.snapTo(-16f)
-                                            topBounceY.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = if (fastMode) 820f else 420f))
-                                        }
-                                        scope.launch {
-                                            topScale.snapTo(1.14f)
-                                            topScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = if (fastMode) 820f else 420f))
-                                        }
-                                    }
-                                    onUsePaidAction(action)
-                                },
-                                onLongClick = {
-                                    previewTooltip = Triple(action.title, switchDesc, true)
-                                }
-                            )
-                    ) {
-                        // White stacked card deck silhouette
-                        Box(
-                            modifier = Modifier
-                                .size(width = 38.dp, height = 50.dp)
-                                .graphicsLayer { alpha = cardAlpha }
-                        ) {
-                            // Bottom stacked layer 2
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFD5D2CE))
-                                    .border(0.6.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                            )
-                            // Middle stacked layer 1
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .offset(y = (-3).dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFEAE8E4))
-                                    .border(0.6.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
-                            )
-                            // Top white crisp Switcher face (bounces up briefly when tapped)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .align(Alignment.TopCenter)
-                                    .graphicsLayer {
-                                        translationY = topBounceY.value
-                                        scaleX = topScale.value
-                                        scaleY = topScale.value
-                                    }
-                                    .shadow(2.dp, RoundedCornerShape(6.dp))
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.White)
-                                    .border(0.7.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(6.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp, 28.dp)) {
-                                    val w = size.width
-                                    val h = size.height
-                                    val red = Color(0xFFEF3455)
-                                    val ink = Color(0xFF1F2422)
-                                    when (action) {
-                                        SolitaireRoguelikeEngine.PaidTableAction.RANK_UP -> {
-                                            // Red upper chevron + black lower chevron pointing UP
-                                            val top = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.44f)
-                                                lineTo(w * 0.50f, h * 0.10f)
-                                                lineTo(w * 0.88f, h * 0.44f)
-                                                lineTo(w * 0.88f, h * 0.58f)
-                                                lineTo(w * 0.50f, h * 0.25f)
-                                                lineTo(w * 0.12f, h * 0.58f)
-                                                close()
-                                            }
-                                            val bot = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.72f)
-                                                lineTo(w * 0.50f, h * 0.38f)
-                                                lineTo(w * 0.88f, h * 0.72f)
-                                                lineTo(w * 0.88f, h * 0.86f)
-                                                lineTo(w * 0.50f, h * 0.53f)
-                                                lineTo(w * 0.12f, h * 0.86f)
-                                                close()
-                                            }
-                                            drawPath(top, red)
-                                            drawPath(bot, ink)
-                                        }
-                                        SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP -> {
-                                            // Bold red/black diagonal split card emblem
-                                            val redHalf = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.16f, h * 0.12f)
-                                                lineTo(w * 0.84f, h * 0.12f)
-                                                lineTo(w * 0.16f, h * 0.62f)
-                                                close()
-                                            }
-                                            val blackHalf = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.84f, h * 0.38f)
-                                                lineTo(w * 0.84f, h * 0.88f)
-                                                lineTo(w * 0.16f, h * 0.88f)
-                                                close()
-                                            }
-                                            drawPath(redHalf, red)
-                                            drawPath(blackHalf, ink)
-                                        }
-                                        SolitaireRoguelikeEngine.PaidTableAction.RANK_DOWN -> {
-                                            // Black upper chevron + red lower chevron pointing DOWN
-                                            val top = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.28f)
-                                                lineTo(w * 0.50f, h * 0.62f)
-                                                lineTo(w * 0.88f, h * 0.28f)
-                                                lineTo(w * 0.88f, h * 0.14f)
-                                                lineTo(w * 0.50f, h * 0.47f)
-                                                lineTo(w * 0.12f, h * 0.14f)
-                                                close()
-                                            }
-                                            val bot = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.56f)
-                                                lineTo(w * 0.50f, h * 0.90f)
-                                                lineTo(w * 0.88f, h * 0.56f)
-                                                lineTo(w * 0.88f, h * 0.42f)
-                                                lineTo(w * 0.50f, h * 0.75f)
-                                                lineTo(w * 0.12f, h * 0.42f)
-                                                close()
-                                            }
-                                            drawPath(top, ink)
-                                            drawPath(bot, red)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Dark rounded coin price pill cleanly BELOW each stack
-                        Row(
-                            modifier = Modifier
-                                .height(16.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = if (canAfford) 0.42f else 0.24f))
-                                .padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (canAfford) Color(0xFFFACC15) else Color.White.copy(alpha = 0.35f))
-                            )
-                            Text(
-                                text = "${action.cost}",
-                                fontSize = 9.5.sp,
-                                lineHeight = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (canAfford) Color.White else Color.White.copy(alpha = 0.45f),
-                                fontFamily = FontFamily.Monospace,
-                                style = LocalTextStyle.current.copy(
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                )
-                            )
-                        }
-                    }
-                }
+                SolitaireHeldItemCountPill(
+                    totalCount = totalHeldItems,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 2.dp, bottom = 1.dp)
+                )
             }
+
+            // Right: 3 exact solitaire(ish) white stacked Switcher decks (extracted for JVM 64KB method limit)
+            SolitairePaidActionDecksRow(
+                coins = run.coins,
+                fastMode = fastMode,
+                reduceMotion = reduceMotion,
+                onUsePaidAction = { action ->
+                    previewTooltip = null
+                    onUsePaidAction(action)
+                },
+                onShowTooltip = { title, desc ->
+                    previewTooltip = Triple(title, desc, true)
+                }
+            )
         }
         }
 
@@ -2609,6 +2441,7 @@ internal fun SolitaireTableScene(
                 stage = run.stage,
                 stageBoss = stageBoss,
                 fastMode = fastMode,
+                reduceMotion = reduceMotion,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .zIndex(48f)

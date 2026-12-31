@@ -390,6 +390,77 @@ object ClassicSolitaireEngine {
         return null
     }
 
+    fun hasAnyValidMove(state: State): Boolean {
+        if (state.won) return true
+        // 1. Tableau top -> Foundation
+        for (c in state.tableau.indices) {
+            val top = state.tableau[c].lastOrNull() ?: continue
+            if (!top.faceUp) continue
+            for (f in 0..3) {
+                if (canMoveToFoundation(top, f, state.foundations)) return true
+            }
+        }
+        // 2. Meaningful Tableau -> Tableau (reveals face-down or stacks onto non-empty column)
+        for (c in state.tableau.indices) {
+            val col = state.tableau[c]
+            for (r in col.indices) {
+                if (!col[r].faceUp || !isMovableStack(col, r)) continue
+                val card = col[r]
+                val revealsHidden = r > 0 && !col[r - 1].faceUp
+                val isBaseKing = r == 0 && card.rank == 13
+                if (!revealsHidden && isBaseKing) continue
+                for (dst in state.tableau.indices) {
+                    if (dst == c) continue
+                    val dstTop = state.tableau[dst].lastOrNull()
+                    if (dstTop == null && r == 0) continue
+                    if (canMoveToTableau(card, dstTop) && (revealsHidden || dstTop != null)) {
+                        return true
+                    }
+                }
+            }
+        }
+        // 3. Any reachable waste top card across stock/waste cycling (respecting drawCount)
+        val reachableWasteTops = LinkedHashSet<SolitaireRoguelikeEngine.Card>()
+        state.waste.lastOrNull()?.let { reachableWasteTops.add(it) }
+        if (state.stock.isNotEmpty() || state.waste.isNotEmpty()) {
+            if (state.drawCount <= 1) {
+                reachableWasteTops.addAll(state.stock)
+                reachableWasteTops.addAll(state.waste)
+            } else {
+                var simStock = state.stock
+                var simWaste = state.waste
+                val seen = HashSet<Pair<Int, Int>>()
+                var steps = 0
+                while (steps < 60) {
+                    val key = simStock.size to (simWaste.lastOrNull()?.id ?: -1)
+                    if (!seen.add(key)) break
+                    if (simStock.isNotEmpty()) {
+                        val take = minOf(state.drawCount, simStock.size)
+                        val drawn = simStock.takeLast(take).reversed().map { it.copy(faceUp = true) }
+                        simStock = simStock.dropLast(take)
+                        simWaste = simWaste + drawn
+                        simWaste.lastOrNull()?.let { reachableWasteTops.add(it) }
+                    } else if (simWaste.isNotEmpty()) {
+                        simStock = simWaste.reversed().map { it.copy(faceUp = false) }
+                        simWaste = emptyList()
+                    } else {
+                        break
+                    }
+                    steps++
+                }
+            }
+        }
+        for (card in reachableWasteTops) {
+            for (f in 0..3) {
+                if (canMoveToFoundation(card, f, state.foundations)) return true
+            }
+            for (dst in state.tableau.indices) {
+                if (canMoveToTableau(card, state.tableau[dst].lastOrNull())) return true
+            }
+        }
+        return false
+    }
+
     fun isAutoCompletable(state: State): Boolean {
         if (state.won) return false
         return state.stock.isEmpty() &&

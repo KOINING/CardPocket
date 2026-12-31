@@ -356,6 +356,41 @@ internal fun SolitaireLobbyScene(
                         onClick = onOpenUpgrades
                     )
                 }
+
+                // Compact daily micro-goals strip
+                val dailyGoals = remember(meta.dailyCompletedDate, meta.bestChainLength, meta.bestSingleScore) {
+                    SolitaireRoguelikeEngine.dailyGoalsForDate(
+                        dateKey = SolitaireRoguelikeEngine.todaySeedKey(),
+                        run = null,
+                        meta = meta
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onDaily)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "今日目标",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        color = SolitaireGlowYellow
+                    )
+                    dailyGoals.forEach { goal ->
+                        Text(
+                            text = "${if (goal.isCompleted) "✓" else "·"}${goal.title.replace("当日推进到", "到").replace("单局凑出 ", "").replace("单次结算 ", "").replace("同时装备 ", "")}",
+                            fontSize = 9.5.sp,
+                            color = if (goal.isCompleted) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.80f),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
 

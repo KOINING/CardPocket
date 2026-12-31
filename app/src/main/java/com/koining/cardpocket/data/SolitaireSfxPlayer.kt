@@ -3,7 +3,8 @@ package com.koining.cardpocket.data
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -33,45 +34,59 @@ internal class SolitaireSfxPlayer {
     var enabled: Boolean = true
 
     private val cache = mutableMapOf<SolitaireSfx, ShortArray>()
+    private val activeTrackSlots = Semaphore(6)
+    private val executor = Executors.newFixedThreadPool(6) { r ->
+        Thread(r, "SolitaireSfxPool").apply { isDaemon = true }
+    }
 
     fun play(sfx: SolitaireSfx, pitch: Float = 1f) {
         if (!enabled) return
+        if (!activeTrackSlots.tryAcquire()) return
         val clampedPitch = pitch.coerceIn(0.5f, 2.0f)
-        thread(start = true, isDaemon = true, name = "SolitaireSfx-${sfx.name}") {
-            runCatching {
-                val pcm = synchronized(cache) {
-                    cache.getOrPut(sfx) { synthesize(sfx) }
-                }
-                val effectiveRate = (sampleRate * clampedPitch).toInt().coerceIn(8000, 48000)
-                val byteSize = pcm.size * 2
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(effectiveRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(byteSize)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-
+        val submitted = runCatching {
+            executor.execute {
                 try {
-                    track.write(pcm, 0, pcm.size)
-                    track.play()
-                    val durationMs = (pcm.size * 1000L / effectiveRate) + 40L
-                    Thread.sleep(durationMs)
+                    runCatching {
+                        val pcm = synchronized(cache) {
+                            cache.getOrPut(sfx) { synthesize(sfx) }
+                        }
+                        val effectiveRate = (sampleRate * clampedPitch).toInt().coerceIn(8000, 48000)
+                        val byteSize = pcm.size * 2
+                        val track = AudioTrack.Builder()
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_GAME)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                    .build()
+                            )
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(effectiveRate)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build()
+                            )
+                            .setBufferSizeInBytes(byteSize)
+                            .setTransferMode(AudioTrack.MODE_STATIC)
+                            .build()
+
+                        try {
+                            track.write(pcm, 0, pcm.size)
+                            track.play()
+                            val durationMs = (pcm.size * 1000L / effectiveRate) + 40L
+                            Thread.sleep(durationMs)
+                        } finally {
+                            runCatching { track.stop() }
+                            runCatching { track.release() }
+                        }
+                    }
                 } finally {
-                    runCatching { track.stop() }
-                    runCatching { track.release() }
+                    activeTrackSlots.release()
                 }
             }
+        }
+        if (submitted.isFailure) {
+            activeTrackSlots.release()
         }
     }
 

@@ -24,7 +24,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -925,4 +935,306 @@ internal fun SolitaireStageOrBossBadge(
             color = Color.White
         )
     }
+}
+
+@Composable
+internal fun SolitairePerkCapacityPill(
+    current: Int,
+    max: Int,
+    modifier: Modifier = Modifier
+) {
+    val full = current >= max
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (full) Color(0xFF991B1B).copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.52f))
+            .border(
+                width = 0.8.dp,
+                color = if (full) SolitaireGlowYellow else Color.White.copy(alpha = 0.34f),
+                shape = CircleShape
+            )
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (full) "满 $current/$max" else "$current/$max",
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.Black,
+            color = if (full) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+internal fun SolitaireHeldItemCountPill(
+    totalCount: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.50f))
+            .border(0.7.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+            .padding(horizontal = 5.5.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (totalCount > 0) "道具 ×$totalCount" else "道具 0",
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (totalCount > 0) SolitaireGlowYellow else Color.White.copy(alpha = 0.65f),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+internal fun SolitaireDockPreviewTooltipPopup(
+    visible: Boolean,
+    progress: Float,
+    tipTitle: String,
+    tipDesc: String,
+    alignEnd: Boolean,
+    offsetYPx: Int,
+    onDismiss: () -> Unit
+) {
+    Popup(
+        alignment = if (alignEnd) Alignment.BottomEnd else Alignment.BottomStart,
+        offset = IntOffset(0, offsetYPx),
+        onDismissRequest = onDismiss
+    ) {
+        SolitaireAnchoredTooltipMotion(
+            visible = visible,
+            progress = progress,
+            pivotFractionX = if (alignEnd) 0.85f else 0.15f,
+            belowAnchor = false
+        ) {
+            Column(
+                modifier = Modifier
+                    .shadow(6.dp, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1F2422))
+                    .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.78f), RoundedCornerShape(10.dp))
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = tipTitle,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SolitaireGlowYellow
+                )
+                Text(
+                    text = tipDesc,
+                    fontSize = 10.sp,
+                    color = Color.White.copy(alpha = 0.92f)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SolitairePaidActionDecksRow(
+    coins: Int,
+    fastMode: Boolean,
+    reduceMotion: Boolean,
+    onUsePaidAction: (SolitaireRoguelikeEngine.PaidTableAction) -> Unit,
+    onShowTooltip: (String, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                SolitaireRoguelikeEngine.PaidTableAction.entries.forEach { action ->
+                    val canAfford = coins >= action.cost
+                    val cardAlpha = if (canAfford) 1f else 0.52f
+                    val topBounceY = remember(action) { Animatable(0f) }
+                    val topScale = remember(action) { Animatable(1f) }
+                    val switchDesc = when (action) {
+                        SolitaireRoguelikeEngine.PaidTableAction.RANK_UP -> "花 ${action.cost} 金币，将选中牌点数 +1（K→A）"
+                        SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP -> "花 ${action.cost} 金币，翻转选中牌红/黑属性"
+                        SolitaireRoguelikeEngine.PaidTableAction.RANK_DOWN -> "花 ${action.cost} 金币，将选中牌点数 -1（A→K）"
+                    }
+                    @OptIn(ExperimentalFoundationApi::class)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .combinedClickable(
+                                onClick = {
+                                    
+                                    if (!reduceMotion) {
+                                        scope.launch {
+                                            topBounceY.snapTo(-16f)
+                                            topBounceY.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = if (fastMode) 820f else 420f))
+                                        }
+                                        scope.launch {
+                                            topScale.snapTo(1.14f)
+                                            topScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = if (fastMode) 820f else 420f))
+                                        }
+                                    }
+                                    onUsePaidAction(action)
+                                },
+                                onLongClick = {
+                                    onShowTooltip(action.title, switchDesc)
+                                }
+                            )
+                    ) {
+                        // White stacked card deck silhouette
+                        Box(
+                            modifier = Modifier
+                                .size(width = 38.dp, height = 50.dp)
+                                .graphicsLayer { alpha = cardAlpha }
+                        ) {
+                            // Bottom stacked layer 2
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFD5D2CE))
+                                    .border(0.6.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                            )
+                            // Middle stacked layer 1
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .offset(y = (-3).dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFEAE8E4))
+                                    .border(0.6.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
+                            )
+                            // Top white crisp Switcher face (bounces up briefly when tapped)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .align(Alignment.TopCenter)
+                                    .graphicsLayer {
+                                        translationY = topBounceY.value
+                                        scaleX = topScale.value
+                                        scaleY = topScale.value
+                                    }
+                                    .shadow(2.dp, RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White)
+                                    .border(0.7.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp, 28.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val red = Color(0xFFEF3455)
+                                    val ink = Color(0xFF1F2422)
+                                    when (action) {
+                                        SolitaireRoguelikeEngine.PaidTableAction.RANK_UP -> {
+                                            // Red upper chevron + black lower chevron pointing UP
+                                            val top = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(w * 0.12f, h * 0.44f)
+                                                lineTo(w * 0.50f, h * 0.10f)
+                                                lineTo(w * 0.88f, h * 0.44f)
+                                                lineTo(w * 0.88f, h * 0.58f)
+                                                lineTo(w * 0.50f, h * 0.25f)
+                                                lineTo(w * 0.12f, h * 0.58f)
+                                                close()
+                                            }
+                                            val bot = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(w * 0.12f, h * 0.72f)
+                                                lineTo(w * 0.50f, h * 0.38f)
+                                                lineTo(w * 0.88f, h * 0.72f)
+                                                lineTo(w * 0.88f, h * 0.86f)
+                                                lineTo(w * 0.50f, h * 0.53f)
+                                                lineTo(w * 0.12f, h * 0.86f)
+                                                close()
+                                            }
+                                            drawPath(top, red)
+                                            drawPath(bot, ink)
+                                        }
+                                        SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP -> {
+                                            // Bold red/black diagonal split card emblem
+                                            val redHalf = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(w * 0.16f, h * 0.12f)
+                                                lineTo(w * 0.84f, h * 0.12f)
+                                                lineTo(w * 0.16f, h * 0.62f)
+                                                close()
+                                            }
+                                            val blackHalf = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(w * 0.84f, h * 0.38f)
+                                                lineTo(w * 0.84f, h * 0.88f)
+                                                lineTo(w * 0.16f, h * 0.88f)
+                                                close()
+                                            }
+                                            drawPath(redHalf, red)
+                                            drawPath(blackHalf, ink)
+                                        }
+                                        SolitaireRoguelikeEngine.PaidTableAction.RANK_DOWN -> {
+                                            // Black upper chevron + red lower chevron pointing DOWN
+                                            val top = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(w * 0.12f, h * 0.28f)
+                                                lineTo(w * 0.50f, h * 0.62f)
+                                                lineTo(w * 0.88f, h * 0.28f)
+                                                lineTo(w * 0.88f, h * 0.14f)
+                                                lineTo(w * 0.50f, h * 0.47f)
+                                                lineTo(w * 0.12f, h * 0.14f)
+                                                close()
+                                            }
+                                            val bot = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(w * 0.12f, h * 0.56f)
+                                                lineTo(w * 0.50f, h * 0.90f)
+                                                lineTo(w * 0.88f, h * 0.56f)
+                                                lineTo(w * 0.88f, h * 0.42f)
+                                                lineTo(w * 0.50f, h * 0.75f)
+                                                lineTo(w * 0.12f, h * 0.42f)
+                                                close()
+                                            }
+                                            drawPath(top, ink)
+                                            drawPath(bot, red)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Dark rounded coin price pill cleanly BELOW each stack
+                        Row(
+                            modifier = Modifier
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.Black.copy(alpha = if (canAfford) 0.42f else 0.24f))
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (canAfford) Color(0xFFFACC15) else Color.White.copy(alpha = 0.35f))
+                            )
+                            Text(
+                                text = "${action.cost}",
+                                fontSize = 9.5.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (canAfford) Color.White else Color.White.copy(alpha = 0.45f),
+                                fontFamily = FontFamily.Monospace,
+                                style = LocalTextStyle.current.copy(
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
 }

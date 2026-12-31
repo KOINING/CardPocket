@@ -114,6 +114,7 @@ private data class CollectionDetailItem(
 internal fun SolitaireCollectionScene(
     discoveredPerks: Set<PerkId>,
     newPerkCount: Int = 0,
+    reduceMotion: Boolean = false,
     onOpenPerkSolidex: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -219,6 +220,7 @@ internal fun SolitaireCollectionScene(
                     unlockedPerkCount = unlockedPerkCount,
                     totalPerkCount = totalPerkCount,
                     newPerkCount = newPerkCount,
+                    reduceMotion = reduceMotion,
                     onOpenPerkSolidex = onOpenPerkSolidex,
                     onSelectCategory = { cat ->
                         currentPage = 0
@@ -250,6 +252,7 @@ private fun CollectionHubGrid(
     unlockedPerkCount: Int,
     totalPerkCount: Int,
     newPerkCount: Int,
+    reduceMotion: Boolean = false,
     onOpenPerkSolidex: () -> Unit,
     onSelectCategory: (SolitaireCollectionCategory) -> Unit
 ) {
@@ -292,6 +295,7 @@ private fun CollectionHubGrid(
                     titleColor = Color.White,
                     subColor = SolitaireGlowYellow,
                     showNewBadge = newPerkCount > 0,
+                    reduceMotion = reduceMotion,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(148.dp),
@@ -395,6 +399,7 @@ private fun CollectionHubTile(
     titleColor: Color,
     subColor: Color,
     showNewBadge: Boolean = false,
+    reduceMotion: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -415,7 +420,7 @@ private fun CollectionHubTile(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
         label = "hub_text_scale"
     )
-    val newPulseAlpha = if (showNewBadge) {
+    val newPulseAlpha = if (showNewBadge && !reduceMotion) {
         val inf = rememberInfiniteTransition(label = "hub_new_pulse")
         inf.animateFloat(
             initialValue = 0.52f,
@@ -426,7 +431,7 @@ private fun CollectionHubTile(
             ),
             label = "hub_new_alpha"
         ).value
-    } else 0f
+    } else if (showNewBadge) 0.9f else 0f
 
     Box(
         modifier = modifier

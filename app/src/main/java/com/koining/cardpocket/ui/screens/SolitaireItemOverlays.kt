@@ -170,7 +170,8 @@ import kotlin.math.sin
 internal fun HeightTierBurstOverlay(
     bFrac: Float,
     bonusText: String,
-    bp: Float
+    bp: Float,
+    triggerColFrac: Float = 0.5f
 ) {
     Canvas(
         modifier = Modifier
@@ -179,12 +180,27 @@ internal fun HeightTierBurstOverlay(
     ) {
         val y = size.height * bFrac
         val fade = (1f - bp).coerceIn(0f, 1f)
-        val cx = size.width * 0.48f
+        val cx = (size.width * triggerColFrac).coerceIn(size.width * 0.12f, size.width * 0.88f)
+        // Full crossed dashed line gold flash
         drawLine(
-            color = SolitaireGlowYellow.copy(alpha = fade * 0.85f),
-            start = Offset(cx - size.width * 0.46f * bp, y),
-            end = Offset(cx + size.width * 0.46f * bp, y),
-            strokeWidth = 4.5f * fade + 1.5f
+            color = SolitaireGlowYellow.copy(alpha = fade * 0.42f),
+            start = Offset(0f, y),
+            end = Offset(size.width - 42f, y),
+            strokeWidth = 3.2f * fade + 1f
+        )
+        // Local column burst shockwave line
+        drawLine(
+            color = SolitaireGlowYellow.copy(alpha = fade * 0.95f),
+            start = Offset((cx - size.width * 0.24f * bp).coerceAtLeast(0f), y),
+            end = Offset((cx + size.width * 0.24f * bp).coerceAtMost(size.width), y),
+            strokeWidth = 5f * fade + 1.6f
+        )
+        // Expanding local ring right at the column crossing point
+        drawCircle(
+            color = Color(0xFFFEF08A).copy(alpha = fade * 0.72f),
+            radius = 12f + bp * 54f,
+            center = Offset(cx, y),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.6f * fade + 0.8f)
         )
         val count = 14
         for (i in 0 until count) {
@@ -213,10 +229,11 @@ internal fun HeightTierBurstOverlay(
             .fillMaxSize()
             .zIndex(19f)
     ) {
+        val pillX = (maxWidth * triggerColFrac - 44.dp).coerceIn(8.dp, (maxWidth - 96.dp).coerceAtLeast(8.dp))
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = maxHeight * bFrac + 10.dp - (bp * 18f).dp)
+                .align(Alignment.TopStart)
+                .offset(x = pillX, y = maxHeight * bFrac + 10.dp - (bp * 20f).dp)
                 .graphicsLayer {
                     val pop = if (bp < 0.2f) 0.72f + (bp / 0.2f) * 0.40f else 1.12f - (bp - 0.2f) * 0.14f
                     scaleX = pop
@@ -243,6 +260,7 @@ internal fun KingBossEntranceBanner(
     stage: Int,
     stageBoss: SolitaireRoguelikeEngine.KingChallenge,
     fastMode: Boolean,
+    reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showBossBanner by remember(stage) { mutableStateOf(true) }
@@ -331,25 +349,32 @@ internal fun KingBossEntranceBanner(
         )
     }
 
-    val infinite = rememberInfiniteTransition(label = "royal_npc_bob")
-    val nodY by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = -6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "royal_npc_nod"
-    )
-    val eyeShift by infinite.animateFloat(
-        initialValue = -1.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "royal_npc_eyes"
-    )
+    val nodY: Float
+    val eyeShift: Float
+    if (reduceMotion) {
+        nodY = 0f
+        eyeShift = 0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "royal_npc_bob")
+        nodY = infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = -6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "royal_npc_nod"
+        ).value
+        eyeShift = infinite.animateFloat(
+            initialValue = -1.6f,
+            targetValue = 1.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "royal_npc_eyes"
+        ).value
+    }
     val scrimP = scrimAnim.value.coerceIn(0f, 1f)
     val portraitP = portraitAnim.value
     val portraitAlpha = portraitP.coerceIn(0f, 1f)

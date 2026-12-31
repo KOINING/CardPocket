@@ -96,6 +96,7 @@ internal val SolitaireAchievementCatalog = listOf(
 internal fun SolitaireSolidexScene(
     discovered: Set<SolitaireRoguelikeEngine.PerkId>,
     recentlyDiscovered: Set<SolitaireRoguelikeEngine.PerkId> = emptySet(),
+    reduceMotion: Boolean = false,
     feltTopColor: Color = Color(0xFF0F3D2E),
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
     onBack: () -> Unit
@@ -360,7 +361,7 @@ internal fun SolitaireSolidexScene(
                                     rowPerks.forEach { perk ->
                                         val unlocked = previewAll || (perk in discovered)
                                         val isNewlyFound = perk in recentlyDiscovered
-                                        val newGlowAlpha = if (isNewlyFound) {
+                                        val newGlowAlpha = if (isNewlyFound && !reduceMotion) {
                                             val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "solidex_new_${perk.name}")
                                             inf.animateFloat(
                                                 initialValue = 0.42f,
@@ -371,7 +372,7 @@ internal fun SolitaireSolidexScene(
                                                 ),
                                                 label = "solidex_new_alpha_${perk.name}"
                                             ).value
-                                        } else 0f
+                                        } else if (isNewlyFound) 0.85f else 0f
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
