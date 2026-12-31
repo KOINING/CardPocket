@@ -2,6 +2,9 @@ package com.koining.cardpocket.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -92,6 +95,7 @@ internal val SolitaireAchievementCatalog = listOf(
 @Composable
 internal fun SolitaireSolidexScene(
     discovered: Set<SolitaireRoguelikeEngine.PerkId>,
+    recentlyDiscovered: Set<SolitaireRoguelikeEngine.PerkId> = emptySet(),
     feltTopColor: Color = Color(0xFF0F3D2E),
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
     onBack: () -> Unit
@@ -355,16 +359,59 @@ internal fun SolitaireSolidexScene(
                                 ) {
                                     rowPerks.forEach { perk ->
                                         val unlocked = previewAll || (perk in discovered)
-                                        SolitairePerkArtCard(
-                                            perk = perk,
-                                            unlocked = unlocked,
-                                            showLabel = true,
-                                            cornerRadius = 10.dp,
+                                        val isNewlyFound = perk in recentlyDiscovered
+                                        val newGlowAlpha = if (isNewlyFound) {
+                                            val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "solidex_new_${perk.name}")
+                                            inf.animateFloat(
+                                                initialValue = 0.42f,
+                                                targetValue = 1f,
+                                                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                                    animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+                                                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                                                ),
+                                                label = "solidex_new_alpha_${perk.name}"
+                                            ).value
+                                        } else 0f
+                                        Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .aspectRatio(0.72f)
+                                                .then(
+                                                    if (isNewlyFound) {
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .border(1.8.dp, SolitaireGlowYellow.copy(alpha = newGlowAlpha), RoundedCornerShape(10.dp))
+                                                    } else Modifier
+                                                )
                                                 .clickable { onInspectPerk(perk) }
-                                        )
+                                        ) {
+                                            SolitairePerkArtCard(
+                                                perk = perk,
+                                                unlocked = unlocked,
+                                                showLabel = true,
+                                                cornerRadius = 10.dp,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            if (isNewlyFound) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(top = 3.dp, end = 3.dp)
+                                                        .graphicsLayer { alpha = newGlowAlpha }
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFFEF3455))
+                                                        .border(0.8.dp, SolitaireGlowYellow, CircleShape)
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "NEW",
+                                                        fontSize = 6.5.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                     repeat(4 - rowPerks.size) {
                                         Spacer(modifier = Modifier.weight(1f))

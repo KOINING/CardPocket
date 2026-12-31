@@ -14,8 +14,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -80,7 +92,7 @@ internal enum class SolitaireCollectionCategory(
 ) {
     DECKS("牌组", "起始构筑风格", 6, Color(0xFF0F766E)),
     TOTEMS("图腾", "卡牌附加强化", 9, Color(0xFFB45309)),
-    ITEMS("消耗道具", "单次局内干预", 9, Color(0xFF2563EB)),
+    ITEMS("道具", "单次局内干预", 9, Color(0xFF2563EB)),
     PACKS("盲盒卡包", "商店 3 选 1 盲包", 6, Color(0xFF312E81)),
     BOSSES("国王挑战", "首领关特殊规则", 6, Color(0xFFBE123C))
 }
@@ -101,6 +113,7 @@ private data class CollectionDetailItem(
 @Composable
 internal fun SolitaireCollectionScene(
     discoveredPerks: Set<PerkId>,
+    newPerkCount: Int = 0,
     onOpenPerkSolidex: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -205,6 +218,7 @@ internal fun SolitaireCollectionScene(
                 CollectionHubGrid(
                     unlockedPerkCount = unlockedPerkCount,
                     totalPerkCount = totalPerkCount,
+                    newPerkCount = newPerkCount,
                     onOpenPerkSolidex = onOpenPerkSolidex,
                     onSelectCategory = { cat ->
                         currentPage = 0
@@ -235,6 +249,7 @@ internal fun SolitaireCollectionScene(
 private fun CollectionHubGrid(
     unlockedPerkCount: Int,
     totalPerkCount: Int,
+    newPerkCount: Int,
     onOpenPerkSolidex: () -> Unit,
     onSelectCategory: (SolitaireCollectionCategory) -> Unit
 ) {
@@ -262,7 +277,7 @@ private fun CollectionHubGrid(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Left Column (Balatro-inspired balanced 2-column hierarchy)
+            // Left Column (Balatro-inspired balanced 2-column illustrated hierarchy)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -271,42 +286,43 @@ private fun CollectionHubGrid(
                     title = "技能卡",
                     countLabel = "$unlockedPerkCount / $totalPerkCount",
                     subtitle = "翻页图鉴",
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    artKind = CollectionHubArtKind.PERKS,
                     accent = Color(0xFFEF3455),
                     cardBg = Color(0xFF1F2422),
                     titleColor = Color.White,
                     subColor = SolitaireGlowYellow,
+                    showNewBadge = newPerkCount > 0,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(142.dp),
+                        .height(148.dp),
                     onClick = onOpenPerkSolidex
                 )
                 CollectionHubTile(
                     title = "牌组",
                     countLabel = "${StarterDeck.entries.size} / ${StarterDeck.entries.size}",
                     subtitle = "起始构筑",
-                    icon = Icons.Filled.Style,
+                    artKind = CollectionHubArtKind.DECKS,
                     accent = Color(0xFF0F766E),
                     cardBg = Color(0xFFF6EFE0),
                     titleColor = SolitaireDialogInkDark,
                     subColor = Color(0xFF0F766E),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp),
+                        .height(112.dp),
                     onClick = { onSelectCategory(SolitaireCollectionCategory.DECKS) }
                 )
                 CollectionHubTile(
                     title = "盲盒卡包",
                     countLabel = "${BoosterPackType.entries.size} / ${BoosterPackType.entries.size}",
                     subtitle = "3 选 1 补给",
-                    icon = Icons.Filled.CardGiftcard,
+                    artKind = CollectionHubArtKind.PACKS,
                     accent = Color(0xFF9333EA),
                     cardBg = Color(0xFFF6EFE0),
                     titleColor = SolitaireDialogInkDark,
                     subColor = Color(0xFF9333EA),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp),
+                        .height(112.dp),
                     onClick = { onSelectCategory(SolitaireCollectionCategory.PACKS) }
                 )
             }
@@ -320,42 +336,42 @@ private fun CollectionHubGrid(
                     title = "图腾",
                     countLabel = "${Totem.entries.size} / ${Totem.entries.size}",
                     subtitle = "数值与衍生",
-                    icon = Icons.Filled.AutoAwesome,
+                    artKind = CollectionHubArtKind.TOTEMS,
                     accent = Color(0xFFB45309),
                     cardBg = Color(0xFFF6EFE0),
                     titleColor = SolitaireDialogInkDark,
                     subColor = Color(0xFFB45309),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp),
+                        .height(112.dp),
                     onClick = { onSelectCategory(SolitaireCollectionCategory.TOTEMS) }
                 )
                 CollectionHubTile(
-                    title = "消耗道具",
+                    title = "道具",
                     countLabel = "${PowerItemType.entries.size} / ${PowerItemType.entries.size}",
                     subtitle = "单次牌桌干预",
-                    icon = Icons.Filled.Bolt,
+                    artKind = CollectionHubArtKind.ITEMS,
                     accent = Color(0xFF2563EB),
                     cardBg = Color(0xFFF6EFE0),
                     titleColor = SolitaireDialogInkDark,
                     subColor = Color(0xFF2563EB),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp),
+                        .height(112.dp),
                     onClick = { onSelectCategory(SolitaireCollectionCategory.ITEMS) }
                 )
                 CollectionHubTile(
                     title = "国王挑战",
                     countLabel = "${KingChallenge.entries.size} / ${KingChallenge.entries.size}",
                     subtitle = "Boss 规则与台词",
-                    icon = Icons.Filled.Shield,
+                    artKind = CollectionHubArtKind.BOSSES,
                     accent = Color(0xFFBE123C),
                     cardBg = Color(0xFF3B1520),
                     titleColor = Color.White,
                     subColor = Color(0xFFFDE047),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(142.dp),
+                        .height(148.dp),
                     onClick = { onSelectCategory(SolitaireCollectionCategory.BOSSES) }
                 )
             }
@@ -364,39 +380,133 @@ private fun CollectionHubGrid(
     }
 }
 
+private enum class CollectionHubArtKind {
+    PERKS, DECKS, PACKS, TOTEMS, ITEMS, BOSSES
+}
+
 @Composable
 private fun CollectionHubTile(
     title: String,
     countLabel: String,
     subtitle: String,
-    icon: ImageVector,
+    artKind: CollectionHubArtKind,
     accent: Color,
     cardBg: Color,
     titleColor: Color,
     subColor: Color,
+    showNewBadge: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "hub_card_scale"
+    )
+    val artScale by animateFloatAsState(
+        targetValue = if (isPressed) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 460f),
+        label = "hub_art_scale"
+    )
+    val textScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.99f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
+        label = "hub_text_scale"
+    )
+    val newPulseAlpha = if (showNewBadge) {
+        val inf = rememberInfiniteTransition(label = "hub_new_pulse")
+        inf.animateFloat(
+            initialValue = 0.52f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "hub_new_alpha"
+        ).value
+    } else 0f
+
     Box(
         modifier = modifier
-            .shadow(3.dp, RoundedCornerShape(16.dp))
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .shadow(4.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(cardBg)
-            .clickable(onClick = onClick)
-            .padding(14.dp)
+            .then(
+                if (showNewBadge) {
+                    Modifier.border(1.6.dp, SolitaireGlowYellow.copy(alpha = newPulseAlpha), RoundedCornerShape(16.dp))
+                } else Modifier
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (cardBg == Color(0xFFF6EFE0)) accent else SolitaireGlowYellow,
+        // Subtle thematic glow + bespoke miniature illustration on the right side
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = accent.copy(alpha = if (cardBg == Color(0xFFF6EFE0)) 0.11f else 0.24f),
+                radius = size.minDimension * 0.62f,
+                center = Offset(size.width * 0.84f, size.height * 0.34f)
+            )
+            drawCircle(
+                color = accent.copy(alpha = if (cardBg == Color(0xFFF6EFE0)) 0.06f else 0.14f),
+                radius = size.minDimension * 0.88f,
+                center = Offset(size.width * 0.90f, size.height * 0.28f)
+            )
+        }
+
+        CollectionHubIllustration(
+            kind = artKind,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(24.dp)
+                .padding(top = 8.dp, end = 6.dp)
+                .graphicsLayer {
+                    scaleX = artScale
+                    scaleY = artScale
+                }
+                .size(
+                    width = 76.dp,
+                    height = if (artKind == CollectionHubArtKind.PERKS || artKind == CollectionHubArtKind.BOSSES) 84.dp else 68.dp
+                )
         )
 
+        if (showNewBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 10.dp)
+                    .graphicsLayer { alpha = newPulseAlpha }
+                    .clip(CircleShape)
+                    .background(Color(0xFFEF3455))
+                    .border(1.dp, SolitaireGlowYellow, CircleShape)
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "NEW!",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    letterSpacing = 0.5.sp
+                )
+            }
+        }
+
         Column(
-            modifier = Modifier.align(Alignment.BottomStart),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .graphicsLayer {
+                    scaleX = textScale
+                    scaleY = textScale
+                }
+                .padding(start = 14.dp, end = 12.dp, bottom = 13.dp, top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = title,
@@ -406,7 +516,7 @@ private fun CollectionHubTile(
             )
             Text(
                 text = countLabel,
-                fontSize = 14.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = subColor
             )
@@ -414,10 +524,292 @@ private fun CollectionHubTile(
                 text = subtitle,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
-                color = titleColor.copy(alpha = 0.65f),
+                color = titleColor.copy(alpha = 0.66f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun CollectionHubIllustration(
+    kind: CollectionHubArtKind,
+    modifier: Modifier = Modifier
+) {
+    when (kind) {
+        CollectionHubArtKind.PERKS -> {
+            // 3 fanned miniature skill cards (gold, crimson, cream) with crisp emblem dots
+            Box(modifier = modifier) {
+                MiniArtCardShell(
+                    bg = Color(0xFF0EA5E9),
+                    rotation = -17f,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = 2.dp, y = 4.dp)
+                        .size(34.dp, 48.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(Color.White.copy(alpha = 0.90f), radius = size.minDimension * 0.22f)
+                    }
+                }
+                MiniArtCardShell(
+                    bg = Color(0xFFEF3455),
+                    rotation = 16f,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(x = (-2).dp, y = 6.dp)
+                        .size(34.dp, 48.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                        val r = size.minDimension * 0.24f
+                        val p = Path().apply {
+                            moveTo(c.x, c.y - r)
+                            lineTo(c.x + r, c.y)
+                            lineTo(c.x, c.y + r)
+                            lineTo(c.x - r, c.y)
+                            close()
+                        }
+                        drawPath(p, Color(0xFFFDE047))
+                    }
+                }
+                MiniArtCardShell(
+                    bg = Color(0xFFFEF9E7),
+                    rotation = -1f,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = (-3).dp)
+                        .size(38.dp, 54.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.5f
+                        drawRect(Color(0xFFB91C1C), topLeft = Offset(cx - 2.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                        drawCircle(Color(0xFFB91C1C), radius = 10.dp.toPx(), center = Offset(cx, cy))
+                        drawCircle(Color(0xFFFDE047), radius = 5.5.dp.toPx(), center = Offset(cx, cy))
+                    }
+                }
+            }
+        }
+
+        CollectionHubArtKind.DECKS -> {
+            // 3 fanned diamond-lattice card backs matching the table decks
+            Box(modifier = modifier) {
+                MiniDeckBackCard(Color(0xFFBE123C), -18f, Modifier.align(Alignment.CenterStart).offset(x = 2.dp, y = 5.dp).size(30.dp, 42.dp))
+                MiniDeckBackCard(Color(0xFFB45309), 15f, Modifier.align(Alignment.CenterEnd).offset(x = (-3).dp, y = 4.dp).size(30.dp, 42.dp))
+                MiniDeckBackCard(Color(0xFF0F766E), -2f, Modifier.align(Alignment.Center).offset(y = (-2).dp).size(32.dp, 45.dp))
+            }
+        }
+
+        CollectionHubArtKind.PACKS -> {
+            // Foil booster pack pouch with golden peeking card & sparkle dots
+            Box(modifier = modifier) {
+                MiniArtCardShell(
+                    bg = Color(0xFFFDE047),
+                    rotation = 12f,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(x = 6.dp, y = 0.dp)
+                        .size(28.dp, 38.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(Color(0xFF9333EA), radius = 5.dp.toPx())
+                    }
+                }
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(x = (-2).dp, y = (-2).dp)
+                        .size(44.dp, 50.dp)
+                        .graphicsLayer { rotationZ = -6f }
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    // Foil pouch body
+                    val body = Path().apply {
+                        moveTo(0f, 5f); lineTo(w * 0.2f, 0f); lineTo(w * 0.4f, 5f)
+                        lineTo(w * 0.6f, 0f); lineTo(w * 0.8f, 5f); lineTo(w, 0f)
+                        lineTo(w, h); lineTo(w * 0.8f, h - 5f); lineTo(w * 0.6f, h)
+                        lineTo(w * 0.4f, h - 5f); lineTo(w * 0.2f, h); lineTo(0f, h - 5f)
+                        close()
+                    }
+                    drawPath(body, Color(0xFF7E22CE))
+                    // Gloss stripe
+                    val gloss = Path().apply {
+                        moveTo(0f, h * 0.72f)
+                        lineTo(w, h * 0.28f)
+                        lineTo(w, h * 0.44f)
+                        lineTo(0f, h * 0.88f)
+                        close()
+                    }
+                    drawPath(gloss, Color.White.copy(alpha = 0.22f))
+                    // Emblem circle
+                    drawCircle(Color(0xFFFDE047), radius = w * 0.22f, center = Offset(w * 0.5f, h * 0.52f))
+                    drawCircle(Color(0xFF7E22CE), radius = w * 0.11f, center = Offset(w * 0.5f, h * 0.52f))
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(Color(0xFFF59E0B), radius = 2.6.dp.toPx(), center = Offset(size.width * 0.88f, size.height * 0.24f))
+                    drawCircle(Color(0xFFC084FC), radius = 2.dp.toPx(), center = Offset(size.width * 0.16f, size.height * 0.20f))
+                }
+            }
+        }
+
+        CollectionHubArtKind.TOTEMS -> {
+            // 3 layered totem emblems: gold diamond, glass prism, purple magic orb
+            Canvas(modifier = modifier) {
+                val cx = size.width * 0.54f
+                val cy = size.height * 0.48f
+                // Left glass prism
+                val prism = Path().apply {
+                    val px = cx - 18.dp.toPx(); val py = cy + 6.dp.toPx(); val r = 13.dp.toPx()
+                    moveTo(px, py - r); lineTo(px + r * 0.9f, py); lineTo(px, py + r); lineTo(px - r * 0.9f, py); close()
+                }
+                drawPath(prism, Color(0xFF38BDF8))
+                drawCircle(Color.White.copy(alpha = 0.55f), radius = 4.dp.toPx(), center = Offset(cx - 21.dp.toPx(), cy + 2.dp.toPx()))
+                // Right magic orb
+                drawCircle(Color(0xFFA855F7), radius = 12.5.dp.toPx(), center = Offset(cx + 16.dp.toPx(), cy + 8.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.45f), radius = 3.5.dp.toPx(), center = Offset(cx + 12.dp.toPx(), cy + 4.dp.toPx()))
+                // Center gold crest
+                drawCircle(Color(0xFFF59E0B), radius = 16.dp.toPx(), center = Offset(cx, cy - 6.dp.toPx()))
+                drawCircle(Color(0xFFFEF08A), radius = 10.5.dp.toPx(), center = Offset(cx, cy - 6.dp.toPx()))
+                val star = Path().apply {
+                    val r = 6.5.dp.toPx()
+                    moveTo(cx, cy - 6.dp.toPx() - r)
+                    lineTo(cx + r, cy - 6.dp.toPx())
+                    lineTo(cx, cy - 6.dp.toPx() + r)
+                    lineTo(cx - r, cy - 6.dp.toPx())
+                    close()
+                }
+                drawPath(star, Color(0xFFB45309))
+            }
+        }
+
+        CollectionHubArtKind.ITEMS -> {
+            // 3 fanned miniature consumable cards matching in-game diagonal accent cards
+            Box(modifier = modifier) {
+                MiniItemArtCard(Color(0xFF0EA5E9), -16f, Modifier.align(Alignment.CenterStart).offset(x = 2.dp, y = 5.dp).size(29.dp, 40.dp))
+                MiniItemArtCard(Color(0xFF10B981), 15f, Modifier.align(Alignment.CenterEnd).offset(x = (-3).dp, y = 4.dp).size(29.dp, 40.dp))
+                MiniItemArtCard(Color(0xFF2563EB), -1f, Modifier.align(Alignment.Center).offset(y = (-2).dp).size(32.dp, 44.dp))
+            }
+        }
+
+        CollectionHubArtKind.BOSSES -> {
+            // Frameless crowned geometric King portrait emblem
+            Canvas(modifier = modifier) {
+                val cx = size.width * 0.56f
+                val cy = size.height * 0.56f
+                // Subtle golden halo ring
+                drawCircle(Color(0xFFFDE047).copy(alpha = 0.16f), radius = 32.dp.toPx(), center = Offset(cx, cy - 4.dp.toPx()))
+                // Cape shoulders
+                val cape = Path().apply {
+                    moveTo(cx - 24.dp.toPx(), cy + 24.dp.toPx())
+                    lineTo(cx - 12.dp.toPx(), cy + 4.dp.toPx())
+                    lineTo(cx + 12.dp.toPx(), cy + 4.dp.toPx())
+                    lineTo(cx + 24.dp.toPx(), cy + 24.dp.toPx())
+                    close()
+                }
+                drawPath(cape, Color(0xFFDC2626))
+                // Collar
+                drawCircle(Color.White, radius = 9.dp.toPx(), center = Offset(cx, cy + 6.dp.toPx()))
+                // Beard & face
+                drawRoundRect(
+                    color = Color(0xFF8C7056),
+                    topLeft = Offset(cx - 13.dp.toPx(), cy - 12.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(26.dp.toPx(), 20.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                )
+                drawRoundRect(
+                    color = Color(0xFFE7C7A5),
+                    topLeft = Offset(cx - 10.dp.toPx(), cy - 10.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(20.dp.toPx(), 11.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+                // Eyes
+                drawCircle(Color(0xFF1F2422), radius = 2.dp.toPx(), center = Offset(cx - 4.dp.toPx(), cy - 4.5.dp.toPx()))
+                drawCircle(Color(0xFF1F2422), radius = 2.dp.toPx(), center = Offset(cx + 4.dp.toPx(), cy - 4.5.dp.toPx()))
+                // 3-point golden crown
+                val crown = Path().apply {
+                    val base = cy - 11.dp.toPx()
+                    moveTo(cx - 14.dp.toPx(), base)
+                    lineTo(cx - 16.dp.toPx(), base - 13.dp.toPx())
+                    lineTo(cx - 7.dp.toPx(), base - 6.dp.toPx())
+                    lineTo(cx, base - 16.dp.toPx())
+                    lineTo(cx + 7.dp.toPx(), base - 6.dp.toPx())
+                    lineTo(cx + 16.dp.toPx(), base - 13.dp.toPx())
+                    lineTo(cx + 14.dp.toPx(), base)
+                    close()
+                }
+                drawPath(crown, Color(0xFFFBBF24))
+                drawCircle(Color(0xFFEF4444), radius = 3.dp.toPx(), center = Offset(cx, cy - 16.dp.toPx()))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniArtCardShell(
+    bg: Color,
+    rotation: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .graphicsLayer { rotationZ = rotation }
+            .shadow(3.dp, RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg),
+        content = content
+    )
+}
+
+@Composable
+private fun MiniDeckBackCard(
+    accent: Color,
+    rotation: Float,
+    modifier: Modifier = Modifier
+) {
+    MiniArtCardShell(bg = Color.White, rotation = rotation, modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(2.5.dp)) {
+            drawRoundRect(
+                color = accent,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            )
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val r = size.minDimension * 0.30f
+            val d = Path().apply {
+                moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close()
+            }
+            drawPath(d, Color.White.copy(alpha = 0.88f))
+            val d2 = Path().apply {
+                val r2 = r * 0.50f
+                moveTo(cx, cy - r2); lineTo(cx + r2, cy); lineTo(cx, cy + r2); lineTo(cx - r2, cy); close()
+            }
+            drawPath(d2, accent)
+        }
+    }
+}
+
+@Composable
+private fun MiniItemArtCard(
+    accent: Color,
+    rotation: Float,
+    modifier: Modifier = Modifier
+) {
+    MiniArtCardShell(bg = Color.White, rotation = rotation, modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val tri = Path().apply {
+                moveTo(0f, size.height)
+                lineTo(size.width, size.height * 0.38f)
+                lineTo(size.width, size.height)
+                close()
+            }
+            drawPath(tri, accent.copy(alpha = 0.88f))
+            drawCircle(Color.White, radius = 8.5.dp.toPx(), center = Offset(size.width * 0.5f, size.height * 0.48f))
+            drawCircle(accent, radius = 5.5.dp.toPx(), center = Offset(size.width * 0.5f, size.height * 0.48f))
+            drawCircle(Color.White, radius = 2.6.dp.toPx(), center = Offset(size.width * 0.5f, size.height * 0.48f))
         }
     }
 }
@@ -441,13 +833,13 @@ private fun CollectionCategoryBrowser(
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top)
     ) {
-        // Warm paper card tray (mirroring 10757.jpg grid frame)
+        // Warm paper card tray tightly wrapping content so pagination moves up cleanly
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .weight(1f, fill = false)
                 .shadow(
                     elevation = 8.dp,
                     shape = RoundedCornerShape(18.dp),
@@ -493,14 +885,12 @@ private fun CollectionCategoryBrowser(
                 val rows = ((endIdx - startIdx) + cols - 1) / cols
 
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     for (r in 0 until rows) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             for (c in 0 until cols) {
@@ -542,7 +932,7 @@ private fun CollectionCategoryBrowser(
                                                     onSelectDetail(
                                                         CollectionDetailItem(
                                                             title = item.title,
-                                                            badge = "消耗道具 · ${item.cost} 金币",
+                                                            badge = "道具 · ${item.cost} 金币",
                                                             accent = Color(0xFF2563EB),
                                                             desc = item.desc,
                                                             itemType = item
@@ -1197,7 +1587,7 @@ private fun collectionTotemDesc(totem: Totem): String = when (totem) {
     Totem.GLASS -> "挂载后，结算该牌时整条牌链乘区 ×1.35。"
     Totem.ECHO -> "挂载后，该牌在一次结算中额外重新触发 1 次。"
     Totem.IRON -> "挂载后，结算该牌时稳定提供 +20 基础底分。"
-    Totem.MAGIC -> "挂载后，结算该牌时基础 +8 底分，并有 30% 概率向道具栏塞入 1 张随机消耗道具。"
+    Totem.MAGIC -> "挂载后，结算该牌时基础 +8 底分，并有 30% 概率向道具栏塞入 1 张随机道具。"
     Totem.CLONE -> "挂载后，结算该牌时基础 +10 底分；若它是本列长链终点，则额外复制 1 张同点数背面牌入牌库。"
     Totem.LUCKY -> "挂载后，结算该牌时基础 +6 底分，并有 35% 概率立刻获得 +3 金币与 +0.35 永久倍率。"
 }

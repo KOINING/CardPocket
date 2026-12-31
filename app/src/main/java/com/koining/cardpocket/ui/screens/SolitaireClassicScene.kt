@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,7 @@ internal fun SolitaireClassicScene(
     var hintMessage by remember { mutableStateOf<String?>(null) }
     var activeHint by remember { mutableStateOf<ClassicSolitaireEngine.Hint?>(null) }
     var isAutoCompleting by remember { mutableStateOf(false) }
+    val latestState by rememberUpdatedState(state)
     var pendingDrawSwitch by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
     var globalDragPosInRoot by remember { mutableStateOf<Offset?>(null) }
@@ -578,8 +580,8 @@ internal fun SolitaireClassicScene(
                                                 rotationY = flipY.value
                                                 cameraDistance = 12f * density.density
                                             }
-                                            .pointerInput(card.id, state.tableau) {
-                                                if (!card.faceUp || !ClassicSolitaireEngine.isMovableStack(col, rowIdx)) return@pointerInput
+                                            .pointerInput(card.id, colIdx, rowIdx, colStridePx, isAutoCompleting) {
+                                                if (isAutoCompleting || !card.faceUp || !ClassicSolitaireEngine.isMovableStack(latestState.tableau.getOrNull(colIdx).orEmpty(), rowIdx)) return@pointerInput
                                                 detectDragGestures(
                                                     onDragStart = { start ->
                                                         val sel = ClassicSolitaireEngine.Selection(colIndex = colIdx, startRow = rowIdx)
@@ -592,19 +594,33 @@ internal fun SolitaireClassicScene(
                                                     onDrag = { change, amount ->
                                                         change.consume()
                                                         dragOffset += amount
-                                                        globalDragPosInRoot = cardPosInRoot + change.position + dragOffset
+                                                        globalDragPosInRoot = cardPosInRoot + change.position
                                                         val dst = (colIdx + (dragOffset.x / colStridePx).roundToInt()).coerceIn(0, 6)
                                                         hoverCol = dst
                                                     },
                                                     onDragEnd = {
                                                         val curDrag = dragSelection
                                                         val dst = hoverCol
+                                                        val endDragY = dragOffset.y
+                                                        val curState = latestState
                                                         dragSelection = null
                                                         dragOffset = Offset.Zero
                                                         hoverCol = null
                                                         globalDragPosInRoot = null
-                                                        if (curDrag != null && dst != null && dst != colIdx) {
-                                                            val moved = ClassicSolitaireEngine.moveToTableau(state, curDrag, dst)
+                                                        if (curDrag != null) {
+                                                            val srcColNow = curState.tableau.getOrNull(colIdx).orEmpty()
+                                                            val isTopCard = curDrag.startRow == srcColNow.lastIndex && srcColNow.isNotEmpty()
+                                                            val draggedUpThresholdPx = with(density) { (-64).dp.toPx() }
+                                                            var moved: ClassicSolitaireEngine.State? = null
+                                                            if (isTopCard && endDragY < draggedUpThresholdPx) {
+                                                                for (fIdx in 0..3) {
+                                                                    moved = ClassicSolitaireEngine.moveToFoundation(curState, curDrag, fIdx)
+                                                                    if (moved != null) break
+                                                                }
+                                                            }
+                                                            if (moved == null && dst != null && dst != colIdx) {
+                                                                moved = ClassicSolitaireEngine.moveToTableau(curState, curDrag, dst)
+                                                            }
                                                             if (moved != null) {
                                                                 applyMove(moved)
                                                             }
@@ -619,7 +635,7 @@ internal fun SolitaireClassicScene(
                                                 )
                                             }
                                             .clickable(
-                                                enabled = card.faceUp,
+                                                enabled = card.faceUp && !isAutoCompleting,
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = null
                                             ) {

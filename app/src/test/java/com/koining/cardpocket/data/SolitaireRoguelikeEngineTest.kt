@@ -46,6 +46,19 @@ class SolitaireRoguelikeEngineTest {
         val taxed = baseState.copy(kingChallenge = SolitaireRoguelikeEngine.KingChallenge.SHORT_CHAIN_TAX)
         val taxedPreview = SolitaireRoguelikeEngine.calculateScorePreview(taxed)
         assertEquals(0.0, taxedPreview.totalScore, 0.001)
+
+        val sameColorChain = listOf(
+            SolitaireRoguelikeEngine.Card(4, 9, SolitaireRoguelikeEngine.Suit.SPADES),
+            SolitaireRoguelikeEngine.Card(5, 8, SolitaireRoguelikeEngine.Suit.CLUBS),
+            SolitaireRoguelikeEngine.Card(6, 7, SolitaireRoguelikeEngine.Suit.SPADES)
+        )
+        val sameColorState = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(sameColorChain, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.RAINBOW_MULT),
+            kingChallenge = SolitaireRoguelikeEngine.KingChallenge.SAME_COLOR_OATH
+        )
+        val sameColorPreview = SolitaireRoguelikeEngine.calculateScorePreview(sameColorState)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.RAINBOW_MULT in sameColorPreview.triggeredPerks)
     }
 
     @Test

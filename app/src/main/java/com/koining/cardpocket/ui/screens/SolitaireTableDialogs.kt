@@ -1,0 +1,899 @@
+package com.koining.cardpocket.ui.screens
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.koining.cardpocket.R
+import com.koining.cardpocket.data.SolitaireBgmPlayer
+import com.koining.cardpocket.data.SolitaireBgmTrack
+import com.koining.cardpocket.data.ClassicSolitaireEngine
+import com.koining.cardpocket.data.SolitaireRoguelikeEngine
+import com.koining.cardpocket.data.SolitaireSfx
+import com.koining.cardpocket.data.SolitaireSfxPlayer
+import com.koining.cardpocket.ui.components.LiquidGlassCard
+import com.koining.cardpocket.ui.components.LuminousPillButton
+import com.koining.cardpocket.ui.components.ProgressiveBlurTopContainer
+import com.koining.cardpocket.ui.components.luminousContourGlow
+import com.koining.cardpocket.ui.components.stableStatusBarsPadding
+import com.koining.cardpocket.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+// SolitaireShopScene extracted to SolitaireShopScene.kt
+
+// =========================================================================
+@Composable
+internal fun SolitaireGameOverScene(
+    run: SolitaireRoguelikeEngine.RunState,
+    meta: SolitaireRoguelikeEngine.MetaProgress,
+    onRestart: () -> Unit,
+    onOpenUpgrades: () -> Unit,
+    onBackToLobby: () -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text("本局结算", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.78f))
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_game_solitaire),
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = Modifier.size(72.dp)
+            )
+            Text(
+                text = if (run.honorCleared18) "荣耀通关！" else "闯关结束",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
+                color = if (run.honorCleared18) SolitaireGlowYellow else Color.White
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.24f))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SummaryRow("抵达关卡", "第 ${run.stage} 关（最高 ${meta.bestStage}）")
+                SummaryRow("本关得分", "${SolitaireRoguelikeEngine.formatScore(run.currentScore)} / ${SolitaireRoguelikeEngine.formatScore(run.targetScore)}")
+                SummaryRow("本局最高单轮", SolitaireRoguelikeEngine.formatScore(run.bestSingleHandScore))
+                SummaryRow("最长牌链 / 击败国王", "${run.bestChainLength} 连 · ${run.bossesDefeated} 位")
+                SummaryRow("累计获金币 / 利息", "${run.totalCoinsEarned} 金币 · ${run.totalInterestEarned} 利息")
+                SummaryRow("购入 / 出售卡片", "买 ${run.cardsBought} 张 · 卖 ${run.cardsSold} 张")
+                SummaryRow("历史最高单轮", SolitaireRoguelikeEngine.formatScore(meta.bestSingleScore))
+                SummaryRow("本局获得徽记", "+${run.lastEarnedMeta}（总计 ${meta.metaCoins}）", highlight = true)
+                if (meta.dailyStreak > 0) {
+                    SummaryRow("每日挑战连胜", "${meta.dailyStreak} 天 · 最高 ${SolitaireRoguelikeEngine.formatScore(meta.dailyBestScore)}")
+                }
+            }
+
+            if (meta.recentRuns.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.18f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("最近对局", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.78f))
+                    meta.recentRuns.take(4).forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${if (entry.isDaily) "[每日] " else ""}${entry.deckTitle} · 第${entry.stage}关",
+                                fontSize = 11.sp,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                            Text(
+                                text = "最高 ${SolitaireRoguelikeEngine.formatScore(entry.bestSingleScore)}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SolitaireGlowYellow
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            LobbyPrimaryButton(
+                title = "再战一局",
+                subtitle = "重新挑选牌组出发",
+                bg = Color(0xFF1F2422),
+                accent = SolitaireGlowYellow,
+                onClick = onRestart
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        val title = if (run.honorCleared18) "接龙奇旅 · 荣耀通关战绩" else "接龙奇旅 · 本局战绩"
+                        val summary = buildString {
+                            appendLine("【$title】")
+                            appendLine("抵达关卡：第 ${run.stage} 关（击败国王 ${run.bossesDefeated} 位）")
+                            appendLine("最高单轮：${SolitaireRoguelikeEngine.formatScore(run.bestSingleHandScore)}")
+                            appendLine("最长牌链：${run.bestChainLength} 连")
+                            appendLine("经济统计：获 ${run.totalCoinsEarned} 金币（利息 ${run.totalInterestEarned}）· 买 ${run.cardsBought} / 卖 ${run.cardsSold}")
+                            append("皇家徽记：+${run.lastEarnedMeta}（总计 ${meta.metaCoins}）")
+                        }
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, title)
+                            putExtra(Intent.EXTRA_TEXT, summary)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(sendIntent, "分享战绩"))
+                        }
+                    }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "一键分享战绩",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SolitaireGlowYellow
+                )
+            }
+            val canUpgrade =
+                (meta.extraPerkSlotLevel < 2 && meta.metaCoins >= 20 + meta.extraPerkSlotLevel * 20) ||
+                (meta.starterFlipLevel < 2 && meta.metaCoins >= 15 + meta.starterFlipLevel * 15) ||
+                (meta.starterCoinLevel < 3 && meta.metaCoins >= 12 + meta.starterCoinLevel * 12) ||
+                (meta.starterHandLevel < 2 && meta.metaCoins >= 14 + meta.starterHandLevel * 16) ||
+                (meta.starterRerollDiscountLevel < 2 && meta.metaCoins >= 10 + meta.starterRerollDiscountLevel * 12) ||
+                (meta.starterRankUpLevel < 2 && meta.metaCoins >= 8 + meta.starterRankUpLevel * 10)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LobbySecondaryTile(
+                    icon = Icons.Filled.Bolt,
+                    label = if (canUpgrade) "皇家强化 · 可升" else "皇家强化",
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenUpgrades
+                )
+                LobbySecondaryTile(Icons.AutoMirrored.Filled.ArrowBack, "返回大厅", Modifier.weight(1f), onBackToLobby)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SummaryRow(label: String, value: String, highlight: Boolean = false) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 13.sp, color = Color.White.copy(alpha = 0.78f))
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = if (highlight) SolitaireGlowYellow else Color.White)
+    }
+}
+
+// SolitaireSolidexScene and SolitaireUpgradesScene extracted to SolitaireMetaScenes.kt
+
+
+// =========================================================================
+// FULL-SCREEN PAUSE MENU OVERLAY (Edge-to-Edge Scrim)
+// =========================================================================
+@Composable
+internal fun SolitairePauseMenuOverlay(
+    fastMode: Boolean,
+    onResume: () -> Unit,
+    onOpenTheme: () -> Unit,
+    onOpenMusic: () -> Unit,
+    onToggleFast: () -> Unit,
+    reducedVfx: Boolean = false,
+    onToggleReducedVfx: () -> Unit = {},
+    onOpenRules: () -> Unit,
+    onOpenGlossary: () -> Unit = {},
+    onResetGuides: () -> Unit,
+    onRestart: () -> Unit,
+    onBackToLobby: () -> Unit,
+    onExitAppGame: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onResume,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .shadow(12.dp, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFFF5F2EB))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("暂停菜单", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFF1F2422))
+            }
+            PauseMenuButton("继续牌局", Color(0xFF1F2422), SolitaireGlowYellow, onResume)
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("外观主题", SolitaireChipSoft, SolitaireInkDark, onOpenTheme)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("音频设置", SolitaireChipSoft, SolitaireInkDark, onOpenMusic)
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SolitaireChipSoft)
+                        .clickable(onClick = onToggleFast)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("快速计分", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (fastMode) SolitaireInkDark else Color(0xFFD6CEC0))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (fastMode) "开" else "关",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (fastMode) SolitaireGlowYellow else SolitaireMutedInk
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SolitaireChipSoft)
+                        .clickable(onClick = onToggleReducedVfx)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("简化特效", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (reducedVfx) SolitaireInkDark else Color(0xFFD6CEC0))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (reducedVfx) "开" else "关",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (reducedVfx) SolitaireGlowYellow else SolitaireMutedInk
+                        )
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("规则说明", SolitaireChipSoft, SolitaireInkDark, onOpenRules)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("术语速查", SolitaireChipSoft, SolitaireInkDark, onOpenGlossary)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("重看引导", SolitaireChipSoft, SolitaireInkDark, onResetGuides)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("重开新局", Color(0xFFF6E3E3), Color(0xFF9E3E41), onRestart)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("返回大厅", SolitaireChipSoft, SolitaireInkDark, onBackToLobby)
+                }
+            }
+            Text(
+                text = "退出返回 CardPocket",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF78716C),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onExitAppGame)
+                    .padding(vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PauseMenuButton(text: String, bg: Color, textColor: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textColor)
+    }
+}
+
+@Composable
+internal fun SolitaireDialogCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = 14.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.28f),
+                spotColor = Color.Black.copy(alpha = 0.34f)
+            )
+            .clip(shape)
+            .background(SolitairePaperSurface)
+            .border(
+                width = 1.dp,
+                color = Color.Black.copy(alpha = 0.06f),
+                shape = shape
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun SolitaireDialogButton(
+    text: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(SolitaireInkDark)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = SolitaireGlowYellow
+        )
+    }
+}
+
+@Composable
+internal fun ScoreDetailLine(label: String, value: String, accent: Color? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = SolitaireMutedInk
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = accent ?: SolitaireInkDark
+        )
+    }
+}
+
+@Composable
+internal fun SolitaireTableThemeSwatches(
+    tableTheme: SolitaireTableTheme,
+    onSelectTableTheme: (SolitaireTableTheme) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SolitaireTableTheme.entries.forEach { t ->
+            val active = tableTheme == t
+            val scale by animateFloatAsState(
+                targetValue = if (active) 1.08f else 1f,
+                animationSpec = tween(140),
+                label = "table_swatch_scale"
+            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .scale(scale)
+                    .clip(CircleShape)
+                    .then(
+                        if (active) Modifier
+                            .border(2.5.dp, Color(0xFF1F2422), CircleShape)
+                            .padding(3.dp)
+                            .border(1.5.dp, Color.White, CircleShape)
+                        else Modifier.padding(2.dp)
+                    )
+                    .clip(CircleShape)
+                    .background(
+                        if (t == SolitaireTableTheme.AUTO) {
+                            Brush.sweepGradient(
+                                listOf(
+                                    SolitaireTableTheme.EMERALD.swatch,
+                                    SolitaireTableTheme.ROYAL_BLUE.swatch,
+                                    SolitaireTableTheme.CRIMSON.swatch,
+                                    SolitaireTableTheme.CARAMEL.swatch,
+                                    SolitaireTableTheme.DUSK_PEAKS.swatch,
+                                    SolitaireTableTheme.STARRY_FELT.swatch,
+                                    SolitaireTableTheme.EMERALD.swatch
+                                )
+                            )
+                        } else {
+                            Brush.linearGradient(listOf(t.top, t.bottom))
+                        }
+                    )
+                    .border(
+                        width = if (active) 0.dp else 1.dp,
+                        color = Color.Black.copy(alpha = 0.14f),
+                        shape = CircleShape
+                    )
+                    .clickable { onSelectTableTheme(t) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (active) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.42f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "已选中",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SolitaireCardBackSwatches(
+    cardBackTheme: SolitaireCardBackTheme,
+    onSelectCardBackTheme: (SolitaireCardBackTheme) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SolitaireCardBackTheme.entries.forEach { b ->
+            val active = cardBackTheme == b
+            val scale by animateFloatAsState(
+                targetValue = if (active) 1.08f else 1f,
+                animationSpec = tween(140),
+                label = "back_swatch_scale"
+            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp, 44.dp)
+                    .scale(scale)
+                    .then(
+                        if (active) Modifier
+                            .border(2.5.dp, Color(0xFF1F2422), RoundedCornerShape(8.dp))
+                            .padding(2.dp)
+                        else Modifier.padding(1.dp)
+                    )
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(
+                        width = if (active) 0.dp else 0.8.dp,
+                        color = Color.Black.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                    .clickable { onSelectCardBackTheme(b) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (b == SolitaireCardBackTheme.FOLLOW_TABLE) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.linearGradient(listOf(SolitaireCardBackBlue, SolitaireCardRed))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!active) {
+                            Text("自动", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+                } else {
+                    SolitaireBlueCardBack(
+                        modifier = Modifier.fillMaxSize(),
+                        cornerRadius = 5.dp,
+                        stackLayers = 0,
+                        backColor = b.color
+                    )
+                }
+                if (active) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .shadow(2.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1F2422))
+                            .border(1.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "已选中",
+                            tint = SolitaireGlowYellow,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SolitaireCoachMarkBanner(
+    step: SolitaireGuideStep,
+    reduceMotion: Boolean = false,
+    onGotIt: () -> Unit,
+    onSkipAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pulse = if (reduceMotion) {
+        0.92f
+    } else {
+        val animated by rememberInfiniteTransition(label = "guide_pulse").animateFloat(
+            initialValue = 0.65f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "guide_pulse_alpha"
+        )
+        animated
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(10.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF1F2422))
+            .border(1.8.dp, SolitaireGlowYellow.copy(alpha = pulse), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(SolitaireGlowYellow)
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = step.badge,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFF1F2422)
+                )
+            }
+            Text(
+                text = step.message,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "跳过引导",
+                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.62f),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onSkipAll)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(SolitaireGlowYellow)
+                    .clickable(onClick = onGotIt)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "知道了",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1F2422)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SolitaireConfettiOverlay(
+    triggerTick: Int,
+    fastMode: Boolean
+) {
+    val progress = remember { Animatable(1f) }
+    var active by remember { mutableStateOf(false) }
+    LaunchedEffect(triggerTick) {
+        if (triggerTick > 0) {
+            active = true
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = if (fastMode) 420 else 860)
+            )
+            active = false
+        }
+    }
+    if (!active) return
+
+    val colors = remember {
+        listOf(
+            Color(0xFFFDE047),
+            Color(0xFFF59E0B),
+            Color(0xFFEF3455),
+            Color(0xFF10B981),
+            Color(0xFF38BDF8),
+            Color(0xFFF5F2EB)
+        )
+    }
+    Canvas(modifier = Modifier.fillMaxSize().zIndex(45f)) {
+        val p = progress.value
+        val w = size.width
+        val h = size.height
+        val count = 26
+        val alpha = (1f - (p - 0.55f).coerceAtLeast(0f) / 0.45f).coerceIn(0f, 1f)
+        for (i in 0 until count) {
+            val seed = (i * 73 + triggerTick * 17) % 100
+            val startX = w * (0.12f + 0.76f * (seed / 100f))
+            val driftX = ((i % 2 * 2 - 1) * (24f + (i % 5) * 18f)) * p
+            val y = (-24f + (h * (0.36f + (i % 4) * 0.14f) * p) + 120f * p * p)
+            val r = (4f + (i % 3) * 2.2f).dp.toPx()
+            val col = colors[i % colors.size].copy(alpha = alpha)
+            if (i % 3 == 0) {
+                drawCircle(color = col, radius = r * 0.55f, center = Offset(startX + driftX, y))
+            } else {
+                drawRect(
+                    color = col,
+                    topLeft = Offset(startX + driftX - r * 0.5f, y - r * 0.35f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.1f, r * 0.55f)
+                )
+            }
+        }
+    }
+}
+
+
+
+internal fun solitaireTooltipEnterSpec() = spring<Float>(dampingRatio = 0.68f, stiffness = 460f)
+
+internal fun solitaireTooltipExitSpec() = tween<Float>(
+    durationMillis = 110,
+    easing = androidx.compose.animation.core.FastOutLinearInEasing
+)
+
+@Composable
+internal fun SolitaireAnchoredTooltipMotion(
+    visible: Boolean,
+    progress: Float,
+    pivotFractionX: Float,
+    belowAnchor: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val slidePx = with(density) { 6.dp.toPx() }
+    val clamped = progress.coerceIn(0f, 1f)
+    val startScale = if (visible) 0.82f else 0.90f
+    val tipScale = startScale + (1f - startScale) * progress
+    val shiftMag = (1f - clamped) * (if (visible) slidePx else slidePx * 0.67f)
+    Box(
+        modifier = modifier.graphicsLayer {
+            scaleX = tipScale
+            scaleY = tipScale
+            alpha = clamped
+            translationY = if (belowAnchor) -shiftMag else shiftMag
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                pivotFractionX = pivotFractionX,
+                pivotFractionY = if (belowAnchor) 0f else 1f
+            )
+        }
+    ) {
+        content()
+    }
+}

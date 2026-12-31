@@ -651,6 +651,11 @@ object SolitaireRoguelikeEngine {
         return true
     }
 
+    fun nextReshuffleCost(state: RunState): Int {
+        if (!state.limitReshuffles) return 0
+        return (state.reshufflesUsedThisStage - 1).coerceAtLeast(0)
+    }
+
     fun drawCard(state: RunState): RunState {
         if (state.phase != Phase.PLAYING) return state
         return if (state.stock.isNotEmpty()) {
@@ -660,14 +665,14 @@ object SolitaireRoguelikeEngine {
                 waste = state.waste + top
             )
         } else if (state.waste.isNotEmpty()) {
-            val requiresCoin = state.limitReshuffles && state.reshufflesUsedThisStage >= 2
-            if (requiresCoin && state.coins < 1) return state
+            val reshuffleCost = nextReshuffleCost(state)
+            if (reshuffleCost > 0 && state.coins < reshuffleCost) return state
             val recycled = state.waste.reversed().map { it.copy(faceUp = false) }
             val top = recycled.last().copy(faceUp = true)
             state.copy(
                 stock = recycled.dropLast(1),
                 waste = listOf(top),
-                coins = if (requiresCoin) state.coins - 1 else state.coins,
+                coins = state.coins - reshuffleCost,
                 reshufflesUsedThisStage = state.reshufflesUsedThisStage + 1
             )
         } else {
@@ -1131,8 +1136,12 @@ object SolitaireRoguelikeEngine {
                 triggered.add(PerkId.NO_BLACK_BONUS)
             }
             if (PerkId.RAINBOW_MULT in state.perks && chain.size >= 3) {
-                val alternating = (0 until chain.lastIndex).all { chain[it].isRed != chain[it + 1].isRed }
-                if (alternating) {
+                val rhythmMatched = if (state.kingChallenge == KingChallenge.SAME_COLOR_OATH) {
+                    (0 until chain.lastIndex).all { chain[it].isRed == chain[it + 1].isRed }
+                } else {
+                    (0 until chain.lastIndex).all { chain[it].isRed != chain[it + 1].isRed }
+                }
+                if (rhythmMatched) {
                     xMult *= 1.35
                     triggered.add(PerkId.RAINBOW_MULT)
                 }
@@ -1227,24 +1236,51 @@ object SolitaireRoguelikeEngine {
                         1 -> {
                             if (PerkId.RANK_A_CHIPS in state.perks) { chips += 24.0; triggered.add(PerkId.RANK_A_CHIPS) }
                             if (PerkId.ACE_GOLD in state.perks) { bonusCoins += 1; triggered.add(PerkId.ACE_GOLD) }
+                            if (PerkId.ACE_COLLECTOR in state.perks) { triggered.add(PerkId.ACE_COLLECTOR) }
                         }
-                        2 -> if (PerkId.RANK_2_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_2_CHIPS) }
-                        3 -> if (PerkId.RANK_3_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_3_CHIPS) }
-                        4 -> if (PerkId.RANK_4_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_4_CHIPS) }
-                        5 -> if (PerkId.RANK_5_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_5_CHIPS) }
-                        6 -> if (PerkId.RANK_6_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_6_CHIPS) }
+                        2 -> {
+                            if (PerkId.RANK_2_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_2_CHIPS) }
+                            if (PerkId.TWO_GROWER in state.perks) { triggered.add(PerkId.TWO_GROWER) }
+                        }
+                        3 -> {
+                            if (PerkId.RANK_3_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_3_CHIPS) }
+                            if (PerkId.THREE_GROWER in state.perks) { triggered.add(PerkId.THREE_GROWER) }
+                        }
+                        4 -> {
+                            if (PerkId.RANK_4_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_4_CHIPS) }
+                            if (PerkId.FOUR_GROWER in state.perks) { triggered.add(PerkId.FOUR_GROWER) }
+                        }
+                        5 -> {
+                            if (PerkId.RANK_5_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_5_CHIPS) }
+                            if (PerkId.FIVE_GROWER in state.perks) { triggered.add(PerkId.FIVE_GROWER) }
+                        }
+                        6 -> {
+                            if (PerkId.RANK_6_CHIPS in state.perks) { chips += 20.0; triggered.add(PerkId.RANK_6_CHIPS) }
+                            if (PerkId.SIX_GROWER in state.perks) { triggered.add(PerkId.SIX_GROWER) }
+                        }
                         7 -> {
                             if (PerkId.RANK_7_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_7_CHIPS) }
                             if (PerkId.SEVEN_MULT in state.perks) { flatMult += 0.5; triggered.add(PerkId.SEVEN_MULT) }
                             if (PerkId.SEVEN_GOLD in state.perks) { bonusCoins += 1; triggered.add(PerkId.SEVEN_GOLD) }
+                            if (PerkId.SEVEN_WONDERS in state.perks) { triggered.add(PerkId.SEVEN_WONDERS) }
                         }
-                        8 -> if (PerkId.RANK_8_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_8_CHIPS) }
-                        9 -> if (PerkId.RANK_9_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_9_CHIPS) }
+                        8 -> {
+                            if (PerkId.RANK_8_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_8_CHIPS) }
+                            if (PerkId.EIGHT_GROWER in state.perks) { triggered.add(PerkId.EIGHT_GROWER) }
+                        }
+                        9 -> {
+                            if (PerkId.RANK_9_CHIPS in state.perks) { chips += 22.0; triggered.add(PerkId.RANK_9_CHIPS) }
+                            if (PerkId.NINE_GROWER in state.perks) { triggered.add(PerkId.NINE_GROWER) }
+                        }
                         10 -> {
                             if (PerkId.RANK_10_CHIPS in state.perks) { chips += 24.0; triggered.add(PerkId.RANK_10_CHIPS) }
                             if (PerkId.TEN_MULT in state.perks) { flatMult += 0.35; triggered.add(PerkId.TEN_MULT) }
+                            if (PerkId.TEN_GROWER in state.perks) { triggered.add(PerkId.TEN_GROWER) }
                         }
                         13 -> if (PerkId.RANK_K_CHIPS in state.perks) { chips += 28.0; triggered.add(PerkId.RANK_K_CHIPS) }
+                    }
+                    if (PerkId.FACE_GROWER in state.perks && card.rank in 11..13) {
+                        triggered.add(PerkId.FACE_GROWER)
                     }
                     // Group rank perks
                     if (PerkId.LOW_CARD_POWER in state.perks && card.rank in 1..4) {
@@ -1301,6 +1337,9 @@ object SolitaireRoguelikeEngine {
             bonusCoins += spadeCount / 2; triggered.add(PerkId.SPADE_GOLD)
         }
 
+        if (PerkId.COMBO_GROWER in state.perks && maxLen >= 4) {
+            triggered.add(PerkId.COMBO_GROWER)
+        }
         val heightBonusChips = chains.sumOf { heightBonusForLength(it.size) }
         totalChips += heightBonusChips
 
@@ -1754,7 +1793,7 @@ object SolitaireRoguelikeEngine {
      */
     fun hasAnyValidMove(state: RunState): Boolean {
         if (state.stock.isNotEmpty()) return true
-        val canRecycle = state.waste.isNotEmpty() && (!state.limitReshuffles || state.reshufflesUsedThisStage < 2 || state.coins >= 1)
+        val canRecycle = state.waste.isNotEmpty() && state.coins >= nextReshuffleCost(state)
         if (canRecycle) return true
 
         val wasteCard = state.waste.lastOrNull()
@@ -1768,7 +1807,7 @@ object SolitaireRoguelikeEngine {
             if (srcCol == state.lockedColumnIndex) continue
             val col = state.tableau[srcCol]
             for (r in col.indices) {
-                if (!isMovableStack(col, r, state.perks)) continue
+                if (!isMovableStack(col, r, state.perks, state.kingChallenge)) continue
                 val card = col[r]
                 for (dstCol in state.tableau.indices) {
                     if (dstCol == srcCol || dstCol == state.lockedColumnIndex) continue
@@ -1811,7 +1850,7 @@ object SolitaireRoguelikeEngine {
             if (srcCol == state.lockedColumnIndex) continue
             val col = state.tableau[srcCol]
             for (r in col.indices) {
-                if (!isMovableStack(col, r, state.perks)) continue
+                if (!isMovableStack(col, r, state.perks, state.kingChallenge)) continue
                 val moving = col[r]
                 val exposesFaceDown = r > 0 && !col[r - 1].faceUp
                 val emptiesCol = r == 0
@@ -2062,6 +2101,14 @@ object SolitaireRoguelikeEngine {
             v >= 10_000.0 -> String.format(java.util.Locale.US, "%.2fk", score / 1_000.0)
             else -> String.format(java.util.Locale.US, "%,d", score.roundToLong())
         }
+    }
+
+    fun formatMult(mult: Double): String {
+        val v = abs(mult)
+        if (v >= 10_000.0) return formatScore(mult)
+        val rounded = (mult * 100.0).roundToLong() / 100.0
+        val raw = String.format(java.util.Locale.US, "%.2f", rounded)
+        return raw.trimEnd('0').trimEnd('.')
     }
 
     fun encodeRun(state: RunState): String = json.encodeToString(state)
