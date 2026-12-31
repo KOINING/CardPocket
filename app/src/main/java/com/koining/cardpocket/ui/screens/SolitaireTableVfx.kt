@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -283,6 +290,7 @@ internal fun SolitaireTableEvalController(
     fastMode: Boolean,
     reduceMotion: Boolean,
     isEvalFastHeld: Boolean,
+    skippedEvalTick: Int = -1,
     perkCentersInTable: Map<SolitaireRoguelikeEngine.PerkId, Offset>,
     formulaTargetInTable: Offset,
     onPlaySfx: (SolitaireSfx, Float) -> Unit,
@@ -312,11 +320,25 @@ internal fun SolitaireTableEvalController(
     val density = LocalDensity.current
     val currentFastHeld by rememberUpdatedState(isEvalFastHeld)
 
-    LaunchedEffect(evalPlayback?.tick) {
+    LaunchedEffect(evalPlayback?.tick, skippedEvalTick) {
         val snap = evalPlayback ?: return@LaunchedEffect
+        if (skippedEvalTick == snap.tick) {
+            onSetActiveCard(null, null, EvalMetricColor.CHIPS)
+            onSetActivePerk(null, null, EvalMetricColor.MULT)
+            onSetScorePopup(null)
+            onClearFastHeld()
+            onSetEvalRunning(false)
+            return@LaunchedEffect
+        }
         val steps = snap.steps
-        if (steps.isEmpty()) return@LaunchedEffect
+        if (steps.isEmpty()) {
+            onSetEvalRunning(true)
+            delay(16L)
+            onSetEvalRunning(false)
+            return@LaunchedEffect
+        }
         onSetEvalRunning(true)
+        try {
         onSetActiveCard(null, null, EvalMetricColor.CHIPS)
         onSetActivePerk(null, null, EvalMetricColor.MULT)
         onSetScorePopup(null)
@@ -509,11 +531,13 @@ internal fun SolitaireTableEvalController(
             }
         }
 
-        onSetActiveCard(null, null, EvalMetricColor.CHIPS)
-        onSetActivePerk(null, null, EvalMetricColor.MULT)
-        onSetScorePopup(null)
-        onClearFastHeld()
-        onSetEvalRunning(false)
+        } finally {
+            onSetActiveCard(null, null, EvalMetricColor.CHIPS)
+            onSetActivePerk(null, null, EvalMetricColor.MULT)
+            onSetScorePopup(null)
+            onClearFastHeld()
+            onSetEvalRunning(false)
+        }
     }
 }
 
@@ -522,9 +546,11 @@ internal fun SolitaireTotemRippleWatcher(
     lastItemCast: Triple<SolitaireRoguelikeEngine.PowerItemType, Int, Int>?,
     itemCardBoundsInRoot: Map<Int, androidx.compose.ui.geometry.Rect>,
     tableOriginInRoot: Offset,
+    reduceMotion: Boolean = false,
     onRipple: (SolitaireTotemRipple) -> Unit
 ) {
-    LaunchedEffect(lastItemCast?.third) {
+    LaunchedEffect(lastItemCast?.third, reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
         val cast = lastItemCast ?: return@LaunchedEffect
         if (cast.first.name.startsWith("TOTEM_")) {
             val bounds = itemCardBoundsInRoot[cast.second] ?: return@LaunchedEffect
@@ -869,8 +895,14 @@ internal fun SolitaireCardMicroPhysicsEffect(
     flipY: Animatable<Float, *>
 ) {
     val density = LocalDensity.current
-    LaunchedEffect(cardId, faceUp) {
+    LaunchedEffect(cardId, faceUp, reduceMotion) {
         if (justFlipped) {
+            if (reduceMotion) {
+                flyRot.snapTo(0f)
+                flyScale.snapTo(1f)
+                flipY.snapTo(0f)
+                return@LaunchedEffect
+            }
             flyRot.snapTo(-5f)
             flyScale.snapTo(0.90f)
             launch {
@@ -941,54 +973,55 @@ internal fun SolitaireStageOrBossBadge(
 internal fun SolitairePerkCapacityPill(
     current: Int,
     max: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 10.5.sp
 ) {
     val full = current >= max
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(if (full) Color(0xFF991B1B).copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.52f))
-            .border(
-                width = 0.8.dp,
-                color = if (full) SolitaireGlowYellow else Color.White.copy(alpha = 0.34f),
-                shape = CircleShape
+    val label = buildAnnotatedString {
+        if (full) {
+            withStyle(
+                SpanStyle(
+                    color = SolitaireGlowYellow.copy(alpha = 0.88f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fontSize * 0.88f
+                )
+            ) {
+                append("已满 ")
+            }
+        }
+        withStyle(
+            SpanStyle(
+                color = if (full) SolitaireGlowYellow else Color.White,
+                fontWeight = FontWeight.Black
             )
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = if (full) "满 $current/$max" else "$current/$max",
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Black,
-            color = if (full) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
-            maxLines = 1,
-            softWrap = false
-        )
+        ) {
+            append("$current")
+        }
+        withStyle(
+            SpanStyle(
+                color = if (full) SolitaireGlowYellow.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.56f),
+                fontWeight = FontWeight.SemiBold
+            )
+        ) {
+            append("/$max")
+        }
     }
-}
-
-@Composable
-internal fun SolitaireHeldItemCountPill(
-    totalCount: Int,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.50f))
-            .border(0.7.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-            .padding(horizontal = 5.5.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = if (totalCount > 0) "道具 ×$totalCount" else "道具 0",
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (totalCount > 0) SolitaireGlowYellow else Color.White.copy(alpha = 0.65f),
-            maxLines = 1,
-            softWrap = false
-        )
-    }
+    Text(
+        text = label,
+        modifier = modifier.padding(horizontal = 2.dp),
+        fontSize = fontSize,
+        lineHeight = fontSize,
+        style = TextStyle(
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            shadow = Shadow(
+                color = Color.Black.copy(alpha = 0.65f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 3f
+            )
+        ),
+        maxLines = 1,
+        softWrap = false
+    )
 }
 
 @Composable
@@ -1237,4 +1270,203 @@ internal fun SolitairePaidActionDecksRow(
                 }
             }
 
+}
+
+
+internal fun scoreTierColor(score: Double): Color = when {
+    score >= 10_000_000.0 -> Color(0xFFF5D0FE) // Scientific eXX prismatic violet-gold
+    score >= 1_000_000.0 -> Color(0xFFFDBA74)  // Million radiant ember-orange
+    score >= 10_000.0 -> Color(0xFFFDE68A)     // 10k+ warm champagne gold
+    else -> Color.White
+}
+
+@Composable
+internal fun SolitaireTargetProgressStrip(
+    currentScore: Double,
+    previewScore: Double,
+    targetScore: Double,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val safeTarget = targetScore.coerceAtLeast(1.0)
+    val baseRatio = (currentScore / safeTarget).toFloat().coerceIn(0f, 1f)
+    val projectedTotal = currentScore + previewScore
+    val previewRatio = (projectedTotal / safeTarget).toFloat().coerceIn(0f, 1f)
+    val effectiveOverkillScore = maxOf(currentScore, if (previewScore > 0.0) projectedTotal else currentScore)
+    val overkillMult = if (effectiveOverkillScore >= safeTarget * 2.0) {
+        (effectiveOverkillScore / safeTarget).toInt().coerceAtLeast(2)
+    } else 0
+    val isOverkill = overkillMult >= 2
+    val animBase by animateFloatAsState(
+        targetValue = baseRatio,
+        animationSpec = tween(if (reduceMotion) 0 else 280),
+        label = "target_base_ratio"
+    )
+    val animPreview by animateFloatAsState(
+        targetValue = previewRatio,
+        animationSpec = tween(if (reduceMotion) 0 else 220),
+        label = "target_preview_ratio"
+    )
+    val tremorX = remember { Animatable(0f) }
+    LaunchedEffect(overkillMult, reduceMotion) {
+        if (isOverkill && !reduceMotion) {
+            repeat(4) { i ->
+                tremorX.animateTo(if (i % 2 == 0) 3.5f else -3.5f, tween(34))
+            }
+            tremorX.animateTo(0f, tween(50))
+        } else {
+            tremorX.snapTo(0f)
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .graphicsLayer { translationX = tremorX.value },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(if (isOverkill) 5.5.dp else 4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.Black.copy(alpha = 0.28f))
+        ) {
+            if (animPreview > animBase) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animPreview)
+                        .fillMaxHeight()
+                        .background(
+                            if (isOverkill) Color(0xFFF59E0B).copy(alpha = 0.55f)
+                            else SolitaireGlowYellow.copy(alpha = 0.36f)
+                        )
+                )
+            }
+            if (animBase > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animBase)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = if (isOverkill) {
+                                    listOf(Color(0xFFF59E0B), Color(0xFFFDE047), Color(0xFFF97316))
+                                } else {
+                                    listOf(Color(0xFF34D399), SolitaireGlowYellow)
+                                }
+                            )
+                        )
+                )
+            }
+        }
+        if (isOverkill) {
+            // Angled royal diamond-crest stamp (non-capsule)
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { rotationZ = -3f }
+                    .background(
+                        Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFD97706))),
+                        RoundedCornerShape(3.dp)
+                    )
+                    .border(0.9.dp, Color(0xFFFEF08A), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "◆ 过杀 ×$overkillMult",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFFFFBEB),
+                    letterSpacing = 0.4.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SolitaireColumnDropRibbon(
+    projectedChainLen: Int,
+    crossesTier: Boolean,
+    tierBadge: String?,
+    isHovered: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = when {
+        crossesTier -> Color(0xFFB45309)
+        isHovered -> Color(0xFF0F172A)
+        else -> Color(0xD8111827)
+    }
+    val borderColor = when {
+        crossesTier -> Color(0xFFFEF08A)
+        isHovered -> SolitaireGlowYellow
+        else -> SolitaireGlowYellow.copy(alpha = 0.62f)
+    }
+    val label = if (crossesTier && tierBadge != null) "▲$tierBadge" else "连$projectedChainLen"
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .background(bgColor, RoundedCornerShape(3.dp))
+                .border(if (crossesTier || isHovered) 1.dp else 0.7.dp, borderColor, RoundedCornerShape(3.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 8.5.sp,
+                lineHeight = 9.5.sp,
+                fontWeight = FontWeight.Black,
+                color = if (crossesTier) Color(0xFFFFFBEB) else SolitaireGlowYellow,
+                maxLines = 1
+            )
+        }
+        Canvas(modifier = Modifier.size(width = 7.dp, height = 4.dp)) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width * 0.5f, size.height)
+                close()
+            }
+            drawPath(path, color = borderColor)
+        }
+    }
+}
+
+@Composable
+internal fun SolitaireCardFoilSheenOverlay(
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    if (progress <= 0.01f || progress >= 0.99f) return
+    Canvas(modifier = modifier.clip(RoundedCornerShape(8.dp))) {
+        val bandW = size.width * 0.42f
+        val startX = -bandW + (size.width + bandW * 2.2f) * progress
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(startX, 0f)
+            lineTo(startX + bandW, 0f)
+            lineTo(startX + bandW * 0.45f, size.height)
+            lineTo(startX - bandW * 0.55f, size.height)
+            close()
+        }
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color(0xCCFFFBEB),
+                    Color(0x99FDE047),
+                    Color.Transparent
+                ),
+                startX = startX - bandW * 0.55f,
+                endX = startX + bandW
+            )
+        )
+    }
 }

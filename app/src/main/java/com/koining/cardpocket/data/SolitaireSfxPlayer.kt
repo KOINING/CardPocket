@@ -33,14 +33,22 @@ internal class SolitaireSfxPlayer {
     @Volatile
     var enabled: Boolean = true
 
+    @Volatile
+    private var released: Boolean = false
+
     private val cache = mutableMapOf<SolitaireSfx, ShortArray>()
     private val activeTrackSlots = Semaphore(6)
     private val executor = Executors.newFixedThreadPool(6) { r ->
         Thread(r, "SolitaireSfxPool").apply { isDaemon = true }
     }
 
+    fun release() {
+        released = true
+        runCatching { executor.shutdownNow() }
+    }
+
     fun play(sfx: SolitaireSfx, pitch: Float = 1f) {
-        if (!enabled) return
+        if (!enabled || released) return
         if (!activeTrackSlots.tryAcquire()) return
         val clampedPitch = pitch.coerceIn(0.5f, 2.0f)
         val submitted = runCatching {
@@ -71,9 +79,11 @@ internal class SolitaireSfxPlayer {
                             .build()
 
                         try {
-                            track.write(pcm, 0, pcm.size)
+                            if (track.state != AudioTrack.STATE_INITIALIZED) return@runCatching
+                            val written = track.write(pcm, 0, pcm.size)
+                            if (written <= 0) return@runCatching
                             track.play()
-                            val durationMs = (pcm.size * 1000L / effectiveRate) + 40L
+                            val durationMs = (pcm.size * 1000L / effectiveRate) + 60L
                             Thread.sleep(durationMs)
                         } finally {
                             runCatching { track.stop() }

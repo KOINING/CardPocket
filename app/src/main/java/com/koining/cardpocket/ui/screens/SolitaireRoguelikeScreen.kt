@@ -176,6 +176,12 @@ private fun profileMetaKey(slot: Int): String =
 
 private fun profileRunKey(slot: Int): String =
     if (slot <= 1) KEY_SOLITAIRE_RUN else "${KEY_SOLITAIRE_RUN}_p$slot"
+
+private fun profileClassicStatsKey(slot: Int): String =
+    if (slot <= 1) KEY_CLASSIC_SOLITAIRE_STATS else "${KEY_CLASSIC_SOLITAIRE_STATS}_p$slot"
+
+private fun profileClassicStateKey(slot: Int): String =
+    if (slot <= 1) KEY_CLASSIC_SOLITAIRE_STATE else "${KEY_CLASSIC_SOLITAIRE_STATE}_p$slot"
 internal const val KEY_SOLITAIRE_FAST_MODE = "solitaire_roguelike_fast_mode"
 internal const val KEY_SOLITAIRE_REDUCED_VFX = "solitaire_roguelike_reduced_vfx"
 internal const val KEY_SOLITAIRE_TABLE_THEME = "solitaire_roguelike_table_theme"
@@ -268,18 +274,19 @@ internal fun SolitaireRoguelikeScreen(
         mutableStateOf(saved != null && saved.phase != SolitaireRoguelikeEngine.Phase.GAME_OVER)
     }
     var classicStats by remember {
-        mutableStateOf(ClassicSolitaireEngine.decodeStats(prefs.getString(KEY_CLASSIC_SOLITAIRE_STATS, null)))
+        mutableStateOf(ClassicSolitaireEngine.decodeStats(prefs.getString(profileClassicStatsKey(activeProfileSlot), null)))
     }
     var classicState by remember {
-        val saved = ClassicSolitaireEngine.decodeState(prefs.getString(KEY_CLASSIC_SOLITAIRE_STATE, null))
+        val saved = ClassicSolitaireEngine.decodeState(prefs.getString(profileClassicStateKey(activeProfileSlot), null))
         mutableStateOf(saved ?: ClassicSolitaireEngine.newGame(drawCount = 1))
     }
     var classicUndoStack by remember { mutableStateOf<List<ClassicSolitaireEngine.State>>(emptyList()) }
     fun persistClassicState(next: ClassicSolitaireEngine.State) {
-        prefs.edit().putString(KEY_CLASSIC_SOLITAIRE_STATE, ClassicSolitaireEngine.encodeState(next)).apply()
+        prefs.edit().putString(profileClassicStateKey(activeProfileSlot), ClassicSolitaireEngine.encodeState(next)).apply()
     }
     fun persistClassicStats(next: ClassicSolitaireEngine.Stats) {
-        prefs.edit().putString(KEY_CLASSIC_SOLITAIRE_STATS, ClassicSolitaireEngine.encodeStats(next)).apply()
+        prefs.edit().putString(profileClassicStatsKey(activeProfileSlot), ClassicSolitaireEngine.encodeStats(next)).apply()
+        profileVersion++
     }
 
     var route by rememberSaveable { mutableStateOf(SolitaireRoute.LOBBY) }
@@ -373,7 +380,12 @@ internal fun SolitaireRoguelikeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> runCatching { bgmPlayer.setPaused(true) }
+                Lifecycle.Event.ON_PAUSE -> {
+                    runCatching { bgmPlayer.setPaused(true) }
+                    if (route == SolitaireRoute.CLASSIC) {
+                        runCatching { persistClassicState(classicState) }
+                    }
+                }
                 Lifecycle.Event.ON_RESUME -> runCatching { bgmPlayer.setPaused(false) }
                 else -> Unit
             }
@@ -381,15 +393,21 @@ internal fun SolitaireRoguelikeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            if (route == SolitaireRoute.CLASSIC) {
+                runCatching { persistClassicState(classicState) }
+            }
             runCatching { bgmPlayer.stop() }
         }
     }
     var sfxEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_SFX_ENABLED, true)) }
     val sfxPlayer = remember { SolitaireSfxPlayer() }
+    DisposableEffect(sfxPlayer) {
+        onDispose { runCatching { sfxPlayer.release() } }
+    }
     LaunchedEffect(sfxEnabled) {
         sfxPlayer.enabled = sfxEnabled
     }
-    var limitReshuffles by rememberSaveable { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_LIMIT_RESHUFFLE, false)) }
+    var limitReshuffles by rememberSaveable { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_LIMIT_RESHUFFLE, true)) }
     var showRestartConfirm by remember { mutableStateOf(false) }
     var showRedrawConfirm by remember { mutableStateOf(false) }
     var inspectedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
@@ -407,6 +425,13 @@ internal fun SolitaireRoguelikeScreen(
             scoreStepSequence = null
             evalPlayback = null
             pendingPhaseRoute = null
+            showScoreDetail = false
+            showStageInfo = false
+            showDeckViewer = false
+            showRestartConfirm = false
+            showRedrawConfirm = false
+            inspectedPerk = null
+            inspectedShopOfferId = null
         }
     }
     val cardPositions = remember { mutableMapOf<Int, Offset>() }
@@ -432,16 +457,20 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
     var newlyUnlockedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
-    var recentlyDiscoveredPerks by remember {
-        val raw = prefs.getString(KEY_SOLITAIRE_RECENT_PERKS, "") ?: ""
-        val parsed = raw.split(",").mapNotNull { name ->
+    fun recentPerksKey(slot: Int): String = "${KEY_SOLITAIRE_RECENT_PERKS}_slot_$slot"
+    fun loadRecentPerks(slot: Int): Set<SolitaireRoguelikeEngine.PerkId> {
+        val raw = prefs.getString(recentPerksKey(slot), null)
+            ?: if (slot == 1) prefs.getString(KEY_SOLITAIRE_RECENT_PERKS, "") ?: "" else ""
+        return raw.split(",").mapNotNull { name ->
             SolitaireRoguelikeEngine.PerkId.entries.firstOrNull { it.name == name }
         }.toSet()
-        mutableStateOf(parsed)
+    }
+    var recentlyDiscoveredPerks by remember {
+        mutableStateOf(loadRecentPerks(activeProfileSlot))
     }
     fun updateRecentlyDiscovered(next: Set<SolitaireRoguelikeEngine.PerkId>) {
         recentlyDiscoveredPerks = next
-        prefs.edit().putString(KEY_SOLITAIRE_RECENT_PERKS, next.joinToString(",") { it.name }).apply()
+        prefs.edit().putString(recentPerksKey(activeProfileSlot), next.joinToString(",") { it.name }).apply()
     }
     LaunchedEffect(newlyUnlockedPerk) {
         if (newlyUnlockedPerk != null) {
@@ -501,6 +530,15 @@ internal fun SolitaireRoguelikeScreen(
         hasActiveSavedRun = loadedRun != null && loadedRun.phase != SolitaireRoguelikeEngine.Phase.GAME_OVER
         undoStack = emptyList()
         selection = null
+        selectedHoldIndex = null
+        recentlyDiscoveredPerks = loadRecentPerks(safeSlot)
+        classicStats = ClassicSolitaireEngine.decodeStats(
+            prefs.getString(profileClassicStatsKey(safeSlot), null)
+        )
+        classicState = ClassicSolitaireEngine.decodeState(
+            prefs.getString(profileClassicStateKey(safeSlot), null)
+        ) ?: ClassicSolitaireEngine.newGame(drawCount = 1)
+        classicUndoStack = emptyList()
         profileVersion++
     }
 
@@ -509,14 +547,22 @@ internal fun SolitaireRoguelikeScreen(
         prefs.edit()
             .remove(profileMetaKey(safeSlot))
             .remove(profileRunKey(safeSlot))
+            .remove(recentPerksKey(safeSlot))
+            .remove(profileClassicStatsKey(safeSlot))
+            .remove(profileClassicStateKey(safeSlot))
             .apply()
         if (safeSlot == activeProfileSlot) {
             val freshMeta = SolitaireRoguelikeEngine.MetaProgress()
             meta = freshMeta
             run = SolitaireRoguelikeEngine.newRun(meta = freshMeta)
+            classicStats = ClassicSolitaireEngine.Stats()
+            classicState = ClassicSolitaireEngine.newGame(drawCount = 1)
+            classicUndoStack = emptyList()
             hasActiveSavedRun = false
             undoStack = emptyList()
             selection = null
+            selectedHoldIndex = null
+            recentlyDiscoveredPerks = emptySet()
         }
         profileVersion++
     }
@@ -528,12 +574,20 @@ internal fun SolitaireRoguelikeScreen(
         } else {
             SolitaireRoguelikeEngine.decodeMeta(prefs.getString(profileMetaKey(safeSlot), null))
         }
-        val updated = base.copy(discoveredPerks = SolitaireRoguelikeEngine.PerkId.entries.toSet())
+        val slotRun = if (safeSlot == activeProfileSlot) {
+            run
+        } else {
+            SolitaireRoguelikeEngine.decodeRun(prefs.getString(profileRunKey(safeSlot), null))
+                ?: SolitaireRoguelikeEngine.RunState()
+        }
+        val withAllPerks = base.copy(discoveredPerks = SolitaireRoguelikeEngine.PerkId.entries.toSet())
+        val (updated, newlyAch) = SolitaireRoguelikeEngine.applyAchievementRewards(slotRun, withAllPerks)
         prefs.edit()
             .putString(profileMetaKey(safeSlot), SolitaireRoguelikeEngine.encodeMeta(updated))
             .apply()
         if (safeSlot == activeProfileSlot) {
             meta = updated
+            notifyAchievements(newlyAch)
         }
         profileVersion++
     }
@@ -552,10 +606,11 @@ internal fun SolitaireRoguelikeScreen(
             meta = meta,
             deck = deck,
             isDaily = isDaily,
-            limitReshuffles = if (isDaily) false else limitReshuffles
+            limitReshuffles = if (isDaily) true else limitReshuffles
         )
         undoStack = emptyList()
         selection = null
+        selectedHoldIndex = null
         showPauseMenu = false
         lastScorePopup = null
         scoreStepSequence = null
@@ -588,11 +643,15 @@ internal fun SolitaireRoguelikeScreen(
             showGlossary -> showGlossary = false
             showRules -> showRules = false
             showPauseMenu -> showPauseMenu = false
+            route == SolitaireRoute.COLLECTION -> route = SolitaireRoute.LOBBY
             route == SolitaireRoute.SOLIDEX || route == SolitaireRoute.UPGRADES || route == SolitaireRoute.ACHIEVEMENTS -> route = previousRoute
             route == SolitaireRoute.SETUP -> route = SolitaireRoute.LOBBY
             route == SolitaireRoute.CLASSIC -> route = SolitaireRoute.LOBBY
             route == SolitaireRoute.TABLE -> showPauseMenu = true
-            route == SolitaireRoute.STAGE_CLEAR -> route = SolitaireRoute.SHOP
+            route == SolitaireRoute.STAGE_CLEAR -> {
+                val mustChooseHonor = run.honorCleared18 && !run.isEndless && run.lastStageReward?.stage == 18
+                if (!mustChooseHonor) route = SolitaireRoute.SHOP
+            }
             route == SolitaireRoute.SHOP -> route = SolitaireRoute.LOBBY
             route == SolitaireRoute.GAME_OVER -> route = SolitaireRoute.LOBBY
             else -> onBack()
@@ -626,9 +685,12 @@ internal fun SolitaireRoguelikeScreen(
                         savedStage = run.stage,
                         savedCoins = run.coins,
                         onContinue = {
-                            route = when (run.phase) {
-                                SolitaireRoguelikeEngine.Phase.SHOP -> SolitaireRoute.SHOP
-                                SolitaireRoguelikeEngine.Phase.GAME_OVER -> SolitaireRoute.GAME_OVER
+                            route = when {
+                                run.phase == SolitaireRoguelikeEngine.Phase.SHOP &&
+                                    run.honorCleared18 && !run.isEndless && run.lastStageReward?.stage == 18 ->
+                                    SolitaireRoute.STAGE_CLEAR
+                                run.phase == SolitaireRoguelikeEngine.Phase.SHOP -> SolitaireRoute.SHOP
+                                run.phase == SolitaireRoguelikeEngine.Phase.GAME_OVER -> SolitaireRoute.GAME_OVER
                                 else -> SolitaireRoute.TABLE
                             }
                         },
@@ -716,7 +778,10 @@ internal fun SolitaireRoguelikeScreen(
                                 notifyAchievements(newlyUnlocked)
                             }
                         },
-                        onBack = { route = SolitaireRoute.LOBBY },
+                        onBack = {
+                            persistClassicState(classicState)
+                            route = SolitaireRoute.LOBBY
+                        },
                         onPlaySfx = { sfx -> sfxPlayer.play(sfx) },
                         onTickSecond = {
                             classicState = classicState.copy(elapsedSec = classicState.elapsedSec + 1)
@@ -763,7 +828,7 @@ internal fun SolitaireRoguelikeScreen(
                                 markGuideDone(SolitaireGuideStep.DRAW)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(if (wasEmpty) SolitaireSfx.SHUFFLE else SolitaireSfx.DEAL)
-                                pushUndo(run)
+                                undoStack = emptyList()
                                 selection = null
                                 run = next
                                 persistRun(next)
@@ -881,7 +946,11 @@ internal fun SolitaireRoguelikeScreen(
                             if (res != null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 sfxPlayer.play(if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) SolitaireSfx.SHUFFLE else SolitaireSfx.ITEM)
-                                pushUndo(run)
+                                if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) {
+                                    undoStack = emptyList()
+                                } else {
+                                    pushUndo(run)
+                                }
                                 if (targetCardId != null) {
                                     itemCastTick++
                                     lastItemCast = Triple(item, targetCardId, itemCastTick)
@@ -912,7 +981,11 @@ internal fun SolitaireRoguelikeScreen(
                             if (res != null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 sfxPlayer.play(if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) SolitaireSfx.SHUFFLE else SolitaireSfx.ITEM)
-                                pushUndo(run)
+                                if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) {
+                                    undoStack = emptyList()
+                                } else {
+                                    pushUndo(run)
+                                }
                                 if (targetCardId != null) {
                                     itemCastTick++
                                     lastItemCast = Triple(item, targetCardId, itemCastTick)
@@ -939,7 +1012,7 @@ internal fun SolitaireRoguelikeScreen(
                         },
                         onSellPerk = { perk ->
                             val refund = (perk.cost / 2).coerceAtLeast(2)
-                            val sold = SolitaireRoguelikeEngine.sellPerk(run, perk)
+                            val sold = SolitaireRoguelikeEngine.sellPerk(run, perk, meta)
                             if (sold != null) {
                                 pushUndo(run)
                                 sfxPlayer.play(SolitaireSfx.SELL)
@@ -957,6 +1030,7 @@ internal fun SolitaireRoguelikeScreen(
                                 run = prev
                                 undoStack = undoStack.dropLast(1)
                                 selection = null
+                                selectedHoldIndex = null
                                 persistRun(prev)
                             }
                         },
@@ -1010,6 +1084,7 @@ internal fun SolitaireRoguelikeScreen(
                                 meta = dailyMeta
                                 undoStack = emptyList()
                                 selection = null
+                                selectedHoldIndex = null
                                 persistRun(nextRun)
                                 persistMeta(dailyMeta)
                                 notifyAchievements(newlyUnlocked)
@@ -1038,6 +1113,7 @@ internal fun SolitaireRoguelikeScreen(
                                 meta = nextMeta
                                 undoStack = emptyList()
                                 selection = null
+                                selectedHoldIndex = null
                                 persistRun(redrawn)
                                 persistMeta(nextMeta)
                                 if (redrawn.phase == SolitaireRoguelikeEngine.Phase.GAME_OVER) {
@@ -1140,6 +1216,7 @@ internal fun SolitaireRoguelikeScreen(
                             evalPlayback = null
                             val nextRoute = pendingPhaseRoute
                             if (nextRoute != null) {
+                                showPauseMenu = false
                                 pendingPhaseRoute = null
                                 scoringBanner = null
                                 if (nextRoute == SolitaireRoute.GAME_OVER) {
@@ -1199,8 +1276,11 @@ internal fun SolitaireRoguelikeScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.BUY)
                                 val newPerks = bought.perks.filter { it !in meta.discoveredPerks }
-                                run = bought
-                                persistRun(bought)
+                                val finalBought = if (newPerks.isNotEmpty()) {
+                                    bought.copy(runDiscoveredPerks = bought.runDiscoveredPerks + newPerks)
+                                } else bought
+                                run = finalBought
+                                persistRun(finalBought)
                                 if (newPerks.isNotEmpty()) {
                                     newlyUnlockedPerk = newPerks.first()
                                     updateRecentlyDiscovered(recentlyDiscoveredPerks + newPerks)
@@ -1255,12 +1335,16 @@ internal fun SolitaireRoguelikeScreen(
                                 persistRun(rerolled)
                             }
                         },
+                        onPlaySfx = { sfx -> sfxPlayer.play(sfx) },
                         onApplyPackRun = { nextRun, sfx ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             sfxPlayer.play(sfx)
                             val newPerks = nextRun.perks.filter { it !in meta.discoveredPerks }
-                            run = nextRun
-                            persistRun(nextRun)
+                            val finalPackRun = if (newPerks.isNotEmpty()) {
+                                nextRun.copy(runDiscoveredPerks = nextRun.runDiscoveredPerks + newPerks)
+                            } else nextRun
+                            run = finalPackRun
+                            persistRun(finalPackRun)
                             if (newPerks.isNotEmpty()) {
                                 newlyUnlockedPerk = newPerks.first()
                                 updateRecentlyDiscovered(recentlyDiscoveredPerks + newPerks)
@@ -1299,6 +1383,7 @@ internal fun SolitaireRoguelikeScreen(
                             val next = SolitaireRoguelikeEngine.advanceToNextStage(run)
                             undoStack = emptyList()
                             selection = null
+                            selectedHoldIndex = null
                             run = next
                             persistRun(next)
                             route = SolitaireRoute.TABLE
@@ -1308,6 +1393,7 @@ internal fun SolitaireRoguelikeScreen(
                                 sfxPlayer.play(SolitaireSfx.BUY)
                                 undoStack = emptyList()
                                 selection = null
+                                selectedHoldIndex = null
                                 run = skipped
                                 persistRun(skipped)
                                 val (achMeta, newlyUnlocked) = SolitaireRoguelikeEngine.applyAchievementRewards(skipped, meta)
@@ -1326,7 +1412,7 @@ internal fun SolitaireRoguelikeScreen(
                             }
                         },
                         onSellPerk = { perk ->
-                            val sold = SolitaireRoguelikeEngine.sellPerk(run, perk)
+                            val sold = SolitaireRoguelikeEngine.sellPerk(run, perk, meta)
                             if (sold != null) {
                                 val refund = (perk.cost / 2).coerceAtLeast(2)
                                 sfxPlayer.play(SolitaireSfx.SELL)
@@ -1345,6 +1431,8 @@ internal fun SolitaireRoguelikeScreen(
                     SolitaireRoute.GAME_OVER -> SolitaireGameOverScene(
                         run = run,
                         meta = meta,
+                        newlyDiscoveredPerks = run.runDiscoveredPerks,
+                        onOpenSolidex = { navigate(SolitaireRoute.SOLIDEX) },
                         onRestart = { navigate(SolitaireRoute.SETUP) },
                         onOpenUpgrades = { navigate(SolitaireRoute.UPGRADES) },
                         onBackToLobby = { route = SolitaireRoute.LOBBY }
@@ -1373,6 +1461,7 @@ internal fun SolitaireRoguelikeScreen(
                             updateRecentlyDiscovered(recentlyDiscoveredPerks - perk)
                             inspectedShopOfferId = null
                         },
+                        onClearAllNew = { updateRecentlyDiscovered(emptySet()) },
                         onBack = { route = previousRoute }
                     )
 
@@ -1406,12 +1495,19 @@ internal fun SolitaireRoguelikeScreen(
 
             // Stage-clear golden confetti particle burst
             if (!reducedVfx) {
-                SolitaireConfettiOverlay(triggerTick = celebrationTick, fastMode = fastMode)
+                SolitaireConfettiOverlay(triggerTick = celebrationTick, fastMode = fastMode, reduceMotion = reducedVfx)
             }
 
             // Contextual interactive first-time coach-mark banner
-            val activeGuideStep: SolitaireGuideStep? = remember(route, completedGuides, selection, run.perks.size, run.tableau, run.waste) {
-                if (showPauseMenu || showRules || showGlossary || showScoreDetail || showStageInfo || inspectedPerk != null) {
+            val activeGuideStep: SolitaireGuideStep? = remember(
+                route, completedGuides, selection, run.perks.size, run.tableau, run.waste,
+                showPauseMenu, showRules, showGlossary, showScoreDetail, showStageInfo, inspectedPerk,
+                showDeckViewer, showThemeDialog, showMusicDialog, showProfileDialog, showRestartConfirm, showRedrawConfirm, evalPlayback
+            ) {
+                if (showPauseMenu || showRules || showGlossary || showScoreDetail || showStageInfo || inspectedPerk != null ||
+                    showDeckViewer || showThemeDialog || showMusicDialog || showProfileDialog || showRestartConfirm || showRedrawConfirm ||
+                    evalPlayback != null
+                ) {
                     null
                 } else when (route) {
                     SolitaireRoute.SHOP -> if (SolitaireGuideStep.SHOP !in completedGuides) SolitaireGuideStep.SHOP else null
@@ -1976,7 +2072,11 @@ internal fun SolitaireRoguelikeScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 24.dp)
                         .padding(top = 12.dp, bottom = 36.dp),
-                    horizontalArrangement = if (showShopBuy || showSell) Arrangement.SpaceBetween else Arrangement.Center,
+                    horizontalArrangement = when {
+                        showShopBuy -> Arrangement.spacedBy(10.dp)
+                        showSell -> Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                        else -> Arrangement.Center
+                    },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (showShopBuy) {
@@ -1987,6 +2087,7 @@ internal fun SolitaireRoguelikeScreen(
                         val canAffordLock = activeShopOffer.locked || run.coins >= lockCost
                         Row(
                             modifier = Modifier
+                                .height(46.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -2023,7 +2124,7 @@ internal fun SolitaireRoguelikeScreen(
                                         scoringBanner = "金币不足，锁定需 $lockCost 金币"
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -2042,6 +2143,8 @@ internal fun SolitaireRoguelikeScreen(
                         }
                         Row(
                             modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (affordable) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
@@ -2057,8 +2160,11 @@ internal fun SolitaireRoguelikeScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         sfxPlayer.play(SolitaireSfx.BUY)
                                         val newPerks = bought.perks.filter { it !in meta.discoveredPerks }
-                                        run = bought
-                                        persistRun(bought)
+                                        val finalBought = if (newPerks.isNotEmpty()) {
+                                            bought.copy(runDiscoveredPerks = bought.runDiscoveredPerks + newPerks)
+                                        } else bought
+                                        run = finalBought
+                                        persistRun(finalBought)
                                         if (newPerks.isNotEmpty()) {
                                             newlyUnlockedPerk = newPerks.first()
                                             updateRecentlyDiscovered(recentlyDiscoveredPerks + newPerks)
@@ -2081,9 +2187,9 @@ internal fun SolitaireRoguelikeScreen(
                                         dismissOverlay()
                                     }
                                 }
-                                .padding(horizontal = 22.dp, vertical = 11.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                         ) {
                             Text(
                                 text = when {
@@ -2117,6 +2223,7 @@ internal fun SolitaireRoguelikeScreen(
                             run.perks.size - 1 > (run.maxPerkSlots - 1).coerceAtLeast(1)
                         Row(
                             modifier = Modifier
+                                .height(46.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (blockedByExtraSlot) Color.White.copy(alpha = 0.08f)
@@ -2129,7 +2236,7 @@ internal fun SolitaireRoguelikeScreen(
                                     CircleShape
                                 )
                                 .clickable {
-                                    val sold = SolitaireRoguelikeEngine.sellPerk(run, perk)
+                                    val sold = SolitaireRoguelikeEngine.sellPerk(run, perk, meta)
                                     if (sold != null) {
                                         if (route == SolitaireRoute.TABLE) pushUndo(run)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2143,7 +2250,7 @@ internal fun SolitaireRoguelikeScreen(
                                         scoringBanner = "请先出售其他技能腾出槽位后再出售扩容腰包"
                                     }
                                 }
-                                .padding(horizontal = 22.dp, vertical = 11.dp),
+                                .padding(horizontal = 22.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -2172,11 +2279,12 @@ internal fun SolitaireRoguelikeScreen(
 
                     Box(
                         modifier = Modifier
+                            .height(46.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.16f))
                             .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                             .clickable(onClick = dismissOverlay)
-                            .padding(horizontal = 28.dp, vertical = 11.dp),
+                            .padding(horizontal = 22.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -2556,6 +2664,7 @@ internal fun SolitaireRoguelikeScreen(
                 meta = nextMeta
                 undoStack = emptyList()
                 selection = null
+                selectedHoldIndex = null
                 persistRun(redrawn)
                 persistMeta(nextMeta)
                 if (redrawn.phase == SolitaireRoguelikeEngine.Phase.GAME_OVER) {
@@ -2690,8 +2799,8 @@ internal fun SolitaireRoguelikeScreen(
                     ScoreDetailLine("剩余结算次数", "${run.handsLeft} / ${run.maxHands}")
                     ScoreDetailLine("牌库剩余张数", "${run.stock.size} 张")
                     // Deck Breakdown (suits & ranks across tableau + stock + waste)
-                    val allCards = remember(run.tableau, run.stock, run.waste) {
-                        run.tableau.flatten() + run.stock + run.waste
+                    val allCards = remember(run.tableau, run.stock, run.waste, run.holdCards) {
+                        run.tableau.flatten() + run.stock + run.waste + run.holdCards
                     }
                     val suitCounts = remember(allCards) {
                         SolitaireRoguelikeEngine.Suit.entries.associateWith { s ->
@@ -2732,7 +2841,7 @@ internal fun SolitaireRoguelikeScreen(
                         color = SolitaireMutedInk,
                         lineHeight = 15.sp
                     )
-                    val (nextBossStage, nextBossChallenge) = remember(run.stage) {
+                    val (nextBossStage, nextBossChallenge) = remember(run.stage, run.bossOrder) {
                         SolitaireRoguelikeEngine.nextKingChallengePreview(run.stage, run.bossOrder)
                     }
                     Column(
@@ -2826,10 +2935,10 @@ internal fun SolitaireRoguelikeScreen(
 
     // Rules dialog
     if (showProfileDialog) {
-        val slotMetas = remember(profileVersion, activeProfileSlot, meta) {
+        val slotMetas = remember(profileVersion, activeProfileSlot, meta, run.perks) {
             (1..3).associateWith { slot ->
                 if (slot == activeProfileSlot) {
-                    meta
+                    meta.copy(discoveredPerks = meta.discoveredPerks + run.perks)
                 } else {
                     SolitaireRoguelikeEngine.decodeMeta(
                         prefs.getString(profileMetaKey(slot), null)
@@ -2837,10 +2946,21 @@ internal fun SolitaireRoguelikeScreen(
                 }
             }
         }
+        val slotClassicWins = remember(profileVersion, activeProfileSlot, classicStats) {
+            (1..3).associateWith { slot ->
+                if (slot == activeProfileSlot) {
+                    classicStats.wins
+                } else {
+                    ClassicSolitaireEngine.decodeStats(
+                        prefs.getString(profileClassicStatsKey(slot), null)
+                    ).wins
+                }
+            }
+        }
         SolitaireProfileDialog(
             activeSlot = activeProfileSlot,
             slotMetas = slotMetas,
-            classicWins = classicStats.wins,
+            slotClassicWins = slotClassicWins,
             onSwitchSlot = { switchProfileSlot(it) },
             onResetSlot = { resetProfileSlot(it) },
             onUnlockAllPerks = { unlockAllPerksForSlot(it) },

@@ -248,6 +248,7 @@ internal fun buildEvalSteps(
     breakdown: SolitaireRoguelikeEngine.ScoreBreakdown
 ): List<EvalStep> = buildList {
     for (chain in preChains) {
+        if (chain.isEmpty()) continue
         val redHalved = run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT
         val blackHalved = run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT
         for (card in chain) {

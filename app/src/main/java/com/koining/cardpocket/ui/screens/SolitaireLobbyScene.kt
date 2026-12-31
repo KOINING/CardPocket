@@ -237,43 +237,40 @@ internal fun SolitaireLobbyScene(
                         )
                     }
                 }
-                // Compact Daily Goals Strip (mirrors solitaire(ish) daily goals motivation)
-                val g1 = meta.bestChainLength >= 6
-                val g2 = meta.bestStage >= 3
-                val g3 = classicWins >= 1
+                // Unified Daily Micro-Goals Strip (replaces static milestones; tap to enter Daily Challenge)
+                val dailyGoals = remember(meta) {
+                    SolitaireRoguelikeEngine.dailyGoalsForDate(
+                        dateKey = SolitaireRoguelikeEngine.todaySeedKey(),
+                        run = null,
+                        meta = meta
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Color.Black.copy(alpha = 0.22f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .border(0.8.dp, SolitaireGlowYellow.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
+                        .clickable(onClick = onDaily)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "目标",
+                        text = "◆ 今日目标",
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Black,
                         color = SolitaireGlowYellow
                     )
-                    Text(
-                        text = "${if (g1) "✓" else "○"} 6连链",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (g1) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.78f)
-                    )
-                    Text(
-                        text = "${if (g2) "✓" else "○"} 破第3关",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (g2) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.78f)
-                    )
-                    Text(
-                        text = "${if (g3) "✓" else "○"} 经典首胜",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (g3) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.78f)
-                    )
+                    dailyGoals.forEach { goal ->
+                        Text(
+                            text = "${if (goal.isCompleted) "✓" else "○"} ${goal.title.replace("当日推进到", "到").replace("单局凑出 ", "").replace("单次结算 ", "").replace("同时装备 ", "")}",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (goal.isCompleted) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.80f),
+                            maxLines = 1
+                        )
+                    }
                 }
                 if (hasSavedRun) {
                     LobbyPrimaryButton(
@@ -357,40 +354,6 @@ internal fun SolitaireLobbyScene(
                     )
                 }
 
-                // Compact daily micro-goals strip
-                val dailyGoals = remember(meta.dailyCompletedDate, meta.bestChainLength, meta.bestSingleScore) {
-                    SolitaireRoguelikeEngine.dailyGoalsForDate(
-                        dateKey = SolitaireRoguelikeEngine.todaySeedKey(),
-                        run = null,
-                        meta = meta
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.22f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onDaily)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "今日目标",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SolitaireGlowYellow
-                    )
-                    dailyGoals.forEach { goal ->
-                        Text(
-                            text = "${if (goal.isCompleted) "✓" else "·"}${goal.title.replace("当日推进到", "到").replace("单局凑出 ", "").replace("单次结算 ", "").replace("同时装备 ", "")}",
-                            fontSize = 9.5.sp,
-                            color = if (goal.isCompleted) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.80f),
-                            maxLines = 1
-                        )
-                    }
-                }
             }
         }
 

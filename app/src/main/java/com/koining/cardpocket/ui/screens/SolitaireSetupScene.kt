@@ -167,8 +167,17 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // =========================================================================
-// 2. RUN SETUP SCENE (Choose Starter Deck)
+// 2. RUN SETUP SCENE (Choose Starter Deck & Extensible Challenge Rules)
 // =========================================================================
+private data class SetupChallengeRule(
+    val id: String,
+    val title: String,
+    val shortTag: String,
+    val desc: String,
+    val enabled: Boolean,
+    val onToggle: () -> Unit
+)
+
 @Composable
 internal fun SolitaireSetupScene(
     meta: SolitaireRoguelikeEngine.MetaProgress,
@@ -185,146 +194,432 @@ internal fun SolitaireSetupScene(
     val scrollFraction by remember {
         derivedStateOf { (listScroll.value / 72f).coerceIn(0f, 1f) }
     }
+    val haptic = LocalHapticFeedback.current
+    var showRulesSheet by remember { mutableStateOf(false) }
 
-    ProgressiveBlurTopContainer(
-        blurStrength = scrollFraction,
-        scrollSignal = { listScroll.value },
-        tintColor = feltTopColor,
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .stableStatusBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
-                Text("选择起始牌组", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            }
-        }
-    ) {
-        // Scrollable full-bleed deck list
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(listScroll)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Spacer(
-                modifier = Modifier
-                    .stableStatusBarsPadding()
-                    .height(66.dp)
-            )
-            SolitaireRoguelikeEngine.StarterDeck.entries.forEach { deck ->
-                val active = selectedDeck == deck
+    val challengeRules = listOf(
+        SetupChallengeRule(
+            id = "limit_reshuffles",
+            title = "限制重洗",
+            shortTag = "限制重洗",
+            desc = "每关前 2 次重洗免费，之后每次递增 1 金币（1、2、3…）",
+            enabled = limitReshuffles,
+            onToggle = onToggleLimitReshuffles
+        )
+    )
+    val activeRules = challengeRules.filter { it.enabled }
+
+    BackHandler(enabled = showRulesSheet) {
+        showRulesSheet = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ProgressiveBlurTopContainer(
+            blurStrength = scrollFraction,
+            scrollSignal = { listScroll.value },
+            tintColor = feltTopColor,
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(if (active) 8.dp else 2.dp, RoundedCornerShape(18.dp))
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (active) Color(0xFF1F2422) else Color.White.copy(alpha = 0.90f))
-                        .border(if (active) 2.dp else 0.dp, SolitaireGlowYellow, RoundedCornerShape(18.dp))
-                        .clickable { onSelectDeck(deck) }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .stableStatusBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    SolitaireBlueCardBack(
-                        modifier = Modifier.width(46.dp).height(64.dp),
-                        stackLayers = 1,
-                        backColor = cardBackColor
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
+                        Text("选择起始牌组", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    }
+                    // Top-bar right entry for extensible Challenge Rules
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (activeRules.isNotEmpty()) Color.Black.copy(alpha = 0.34f)
+                                else Color.Black.copy(alpha = 0.20f)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (activeRules.isNotEmpty()) SolitaireGlowYellow.copy(alpha = 0.65f)
+                                else Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showRulesSheet = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         Text(
-                            text = deck.title,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (active) Color.White else Color(0xFF1F2422)
+                            text = if (activeRules.isNotEmpty()) "◆" else "◇",
+                            fontSize = 10.sp,
+                            color = if (activeRules.isNotEmpty()) SolitaireGlowYellow else Color.White.copy(alpha = 0.55f)
                         )
                         Text(
-                            text = deck.desc,
+                            text = "挑战",
                             fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = if (active) Color.White.copy(alpha = 0.78f) else Color(0xFF57534E)
+                            fontWeight = FontWeight.Bold,
+                            color = if (activeRules.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.72f),
+                            softWrap = false
+                        )
+                        if (activeRules.isNotEmpty()) {
+                            Text(
+                                text = "${activeRules.size}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                color = SolitaireGlowYellow,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        ) {
+            // Scrollable full-bleed deck list
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(listScroll)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .stableStatusBarsPadding()
+                        .height(66.dp)
+                )
+
+                // Slim above-the-fold active Challenge Rules summary strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.20f))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showRulesSheet = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                if (activeRules.isNotEmpty()) SolitaireGlowYellow
+                                else Color.White.copy(alpha = 0.30f)
+                            )
+                    )
+                    Text(
+                        text = if (activeRules.isNotEmpty()) {
+                            "已启挑战：${activeRules.joinToString(" · ") { it.shortTag }}"
+                        } else {
+                            "挑战规则：未开启（标准模式）"
+                        },
+                        modifier = Modifier.weight(1f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (activeRules.isNotEmpty()) Color.White.copy(alpha = 0.92f)
+                        else Color.White.copy(alpha = 0.65f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "配置 ›",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (activeRules.isNotEmpty()) SolitaireGlowYellow else Color.White.copy(alpha = 0.72f),
+                        softWrap = false
+                    )
+                }
+
+                SolitaireRoguelikeEngine.StarterDeck.entries.forEach { deck ->
+                    val active = selectedDeck == deck
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(if (active) 8.dp else 2.dp, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (active) Color(0xFF1F2422) else Color.White.copy(alpha = 0.90f))
+                            .border(if (active) 2.dp else 0.dp, SolitaireGlowYellow, RoundedCornerShape(18.dp))
+                            .clickable { onSelectDeck(deck) }
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SolitaireBlueCardBack(
+                            modifier = Modifier.width(46.dp).height(64.dp),
+                            stackLayers = 1,
+                            backColor = cardBackColor
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = deck.title,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (active) Color.White else Color(0xFF1F2422)
+                            )
+                            Text(
+                                text = deck.desc,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = if (active) Color.White.copy(alpha = 0.78f) else Color(0xFF57534E)
+                            )
+                        }
+                    }
+                }
+
+                // Active meta bonuses summary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("初始技能槽 ${meta.maxPerkSlots}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("初始变色 ${meta.starterFlips}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("初始金币 ${meta.starterCoins}", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.SemiBold)
+                }
+
+                Spacer(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .height(104.dp)
+                )
+            }
+
+            // Floating bottom Start button
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                LobbyPrimaryButton(
+                    title = "发牌开局",
+                    subtitle = if (activeRules.isNotEmpty()) {
+                        "使用「${selectedDeck.title}」· 已启 ${activeRules.size} 项挑战"
+                    } else {
+                        "使用「${selectedDeck.title}」挑战第 1 关"
+                    },
+                    bg = Color(0xFF1F2422),
+                    accent = SolitaireGlowYellow,
+                    onClick = onStart
+                )
+            }
+        }
+
+        // Extensible Challenge Rules Bottom Sheet Overlay
+        AnimatedVisibility(
+            visible = showRulesSheet,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(50f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showRulesSheet = false },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF28121B), Color(0xFF180B11))
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Handle bar
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.24f))
+                    )
+
+                    // Sheet header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "挑战规则",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "${activeRules.size}/${challengeRules.size}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (activeRules.isNotEmpty()) SolitaireGlowYellow
+                                    else Color.White.copy(alpha = 0.50f)
+                                )
+                            }
+                            Text(
+                                text = "自由勾选本局生效的挑战词条，随时可调",
+                                fontSize = 11.5.sp,
+                                color = Color.White.copy(alpha = 0.62f)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .clickable { showRulesSheet = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "关闭",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    // Scrollable rules list (scales smoothly from 1 to 10+ rules)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        challengeRules.forEach { rule ->
+                            val thumbOffset by animateFloatAsState(
+                                targetValue = if (rule.enabled) 1f else 0f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+                                label = "rule_toggle_${rule.id}"
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (rule.enabled) Color.White.copy(alpha = 0.09f)
+                                        else Color.White.copy(alpha = 0.04f)
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (rule.enabled) SolitaireGlowYellow.copy(alpha = 0.70f)
+                                        else Color.White.copy(alpha = 0.10f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        rule.onToggle()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = rule.title,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (rule.enabled) SolitaireGlowYellow else Color.White
+                                    )
+                                    Text(
+                                        text = rule.desc,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                        color = Color.White.copy(alpha = 0.72f)
+                                    )
+                                }
+                                // Sleek horizontal switch
+                                Box(
+                                    modifier = Modifier
+                                        .width(44.dp)
+                                        .height(24.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (rule.enabled) SolitaireGlowYellow
+                                            else Color.White.copy(alpha = 0.20f)
+                                        )
+                                        .padding(3.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = (20f * thumbOffset).dp)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (rule.enabled) SolitaireInkDark else Color.White
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Footer action
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolitaireGlowYellow)
+                            .clickable { showRulesSheet = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "完成",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireInkDark
                         )
                     }
                 }
             }
-
-            // Optional challenge rule toggle: limit free reshuffles
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.Black.copy(alpha = 0.24f))
-                    .border(
-                        width = if (limitReshuffles) 1.2.dp else 0.dp,
-                        color = if (limitReshuffles) SolitaireGlowYellow else Color.Transparent,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .clickable(onClick = onToggleLimitReshuffles)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("挑战规则：限制重洗", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("每关前 2 次重洗免费，之后每次递增 1 金币（1、2、3…）", fontSize = 10.sp, color = Color.White.copy(alpha = 0.72f))
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (limitReshuffles) SolitaireGlowYellow else Color.White.copy(alpha = 0.18f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (limitReshuffles) "已开启" else "未开启",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (limitReshuffles) SolitaireInkDark else Color.White
-                    )
-                }
-            }
-
-            // Active meta bonuses summary
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.Black.copy(alpha = 0.22f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("初始技能槽 ${meta.maxPerkSlots}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("初始变色 ${meta.starterFlips}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("初始金币 ${meta.starterCoins}", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.SemiBold)
-            }
-
-            Spacer(
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .height(104.dp)
-            )
-        }
-
-        // Floating bottom Start button
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            LobbyPrimaryButton(
-                title = "发牌开局",
-                subtitle = "使用「${selectedDeck.title}」挑战第 1 关",
-                bg = Color(0xFF1F2422),
-                accent = SolitaireGlowYellow,
-                onClick = onStart
-            )
         }
     }
 }

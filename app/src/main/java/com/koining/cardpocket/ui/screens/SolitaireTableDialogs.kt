@@ -173,6 +173,8 @@ import kotlin.math.sin
 internal fun SolitaireGameOverScene(
     run: SolitaireRoguelikeEngine.RunState,
     meta: SolitaireRoguelikeEngine.MetaProgress,
+    newlyDiscoveredPerks: Set<SolitaireRoguelikeEngine.PerkId> = emptySet(),
+    onOpenSolidex: () -> Unit = {},
     onRestart: () -> Unit,
     onOpenUpgrades: () -> Unit,
     onBackToLobby: () -> Unit
@@ -189,8 +191,13 @@ internal fun SolitaireGameOverScene(
         Text("本局结算", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.78f))
 
         Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_game_solitaire),
@@ -223,6 +230,57 @@ internal fun SolitaireGameOverScene(
                 SummaryRow("本局获得徽记", "+${run.lastEarnedMeta}（总计 ${meta.metaCoins}）", highlight = true)
                 if (meta.dailyStreak > 0) {
                     SummaryRow("每日挑战连胜", "${meta.dailyStreak} 天 · 最高 ${SolitaireRoguelikeEngine.formatScore(meta.dailyBestScore)}")
+                }
+            }
+
+            if (newlyDiscoveredPerks.isNotEmpty()) {
+                // Recessed collector's velvet showcase tray (non-capsule)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF141720).copy(alpha = 0.86f))
+                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "◆ 本局新收录图鉴（${newlyDiscoveredPerks.size}）",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireGlowYellow
+                        )
+                        Text(
+                            text = "查看图鉴 ›",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier.clickable(onClick = onOpenSolidex)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        newlyDiscoveredPerks.forEach { perk ->
+                            SolitairePerkArtCard(
+                                perk = perk,
+                                unlocked = true,
+                                showLabel = true,
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .height(66.dp)
+                                    .clickable(onClick = onOpenSolidex)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -362,9 +420,11 @@ internal fun SolitairePauseMenuOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.84f)
+                .heightIn(max = 640.dp)
                 .shadow(12.dp, RoundedCornerShape(24.dp))
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xFFF5F2EB))
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -805,8 +865,10 @@ internal fun SolitaireCoachMarkBanner(
 @Composable
 internal fun SolitaireConfettiOverlay(
     triggerTick: Int,
-    fastMode: Boolean
+    fastMode: Boolean,
+    reduceMotion: Boolean = false
 ) {
+    if (reduceMotion) return
     val progress = remember { Animatable(1f) }
     var active by remember { mutableStateOf(false) }
     LaunchedEffect(triggerTick) {

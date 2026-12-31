@@ -488,156 +488,225 @@ private fun SolitaireStageRoadmapOverlay(
                 )
             }
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            // Frameless vertical progression rail (solitaire(ish)-inspired open ladder, zero boxed cards)
+            val nextIdxInList = stages.indexOf(nextStage).coerceAtLeast(0)
+            val clearedIdxInList = stages.indexOf(clearedStage).coerceAtLeast(nextIdxInList)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
             ) {
-                stages.forEach { st ->
-                    val isCleared = st <= clearedStage
-                    val isNext = st == nextStage
-                    val isBoss = st % 3 == 0
-                    val target = SolitaireRoguelikeEngine.targetScoreForStage(st)
-                    val coinCount = (2 + (if (isBoss) 2 else 0) + (st / 6)).coerceIn(1, 5)
-                    val highlight = if (isNext) climbProgress.value else 0f
+                // Continuous vertical spine connecting stage nodes
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val railX = 24.dp.toPx()
+                    val n = stages.size.coerceAtLeast(2)
+                    val topY = size.height * (0.5f / n)
+                    val botY = size.height * ((n - 0.5f) / n)
+                    val nextY = size.height * ((nextIdxInList + 0.5f) / n)
+                    val clearedY = size.height * ((clearedIdxInList + 0.5f) / n)
+                    val activeTipY = clearedY + (nextY - clearedY) * climbProgress.value
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                if (isNext) {
-                                    val s = 0.95f + 0.08f * highlight
-                                    scaleX = s
-                                    scaleY = s
-                                } else if (isCleared) {
-                                    alpha = 0.68f
-                                } else {
-                                    alpha = 0.80f
-                                }
-                            }
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                when {
-                                    isNext && isBoss -> Color(0xFF4F1D3A).copy(alpha = 0.92f)
-                                    isNext -> Color.White.copy(alpha = 0.14f + 0.08f * highlight)
-                                    isCleared -> Color.Black.copy(alpha = 0.22f)
-                                    else -> Color.Black.copy(alpha = 0.14f)
-                                }
-                            )
-                            .border(
-                                width = if (isNext) (1.2f + 0.8f * highlight).dp else 0.8.dp,
-                                color = when {
-                                    isNext -> (if (isBoss) SolitaireGlowYellow else Color(0xFFF472B6)).copy(alpha = 0.6f + 0.4f * highlight)
-                                    isCleared -> Color(0xFF34D399).copy(alpha = 0.40f)
-                                    isBoss -> SolitaireGlowYellow.copy(alpha = 0.36f)
-                                    else -> Color.White.copy(alpha = 0.16f)
-                                },
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = if (isNext) 14.dp else 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Stage node circle
+                    // Full subtle future dashed track
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.18f),
+                        start = Offset(railX, topY),
+                        end = Offset(railX, botY),
+                        strokeWidth = 1.6.dp.toPx(),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                    )
+                    // Completed + climbing luminous track from bottom up to active stage
+                    drawLine(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                if (nextStage % 3 == 0) SolitaireGlowYellow else titlePink,
+                                Color(0xFF34D399)
+                            ),
+                            startY = activeTipY,
+                            endY = botY
+                        ),
+                        start = Offset(railX, botY),
+                        end = Offset(railX, activeTipY),
+                        strokeWidth = 2.6.dp.toPx()
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    stages.forEachIndexed { idx, st ->
+                        val isCleared = st <= clearedStage
+                        val isNext = st == nextStage
+                        val isBoss = st % 3 == 0
+                        val target = SolitaireRoguelikeEngine.targetScoreForStage(st)
+                        val coinCount = (2 + (if (isBoss) 2 else 0) + (st / 6)).coerceIn(1, 5)
+                        val highlight = if (isNext) climbProgress.value else 0f
+                        val accentColor = if (isBoss) SolitaireGlowYellow else titlePink
+
                         Box(
                             modifier = Modifier
-                                .size(if (isNext) 40.dp else 32.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        isCleared -> Color(0xFF065F46)
-                                        isNext && isBoss -> Color(0xFFB45309)
-                                        isNext -> titlePink
-                                        isBoss -> Color(0xFF78350F).copy(alpha = 0.72f)
-                                        else -> Color.White.copy(alpha = 0.16f)
-                                    }
+                                .fillMaxWidth()
+                                .then(
+                                    if (isNext) {
+                                        Modifier.background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    accentColor.copy(alpha = 0.16f + 0.08f * highlight),
+                                                    accentColor.copy(alpha = 0.10f + 0.06f * highlight),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                    } else Modifier
                                 )
-                                .border(
-                                    width = if (isNext) 1.6.dp else 1.dp,
-                                    color = if (isNext) Color.White else Color.White.copy(alpha = 0.32f),
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
                         ) {
-                            if (isCleared) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = "已通关",
-                                    tint = Color(0xFFA7F3D0),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = "$st",
-                                    fontSize = if (isNext) 16.sp else 13.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
-                                    fontFamily = FontFamily.Monospace
+                            if (isNext) {
+                                // Delicate fading top & bottom hairlines (no rigid card frame)
+                                Canvas(modifier = Modifier.matchParentSize()) {
+                                    val lineBrush = Brush.horizontalGradient(
+                                        listOf(Color.Transparent, accentColor.copy(alpha = 0.55f * highlight), Color.Transparent)
+                                    )
+                                    drawLine(lineBrush, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+                                    drawLine(lineBrush, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+                                }
+                            } else if (idx < stages.lastIndex && stages[idx + 1] != nextStage) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .fillMaxWidth()
+                                        .padding(start = 58.dp, end = 8.dp)
+                                        .height(0.6.dp)
+                                        .background(Color.White.copy(alpha = 0.08f))
                                 )
                             }
-                        }
 
-                        // Target score & coins
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        if (isNext) {
+                                            val sc = 0.96f + 0.05f * highlight
+                                            scaleX = sc
+                                            scaleY = sc
+                                        } else if (isCleared) {
+                                            alpha = 0.58f
+                                        } else {
+                                            alpha = 0.72f
+                                        }
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = if (isNext) 16.dp else 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Text(
-                                    text = if (isBoss) "目标分 · 国王关" else "目标分数",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isBoss) SolitaireGlowYellow else titlePink.copy(alpha = 0.88f)
-                                )
-                                if (isNext) {
+                                // Stage node centered at x = 24.dp on the vertical spine
+                                Box(
+                                    modifier = Modifier.size(40.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isNext) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            drawCircle(
+                                                color = accentColor.copy(alpha = 0.24f * highlight),
+                                                radius = size.minDimension * (0.48f + 0.14f * highlight)
+                                            )
+                                        }
+                                    }
                                     Box(
                                         modifier = Modifier
+                                            .size(if (isNext) 36.dp else 26.dp)
                                             .clip(CircleShape)
-                                            .background(SolitaireGlowYellow)
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            .background(
+                                                when {
+                                                    isCleared -> Color(0xFF065F46)
+                                                    isNext && isBoss -> Color(0xFFB45309)
+                                                    isNext -> titlePink
+                                                    isBoss -> Color(0xFF5C2610)
+                                                    else -> Color(0xFF2B1028)
+                                                }
+                                            )
+                                            .border(
+                                                width = if (isNext) 1.8.dp else 1.dp,
+                                                color = when {
+                                                    isNext -> Color.White
+                                                    isCleared -> Color(0xFF6EE7B7).copy(alpha = 0.70f)
+                                                    isBoss -> SolitaireGlowYellow.copy(alpha = 0.65f)
+                                                    else -> Color.White.copy(alpha = 0.28f)
+                                                },
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = "即将开始",
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = SolitaireInkDark
-                                        )
+                                        if (isCleared) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = "已通关",
+                                                tint = Color(0xFFA7F3D0),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "$st",
+                                                fontSize = if (isNext) 15.sp else 11.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (isNext || isBoss) Color.White else Color.White.copy(alpha = 0.80f),
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            Text(
-                                text = SolitaireRoguelikeEngine.formatScore(target),
-                                fontSize = if (isNext) 22.sp else 17.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
 
-                        GoldCoinStrip(count = coinCount)
+                                // Target score & subtle inline status
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            isNext && isBoss -> "◆ 国王关 · 即将开始"
+                                            isNext -> "◆ 即将开始"
+                                            isBoss -> "国王挑战"
+                                            isCleared -> "已达成"
+                                            else -> "目标分数"
+                                        },
+                                        fontSize = if (isNext) 11.sp else 10.sp,
+                                        fontWeight = if (isNext) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = when {
+                                            isNext -> accentColor
+                                            isCleared -> Color(0xFF6EE7B7)
+                                            isBoss -> SolitaireGlowYellow.copy(alpha = 0.80f)
+                                            else -> titlePink.copy(alpha = 0.72f)
+                                        },
+                                        letterSpacing = 0.4.sp
+                                    )
+                                    Text(
+                                        text = SolitaireRoguelikeEngine.formatScore(target),
+                                        fontSize = if (isNext) 26.sp else 18.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (isNext) Color.White else Color.White.copy(alpha = 0.86f),
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+
+                                GoldCoinStrip(count = coinCount)
+                            }
+                        }
                     }
                 }
             }
 
-            Box(
+            // Plain floating text prompt (no card, no pill, no border)
+            Text(
+                text = "点击任意处前往商店 →",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.76f),
+                letterSpacing = 0.6.sp,
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
-                    .clickable(onClick = onFinish)
-                    .padding(horizontal = 22.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "点击任意处前往商店 →",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.92f)
-                )
-            }
+                    .clickable(onClick = finishOnce)
+                    .padding(vertical = 10.dp)
+            )
         }
     }
 }

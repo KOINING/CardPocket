@@ -658,6 +658,7 @@ class SolitaireRoguelikeEngineTest {
     @Test
     fun boosterExtraHandAndSellExtraPerkSlotKeepLimitsSymmetric() {
         val base = SolitaireRoguelikeEngine.newRun(deck = SolitaireRoguelikeEngine.StarterDeck.CLASSIC, random = kotlin.random.Random(7L))
+            .copy(phase = SolitaireRoguelikeEngine.Phase.SHOP)
         val extraHandChoice = SolitaireRoguelikeEngine.BoosterChoice(id = "c_hand", perk = SolitaireRoguelikeEngine.PerkId.EXTRA_HAND)
         val afterBoosterHand = SolitaireRoguelikeEngine.claimBoosterChoice(base, extraHandChoice)
         assertNotNull(afterBoosterHand)
@@ -711,5 +712,121 @@ class SolitaireRoguelikeEngineTest {
             preserved = dupRun.shopOffers
         )
         assertTrue(refreshed.none { it.perk == SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN })
+    }
+
+    @Test
+    fun nonClearingHand_preservesCloneTotemAndRetriggerGrowth_andShopKeepsRerollDiscount() {
+        val meta = SolitaireRoguelikeEngine.MetaProgress(starterRerollDiscountLevel = 1)
+        val c1 = SolitaireRoguelikeEngine.Card(
+            id = 101, suit = SolitaireRoguelikeEngine.Suit.SPADES, rank = 8, faceUp = true
+        )
+        val c2 = SolitaireRoguelikeEngine.Card(
+            id = 102, suit = SolitaireRoguelikeEngine.Suit.HEARTS, rank = 7, faceUp = true,
+            totem = SolitaireRoguelikeEngine.Totem.CLONE
+        )
+        val base = SolitaireRoguelikeEngine.newRun(meta = meta, random = kotlin.random.Random(11L)).copy(
+            targetScore = 100000.0,
+            handsLeft = 3,
+            stock = emptyList(),
+            waste = emptyList(),
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS,
+                SolitaireRoguelikeEngine.PerkId.SEVEN_RETRIGGER
+            ),
+            tableau = listOf(listOf(c1, c2), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        )
+        val (afterNonClear, _, _) = SolitaireRoguelikeEngine.submitScoreHand(base, meta, kotlin.random.Random(11L))
+        assertEquals(SolitaireRoguelikeEngine.Phase.PLAYING, afterNonClear.phase)
+        // Retriggered 7 with SEVEN_WONDERS (+0.15 * 2 = +0.30)
+        assertEquals(0.30, afterNonClear.sevenGrowthBonus, 1e-6)
+        // CLONE totem added cloned card to stock (or refilled an empty column from stock)
+        val allIds = (afterNonClear.stock + afterNonClear.tableau.flatten()).map { it.id }
+        assertTrue(allIds.any { it >= base.nextCardId })
+
+        // Clearing a stage preserves starterRerollDiscount (3 - 1 = 2)
+        val clearRun = base.copy(targetScore = 1.0, perks = emptyList())
+        val (shopRun, _, _) = SolitaireRoguelikeEngine.submitScoreHand(clearRun, meta, kotlin.random.Random(11L))
+        assertEquals(SolitaireRoguelikeEngine.Phase.SHOP, shopRun.phase)
+        assertEquals(2, shopRun.rerollCost)
+
+        // Buying CHEAP_REROLL immediately decrements rerollCost in current shop
+        val cheapOffer = SolitaireRoguelikeEngine.ShopOffer(
+            id = "cheap_offer", perk = SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL, cost = 4
+        )
+        val boughtCheap = SolitaireRoguelikeEngine.buyOffer(
+            shopRun.copy(coins = 20, shopOffers = listOf(cheapOffer)),
+            "cheap_offer"
+        )
+        assertNotNull(boughtCheap)
+        assertEquals(1, boughtCheap!!.rerollCost)
+
+        // hasAnyValidMove checks holdCards
+        val holdCard = SolitaireRoguelikeEngine.Card(
+            id = 201, suit = SolitaireRoguelikeEngine.Suit.HEARTS, rank = 6, faceUp = true
+        )
+        val colTop = SolitaireRoguelikeEngine.Card(
+            id = 202, suit = SolitaireRoguelikeEngine.Suit.SPADES, rank = 7, faceUp = true
+        )
+        val holdOnlyRun = base.copy(
+            stock = emptyList(),
+            waste = emptyList(),
+            holdCards = listOf(holdCard),
+            tableau = listOf(listOf(colTop), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        )
+        assertTrue(SolitaireRoguelikeEngine.hasAnyValidMove(holdOnlyRun))
+    }
+
+    @Test
+    fun cheapReroll_boosterClaimAppliesDiscountAndSellRestoresInShop() {
+        val metaDiscount1 = SolitaireRoguelikeEngine.MetaProgress(starterRerollDiscountLevel = 1)
+        val shopState = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 20,
+            rerollCost = 2,
+            perks = emptyList(),
+            maxPerkSlots = 5
+        )
+        val choice = SolitaireRoguelikeEngine.BoosterChoice(
+            id = "bp_perk_0_CHEAP_REROLL",
+            perk = SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL
+        )
+        val claimed = SolitaireRoguelikeEngine.claimBoosterChoice(shopState, choice)
+        assertNotNull(claimed)
+        assertEquals(1, claimed!!.rerollCost)
+
+        val sold = SolitaireRoguelikeEngine.sellPerk(claimed, SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL, metaDiscount1)
+        assertNotNull(sold)
+        assertEquals(2, sold!!.rerollCost)
+
+        // Non-shop phase guard on claimBoosterChoice
+        val playingState = shopState.copy(phase = SolitaireRoguelikeEngine.Phase.PLAYING)
+        assertNull(SolitaireRoguelikeEngine.claimBoosterChoice(playingState, choice))
+    }
+
+    @Test
+    fun skipBoosterPack_incrementsTotalCoinsEarned() {
+        val state = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 10,
+            totalCoinsEarned = 10
+        )
+        val skipped = SolitaireRoguelikeEngine.skipBoosterPack(state, SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK)
+        assertEquals(10 + SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK.skipRefund, skipped.coins)
+        assertEquals(10 + SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK.skipRefund, skipped.totalCoinsEarned)
+    }
+
+    @Test
+    fun dailyBestStage_persistsAfterTenNormalRuns() {
+        var meta = SolitaireRoguelikeEngine.MetaProgress()
+        val dailyRun = SolitaireRoguelikeEngine.RunState(stage = 7, isDaily = true)
+        meta = SolitaireRoguelikeEngine.recordRunHistory(dailyRun, meta, dateKey = "20261230")
+        assertEquals(7, meta.dailyBestStage)
+
+        repeat(12) { idx ->
+            val normalRun = SolitaireRoguelikeEngine.RunState(stage = 2, isDaily = false)
+            meta = SolitaireRoguelikeEngine.recordRunHistory(normalRun, meta, dateKey = "20261231")
+        }
+        assertTrue(meta.recentRuns.none { it.isDaily })
+        assertEquals(7, meta.dailyBestStage)
     }
 }

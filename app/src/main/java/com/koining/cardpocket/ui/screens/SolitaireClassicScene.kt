@@ -271,7 +271,7 @@ internal fun SolitaireClassicScene(
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 64.dp)
-                            .clickable {
+                            .clickable(enabled = !isAutoCompleting && !state.won) {
                                 selection = null
                                 onPlaySfx(if (state.stock.isEmpty()) SolitaireSfx.SHUFFLE else SolitaireSfx.DEAL)
                                 onDraw()
@@ -323,7 +323,7 @@ internal fun SolitaireClassicScene(
                             .size(width = 46.dp, height = 64.dp)
                             .zIndex(if (isWasteSel) 10f else 0f)
                             .clickable(
-                                enabled = wasteTop != null,
+                                enabled = wasteTop != null && !isAutoCompleting && !state.won,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
@@ -343,6 +343,7 @@ internal fun SolitaireClassicScene(
                                 isSelected = isWasteSel,
                                 backColor = cardBackColor,
                                 eyeTargetInRoot = globalDragPosInRoot,
+                                reduceMotion = reduceMotion,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
@@ -387,6 +388,7 @@ internal fun SolitaireClassicScene(
                                     scaleY = foundationPulse.value
                                 }
                                 .clickable(
+                                    enabled = !isAutoCompleting && !state.won,
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
                                 ) {
@@ -459,8 +461,8 @@ internal fun SolitaireClassicScene(
                 }
             }
 
-            // Hint or Dead-end banner
-            if (isDeadEnd && !isAutoCompleting) {
+            // Hint or Dead-end banner (explicit hintMessage takes brief precedence when tapped)
+            if (isDeadEnd && !isAutoCompleting && hintMessage == null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
@@ -606,7 +608,7 @@ internal fun SolitaireClassicScene(
                                                 rotationY = flipY.value
                                                 cameraDistance = 12f * density.density
                                             }
-                                            .pointerInput(card.id, colIdx, rowIdx, colStridePx, isAutoCompleting) {
+                                            .pointerInput(card.id, card.faceUp, colIdx, rowIdx, state.tableau, colStridePx, isAutoCompleting) {
                                                 if (isAutoCompleting || !card.faceUp || !ClassicSolitaireEngine.isMovableStack(latestState.tableau.getOrNull(colIdx).orEmpty(), rowIdx)) return@pointerInput
                                                 detectDragGestures(
                                                     onDragStart = { start ->

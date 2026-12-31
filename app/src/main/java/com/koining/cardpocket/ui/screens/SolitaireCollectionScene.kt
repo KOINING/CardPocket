@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -135,18 +136,6 @@ internal fun SolitaireCollectionScene(
 
     val totalPerkCount = PerkId.entries.size
     val unlockedPerkCount = discoveredPerks.size.coerceAtMost(totalPerkCount)
-    val totalItemsAll = totalPerkCount +
-        StarterDeck.entries.size +
-        Totem.entries.size +
-        PowerItemType.entries.size +
-        BoosterPackType.entries.size +
-        KingChallenge.entries.size
-    val unlockedItemsAll = unlockedPerkCount +
-        StarterDeck.entries.size +
-        Totem.entries.size +
-        PowerItemType.entries.size +
-        BoosterPackType.entries.size +
-        KingChallenge.entries.size
 
     Column(
         modifier = Modifier
@@ -187,7 +176,7 @@ internal fun SolitaireCollectionScene(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 val badgeText = when (val cat = selectedCategory) {
-                    null -> "${(unlockedItemsAll * 100 / totalItemsAll.coerceAtLeast(1))}%"
+                    null -> "${(unlockedPerkCount * 100 / totalPerkCount.coerceAtLeast(1))}%"
                     SolitaireCollectionCategory.DECKS -> "${StarterDeck.entries.size} 种"
                     SolitaireCollectionCategory.TOTEMS -> "${Totem.entries.size} 种"
                     SolitaireCollectionCategory.ITEMS -> "${PowerItemType.entries.size} 种"
@@ -210,8 +199,12 @@ internal fun SolitaireCollectionScene(
                 .fillMaxWidth()
                 .weight(1f),
             transitionSpec = {
-                val spec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
-                fadeIn(spec) togetherWith fadeOut(tween(140, easing = FastOutSlowInEasing))
+                if (reduceMotion) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    val spec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+                    fadeIn(spec) togetherWith fadeOut(tween(140, easing = FastOutSlowInEasing))
+                }
             },
             label = "collection_hub_switch"
         ) { animCategory ->
@@ -231,6 +224,7 @@ internal fun SolitaireCollectionScene(
                 CollectionCategoryBrowser(
                     category = animCategory,
                     currentPage = currentPage,
+                    reduceMotion = reduceMotion,
                     onPageChange = { currentPage = it },
                     onSelectDetail = { detailItem = it }
                 )
@@ -406,18 +400,18 @@ private fun CollectionHubTile(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val cardScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        targetValue = if (isPressed && !reduceMotion) 0.97f else 1f,
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.62f, stiffness = 520f),
         label = "hub_card_scale"
     )
     val artScale by animateFloatAsState(
-        targetValue = if (isPressed) 1.04f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 460f),
+        targetValue = if (isPressed && !reduceMotion) 1.04f else 1f,
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.58f, stiffness = 460f),
         label = "hub_art_scale"
     )
     val textScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.99f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
+        targetValue = if (isPressed && !reduceMotion) 0.99f else 1f,
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.65f, stiffness = 520f),
         label = "hub_text_scale"
     )
     val newPulseAlpha = if (showNewBadge && !reduceMotion) {
@@ -823,6 +817,7 @@ private fun MiniItemArtCard(
 private fun CollectionCategoryBrowser(
     category: SolitaireCollectionCategory,
     currentPage: Int,
+    reduceMotion: Boolean = false,
     onPageChange: (Int) -> Unit,
     onSelectDetail: (CollectionDetailItem) -> Unit
 ) {
@@ -858,18 +853,22 @@ private fun CollectionCategoryBrowser(
             AnimatedContent(
                 targetState = Triple(category, safePage, pageCount),
                 transitionSpec = {
-                    val forward = targetState.second >= initialState.second
-                    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                        durationMillis = 240,
-                        easing = FastOutSlowInEasing
-                    )
-                    val fadeInSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
-                    val fadeOutSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
-                    val enter = slideInHorizontally(slideSpec) { w -> if (forward) w / 3 else -w / 3 } +
-                        fadeIn(fadeInSpec)
-                    val exit = slideOutHorizontally(slideSpec) { w -> if (forward) -w / 3 else w / 3 } +
-                        fadeOut(fadeOutSpec)
-                    (enter togetherWith exit) using SizeTransform(clip = true)
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        val forward = targetState.second >= initialState.second
+                        val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                            durationMillis = 240,
+                            easing = FastOutSlowInEasing
+                        )
+                        val fadeInSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
+                        val fadeOutSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
+                        val enter = slideInHorizontally(slideSpec) { w -> if (forward) w / 3 else -w / 3 } +
+                            fadeIn(fadeInSpec)
+                        val exit = slideOutHorizontally(slideSpec) { w -> if (forward) -w / 3 else w / 3 } +
+                            fadeOut(fadeOutSpec)
+                        (enter togetherWith exit) using SizeTransform(clip = true)
+                    }
                 },
                 label = "collection_page_flip"
             ) { (animCat, animPage, _) ->
@@ -1389,11 +1388,14 @@ private fun CollectionDetailDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         SolitaireDialogCard(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -1427,6 +1429,17 @@ private fun CollectionDetailDialog(
                             )
                         }
                     }
+                    Text(
+                        text = "关闭",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SolitaireDialogMutedInk,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SolitaireDialogChipSoft)
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
 
                 // Body preview + description
@@ -1521,6 +1534,27 @@ private fun CollectionDetailDialog(
                                         )
                                     )
                                 }
+                            }
+                        }
+                        else -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp, 96.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(item.accent, item.accent.copy(alpha = 0.72f))
+                                        )
+                                    )
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = item.title.take(1),
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White
+                                )
                             }
                         }
                     }

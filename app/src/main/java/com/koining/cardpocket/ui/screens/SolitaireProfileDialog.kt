@@ -2,6 +2,8 @@ package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,7 +62,7 @@ internal fun computeOverallProfileProgressPct(meta: SolitaireRoguelikeEngine.Met
 internal fun SolitaireProfileDialog(
     activeSlot: Int,
     slotMetas: Map<Int, SolitaireRoguelikeEngine.MetaProgress>,
-    classicWins: Int,
+    slotClassicWins: Map<Int, Int>,
     onSwitchSlot: (Int) -> Unit,
     onResetSlot: (Int) -> Unit,
     onUnlockAllPerks: (Int) -> Unit,
@@ -67,8 +70,10 @@ internal fun SolitaireProfileDialog(
 ) {
     var viewingSlot by remember(activeSlot) { mutableIntStateOf(activeSlot.coerceIn(1, 3)) }
     var confirmResetSlot by remember { mutableStateOf<Int?>(null) }
+    var confirmUnlockAllSlot by remember { mutableStateOf<Int?>(null) }
 
     val meta = slotMetas[viewingSlot] ?: SolitaireRoguelikeEngine.MetaProgress()
+    val classicWins = slotClassicWins[viewingSlot] ?: 0
     val perkTotal = SolitaireRoguelikeEngine.PerkId.entries.size.coerceAtLeast(1)
     val perkCount = meta.discoveredPerks.size.coerceAtMost(perkTotal)
     val perkPct = (perkCount * 100) / perkTotal
@@ -87,17 +92,21 @@ internal fun SolitaireProfileDialog(
     val isCurrent = viewingSlot == activeSlot
     val allPerksUnlocked = perkCount >= perkTotal
     val awaitingConfirm = confirmResetSlot == viewingSlot
+    val awaitingUnlockConfirm = confirmUnlockAllSlot == viewingSlot
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         SolitaireDialogCard(
-            modifier = Modifier.fillMaxWidth(0.90f)
+            modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .heightIn(max = 620.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -138,6 +147,17 @@ internal fun SolitaireProfileDialog(
                             color = SolitaireDialogMutedInk
                         )
                     }
+                    Text(
+                        text = "关闭",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SolitaireDialogMutedInk,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SolitaireDialogChipSoft)
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
 
                 // Slot Segmented Control: P1 | P2 | P3
@@ -163,6 +183,7 @@ internal fun SolitaireProfileDialog(
                                 .clickable {
                                     viewingSlot = slot
                                     confirmResetSlot = null
+                                    confirmUnlockAllSlot = null
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -297,6 +318,7 @@ internal fun SolitaireProfileDialog(
                             .clickable {
                                 onSwitchSlot(viewingSlot)
                                 confirmResetSlot = null
+                                confirmUnlockAllSlot = null
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -327,6 +349,7 @@ internal fun SolitaireProfileDialog(
                                     confirmResetSlot = null
                                 } else {
                                     confirmResetSlot = viewingSlot
+                                    confirmUnlockAllSlot = null
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -347,19 +370,36 @@ internal fun SolitaireProfileDialog(
                             .height(36.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(
-                                if (allPerksUnlocked) SolitaireDialogChipSoft else SolitaireDialogInkDark
+                                when {
+                                    allPerksUnlocked -> SolitaireDialogChipSoft
+                                    awaitingUnlockConfirm -> Color(0xFFB45309)
+                                    else -> SolitaireDialogInkDark
+                                }
                             )
                             .clickable(enabled = !allPerksUnlocked) {
-                                onUnlockAllPerks(viewingSlot)
-                                confirmResetSlot = null
+                                if (awaitingUnlockConfirm) {
+                                    onUnlockAllPerks(viewingSlot)
+                                    confirmUnlockAllSlot = null
+                                } else {
+                                    confirmUnlockAllSlot = viewingSlot
+                                    confirmResetSlot = null
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (allPerksUnlocked) "技能已全解锁" else "解锁全部技能",
+                            text = when {
+                                allPerksUnlocked -> "技能已全解锁"
+                                awaitingUnlockConfirm -> "确认全解锁？"
+                                else -> "解锁全部技能"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (allPerksUnlocked) SolitaireDialogMutedInk else SolitaireGlowYellow,
+                            color = when {
+                                allPerksUnlocked -> SolitaireDialogMutedInk
+                                awaitingUnlockConfirm -> Color.White
+                                else -> SolitaireGlowYellow
+                            },
                             maxLines = 1
                         )
                     }

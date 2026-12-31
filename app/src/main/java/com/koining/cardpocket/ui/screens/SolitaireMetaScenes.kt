@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -99,6 +100,7 @@ internal fun SolitaireSolidexScene(
     reduceMotion: Boolean = false,
     feltTopColor: Color = Color(0xFF0F3D2E),
     onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
+    onClearAllNew: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val allPerks = SolitaireRoguelikeEngine.PerkId.entries
@@ -225,8 +227,9 @@ internal fun SolitaireSolidexScene(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -246,7 +249,9 @@ internal fun SolitaireSolidexScene(
                                 text = filter,
                                 fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark
+                                color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -267,8 +272,28 @@ internal fun SolitaireSolidexScene(
                         text = if (previewAll) "已翻转预览" else "全部翻转",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (previewAll) SolitaireGlowYellow else SolitaireDialogInkDark
+                        color = if (previewAll) SolitaireGlowYellow else SolitaireDialogInkDark,
+                        maxLines = 1,
+                        softWrap = false
                     )
+                }
+                if (recentlyDiscovered.isNotEmpty() && onClearAllNew != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFDC2626))
+                            .clickable(onClick = onClearAllNew)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "全部已读",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
             }
@@ -303,15 +328,19 @@ internal fun SolitaireSolidexScene(
                 AnimatedContent(
                     targetState = Triple(selectedCat, selectedUnlockFilter, currentPage),
                     transitionSpec = {
-                        val sameFilter = targetState.first == initialState.first && targetState.second == initialState.second
-                        val forward = if (sameFilter) targetState.third >= initialState.third else true
-                        val inSlide = slideInHorizontally(
-                            animationSpec = tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                        ) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(220))
-                        val outSlide = slideOutHorizontally(
-                            animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                        ) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(180))
-                        (inSlide togetherWith outSlide) using androidx.compose.animation.SizeTransform(clip = true)
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            val sameFilter = targetState.first == initialState.first && targetState.second == initialState.second
+                            val forward = if (sameFilter) targetState.third >= initialState.third else true
+                            val inSlide = slideInHorizontally(
+                                animationSpec = tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                            ) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(220))
+                            val outSlide = slideOutHorizontally(
+                                animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                            ) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(180))
+                            (inSlide togetherWith outSlide) using androidx.compose.animation.SizeTransform(clip = true)
+                        }
                     },
                     label = "solidex_page_flip"
                 ) { (animCat, animUnlockFilter, animPage) ->
@@ -822,7 +851,11 @@ internal fun SolitaireAchievementsScene(
                             RecordStatTile("最长牌链", "${meta.bestChainLength} 连", Modifier.weight(1f))
                         }
                         "每日" -> {
-                            val dailyBestStage = meta.recentRuns.filter { it.isDaily }.maxOfOrNull { it.stage } ?: 0
+                            val dailyBestStage = maxOf(
+                                meta.dailyBestStage,
+                                meta.recentRuns.filter { it.isDaily }.maxOfOrNull { it.stage } ?: 0,
+                                meta.dailyHistory.maxOfOrNull { it.stage } ?: 0
+                            )
                             RecordStatTile("最高分", SolitaireRoguelikeEngine.formatScore(meta.dailyBestScore), Modifier.weight(1f))
                             RecordStatTile("最高关卡", if (dailyBestStage > 0) "第 $dailyBestStage 关" else "—", Modifier.weight(1f))
                             RecordStatTile("连续打卡", "${meta.dailyStreak} 天", Modifier.weight(1f))
@@ -866,7 +899,7 @@ internal fun SolitaireAchievementsScene(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(162.dp)
+                                    .heightIn(min = 162.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (unlocked) SolitaireDialogPaperSurface else Color.Black.copy(alpha = 0.24f))
                                     .border(
@@ -952,6 +985,7 @@ internal fun SolitaireAchievementsScene(
                                     "SCORE_3000" -> meta.bestSingleScore.toInt() to 3000
                                     "PERKS_10" -> meta.discoveredPerks.size to 10
                                     "PERKS_30" -> meta.discoveredPerks.size to 30
+                                    "CLASSIC_WIN_5" -> classicStats.wins to 5
                                     else -> null
                                 }
                                 if (progressPair != null && !unlocked) {
@@ -1108,12 +1142,12 @@ internal fun SolitaireGlossaryDialog(
         Triple("倍率", Color(0xFFEF4444), "加法叠加的倍率基数（+倍率）。最终公式：总分 = 底分 × 倍率 × 乘区。"),
         Triple("乘区", Color(0xFF7C3AED), "独立乘法放大器（×乘区）。多张乘区技能卡相乘计算，是高分爆炸的核心。"),
         Triple("复触", Color(0xFFF59E0B), "让符合条件的牌或技能卡额外触发 1 次计分效果，可与金边/玻璃图腾叠加。"),
-        Triple("金边图腾", Color(0xFFD97706), "挂载在单张牌上的金边图腾：结算该牌时额外 +10 底分。"),
+        Triple("金边图腾", Color(0xFFD97706), "挂载在单张牌上的金边图腾：结算该牌时额外 +10 底分并 +1 金币。"),
         Triple("铁盾图腾", Color(0xFF475569), "挂载在单张牌上的铁盾图腾：结算该牌时额外 +20 底分，厚重稳定。"),
         Triple("玻璃图腾", Color(0xFF0284C7), "挂载在单张牌上的玻璃图腾：结算该牌时提供 ×1.35 独立乘区。"),
         Triple("回响图腾", Color(0xFF7E22CE), "挂载在单张牌上的回响图腾：让该牌在计分阶段额外复触 1 次。"),
         Triple("魔术图腾", Color(0xFF9333EA), "衍生图腾：结算该牌时有 30% 概率往左下角道具栏塞 1 张随机道具。"),
-        Triple("复制图腾", Color(0xFF0D9488), "衍生图腾：若为本列长链终点，结算时额外复制 1 张同点数牌进牌库。"),
+        Triple("复制图腾", Color(0xFF0D9488), "衍生图腾：结算该牌 +10 底分；若为本列长链终点，额外复制 1 张背面且无图腾的同点数牌进牌库。"),
         Triple("幸运图腾", Color(0xFFE11D48), "衍生图腾：结算该牌时有 35% 概率额外 +3 金币并永久 +0.35 倍率。"),
         Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行右侧的黄金暂存位，默认 1 格。可拖入或点击暂存单张顶牌，随时取回破局。")
     )
@@ -1216,11 +1250,24 @@ internal fun SolitaireDeckViewerDialog(
             }
         }
     }
+    val redCount = allEntries.count { it.first.isRed }
+    val blackCount = (allEntries.size - redCount).coerceAtLeast(0)
+    val redRatio = if (allEntries.isEmpty()) 0.5f else (redCount.toFloat() / allEntries.size.toFloat()).coerceIn(0f, 1f)
+    val suitCounts = remember(allEntries) {
+        SolitaireRoguelikeEngine.Suit.entries.associateWith { suit -> allEntries.count { it.first.suit == suit } }
+    }
     val totemCount = allEntries.count { it.first.totem != null }
     val modifiedCount = allEntries.count { it.first.colorFlipped || it.first.wild }
+    val hasCardLevelBossRestriction = run.kingChallenge in setOf(
+        SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT,
+        SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT,
+        SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN,
+        SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE
+    )
     val bossRestrictedCount = allEntries.count { (card, _) ->
         (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT && card.isRed) ||
             (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT && !card.isRed) ||
+            (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE && !card.faceUp) ||
             card.id in lockedCardIds
     }
     val suitOrder = listOf(
@@ -1281,12 +1328,35 @@ internal fun SolitaireDeckViewerDialog(
                     }
                 }
 
-                if (run.kingChallenge != null) {
-                    DeckStatBadge(
-                        label = "Boss受限",
-                        value = "$bossRestrictedCount",
-                        color = Color(0xFFB91C1C)
-                    )
+                if (totemCount > 0 || modifiedCount > 0 || hasCardLevelBossRestriction) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (totemCount > 0) {
+                            DeckStatBadge(
+                                label = "图腾牌",
+                                value = "$totemCount",
+                                color = Color(0xFF7E22CE)
+                            )
+                        }
+                        if (modifiedCount > 0) {
+                            DeckStatBadge(
+                                label = "改装牌",
+                                value = "$modifiedCount",
+                                color = Color(0xFF047857)
+                            )
+                        }
+                        if (hasCardLevelBossRestriction) {
+                            DeckStatBadge(
+                                label = "Boss受限",
+                                value = "$bossRestrictedCount",
+                                color = Color(0xFFB91C1C)
+                            )
+                        }
+                    }
                 }
 
                 if (run.kingChallenge != null) {
@@ -1316,6 +1386,59 @@ internal fun SolitaireDeckViewerDialog(
                         .padding(top = 4.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                // Geometric Red/Black Deck Balance & Suit Telemetry Strip (non-capsule)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFFF3ECE1))
+                        .border(0.8.dp, Color(0xFFD6CBB8), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "红牌 $redCount · 黑牌 $blackCount",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireDialogInkDark
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("♠${suitCounts[SolitaireRoguelikeEngine.Suit.SPADES] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                            Text("♥${suitCounts[SolitaireRoguelikeEngine.Suit.HEARTS] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                            Text("♣${suitCounts[SolitaireRoguelikeEngine.Suit.CLUBS] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                            Text("♦${suitCounts[SolitaireRoguelikeEngine.Suit.DIAMONDS] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF1E293B))
+                    ) {
+                        if (redRatio > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(redRatio)
+                                    .fillMaxHeight()
+                                    .background(Color(0xFFDC2626))
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .width(1.5.dp)
+                                .fillMaxHeight()
+                                .background(Color.White.copy(alpha = 0.85f))
+                        )
+                    }
+                }
+
                     suitOrder.forEach { suit ->
                         val suitCards = allEntries
                             .filter { it.first.suit == suit }
@@ -1468,7 +1591,7 @@ private fun DeckStatBadge(label: String, value: String, color: Color) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color)
-        Text(value, fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = color)
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false)
+        Text(value, fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = color, maxLines = 1, softWrap = false)
     }
 }

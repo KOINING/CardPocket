@@ -86,20 +86,33 @@ internal class SolitaireBgmPlayer {
 
         if (selected == SolitaireBgmTrack.CUSTOM) {
             if (context == null || customUri == null) return
+            var candidate: MediaPlayer? = null
             val mp = runCatching {
-                MediaPlayer().apply {
-                    setAudioAttributes(
+                MediaPlayer().also { created ->
+                    candidate = created
+                    created.setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build()
                     )
-                    setDataSource(context, customUri)
-                    isLooping = true
-                    setVolume(volume, volume)
-                    prepare()
-                    if (!paused) start()
+                    created.setDataSource(context, customUri)
+                    created.isLooping = true
+                    created.setVolume(volume, volume)
+                    created.setOnPreparedListener { ready ->
+                        if (mediaPlayer === ready && !paused) {
+                            runCatching { ready.start() }
+                        }
+                    }
+                    created.setOnErrorListener { failed, _, _ ->
+                        if (mediaPlayer === failed) mediaPlayer = null
+                        runCatching { failed.release() }
+                        true
+                    }
+                    created.prepareAsync()
                 }
+            }.onFailure {
+                runCatching { candidate?.release() }
             }.getOrNull()
             mediaPlayer = mp
             return
@@ -134,36 +147,56 @@ internal class SolitaireBgmPlayer {
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
         }.getOrNull() ?: return
+        if (audioTrack.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { audioTrack.release() }
+            return
+        }
 
         track = audioTrack
         running = true
-        runCatching { audioTrack.play() }
 
         val chunkFrames = 2048
         workerThread = thread(start = true, isDaemon = true, name = "SolitaireBgmThread") {
-            runCatching {
-                val pcm = ShortArray(chunkFrames)
-                val loopBuffer = buildLoopBuffer(selected)
-                if (loopBuffer.isEmpty()) return@runCatching
-                var cursor = 0
-                while (running) {
-                    if (paused || volume <= 0.005f) {
-                        pcm.fill(0)
+            try {
+                runCatching {
+                    val pcm = ShortArray(chunkFrames)
+                    val loopBuffer = buildLoopBuffer(selected)
+                    if (!running || loopBuffer.isEmpty()) return@runCatching
+                    runCatching { audioTrack.play() }
+                    var cursor = 0
+                    var trackPaused = false
+                    while (running) {
+                        if (paused || volume <= 0.005f) {
+                            if (!trackPaused) {
+                                runCatching { audioTrack.pause() }
+                                trackPaused = true
+                            }
+                            runCatching { Thread.sleep(50) }
+                            continue
+                        }
+                        if (trackPaused) {
+                            if (!running) break
+                            runCatching { audioTrack.play() }
+                            trackPaused = false
+                        }
+                        val vol = volume
+                        for (i in 0 until chunkFrames) {
+                            val sample = loopBuffer[cursor] * vol
+                            pcm[i] = (sample * Short.MAX_VALUE).toInt()
+                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                                .toShort()
+                            cursor++
+                            if (cursor >= loopBuffer.size) cursor = 0
+                        }
+                        if (!running) break
                         runCatching { audioTrack.write(pcm, 0, pcm.size) }
-                        runCatching { Thread.sleep(40) }
-                        continue
                     }
-                    val vol = volume
-                    for (i in 0 until chunkFrames) {
-                        val sample = loopBuffer[cursor] * vol
-                        pcm[i] = (sample * Short.MAX_VALUE).toInt()
-                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                            .toShort()
-                        cursor++
-                        if (cursor >= loopBuffer.size) cursor = 0
-                    }
-                    runCatching { audioTrack.write(pcm, 0, pcm.size) }
                 }
+            } finally {
+                runCatching { audioTrack.pause() }
+                runCatching { audioTrack.flush() }
+                runCatching { audioTrack.stop() }
+                runCatching { audioTrack.release() }
             }
         }
     }
@@ -185,9 +218,8 @@ internal class SolitaireBgmPlayer {
             a?.pause()
             a?.flush()
             a?.stop()
-            a?.release()
         }
-        runCatching { t?.join(120) }
+        runCatching { t?.interrupt() }
     }
 
     private fun buildLoopBuffer(style: SolitaireBgmTrack): FloatArray {

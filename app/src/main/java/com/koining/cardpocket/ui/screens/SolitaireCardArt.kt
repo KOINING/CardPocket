@@ -332,23 +332,32 @@ internal fun SolitairePlayingCardFace(
     headerFraction: Float = 0.36f,
     cornerRadius: Dp = 8.dp,
     backColor: Color = SolitaireCardBackBlue,
-    eyeTargetInRoot: Offset? = null
+    eyeTargetInRoot: Offset? = null,
+    reduceMotion: Boolean = false
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 1.06f else 1f,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = 0.62f,
-            stiffness = 460f
-        ),
+        animationSpec = if (reduceMotion) {
+            androidx.compose.animation.core.snap()
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.62f,
+                stiffness = 460f
+            )
+        },
         label = "solitaire_card_scale"
     )
     val liftDp by androidx.compose.animation.core.animateDpAsState(
         targetValue = if (isSelected) (-4).dp else 0.dp,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = 0.66f,
-            stiffness = 440f
-        ),
+        animationSpec = if (reduceMotion) {
+            androidx.compose.animation.core.snap()
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.66f,
+                stiffness = 440f
+            )
+        },
         label = "solitaire_card_lift"
     )
 
@@ -377,11 +386,12 @@ internal fun SolitairePlayingCardFace(
         isSelected -> SolitaireGlowYellow
         isChainHighlight -> SolitaireGlowYellow.copy(alpha = 0.9f)
         totemBorder != null -> totemBorder
+        card.wild -> Color(0xFF10B981)
         else -> SolitaireCardEdge.copy(alpha = 0.85f)
     }
     val outerBorderWidth = when {
         isSelected || isChainHighlight -> 2.dp
-        totemBorder != null -> 1.8.dp
+        totemBorder != null || card.wild -> 1.8.dp
         else -> 0.8.dp
     }
 
@@ -506,14 +516,14 @@ internal fun SolitairePlayingCardFace(
 
                 // Crisp totem corner sticker badge at top-right of cream body if enhanced
                 card.totem?.let { totem ->
-                    val (badgeColor, badgeGlyph) = when (totem) {
-                        SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFD97706) to "金"
-                        SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0284C7) to "玻"
-                        SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF7E22CE) to "响"
-                        SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569) to "铁"
-                        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFF9333EA) to "魔"
-                        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF0D9488) to "复"
-                        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFE11D48) to "运"
+                    val badgeColor = when (totem) {
+                        SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFD97706)
+                        SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0284C7)
+                        SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF7E22CE)
+                        SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569)
+                        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFF9333EA)
+                        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF0D9488)
+                        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFE11D48)
                     }
                     Box(
                         modifier = Modifier
@@ -526,12 +536,67 @@ internal fun SolitairePlayingCardFace(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = badgeGlyph,
+                            text = totem.badge,
                             fontSize = 7.sp,
                             lineHeight = 8.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White,
-                            maxLines = 1
+                            maxLines = 1,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            )
+                        )
+                    }
+                }
+
+                // Wild card indicator at top-left of cream body
+                if (card.wild) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 2.dp, start = 2.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF059669))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "百",
+                            fontSize = 7.sp,
+                            lineHeight = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            maxLines = 1,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            )
+                        )
+                    }
+                }
+
+                // Color-flipped subtle corner marker at bottom-end
+                if (card.colorFlipped) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = 2.dp, end = 2.dp)
+                            .size(12.dp)
+                            .clip(RoundedCornerShape(3.5.dp))
+                            .background(Color(0xFF0F172A).copy(alpha = 0.78f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(3.5.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "换",
+                            fontSize = 6.5.sp,
+                            lineHeight = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFDE68A),
+                            maxLines = 1,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            )
                         )
                     }
                 }
@@ -860,13 +925,14 @@ internal fun SolitairePerkArtCard(
     isTriggered: Boolean = false,
     cornerRadius: Dp = 8.dp,
     useFitImage: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reduceMotion: Boolean = false
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val (bgTop, bgBottom, accent) = perkPalette(perk)
     val triggerScale by animateFloatAsState(
         targetValue = if (isTriggered) 1.06f else 1f,
-        animationSpec = tween(160),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else tween(160),
         label = "perk_trigger_scale"
     )
 
@@ -1592,7 +1658,7 @@ internal fun DrawScope.drawGeometricCourtPortrait(
         lineTo(w * 0.86f, h)
         close()
     }
-    drawPath(cape, color = if (accent == SolitaireCardRed) SolitaireCardRed else Color(0xFFDC2626))
+    drawPath(cape, color = if (accent == SolitaireCardRed) SolitaireCardRed else Color(0xFF1E293B))
 
     // White collar
     val collar = Path().apply {
@@ -1773,7 +1839,7 @@ internal fun SolitairePowerItemArtCard(
                         botCol.copy(alpha = alphaMul)
                     ),
                     start = Offset.Zero,
-                    end = Offset(120f, 180f)
+                    end = Offset.Infinite
                 )
             )
             .border(
@@ -1921,25 +1987,25 @@ internal fun SolitairePowerItemArtCard(
                         lineTo(cx - w * 0.08f, cy - h * 0.06f)
                         close()
                     }
-                    drawPath(star, Color.White)
+                    drawPath(star, Color.White.copy(alpha = alphaMul))
                 }
                 SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> {
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.72f * alphaMul),
                         topLeft = Offset(cx - w * 0.20f, cy - h * 0.18f),
                         size = Size(w * 0.28f, h * 0.30f),
                         cornerRadius = CornerRadius(4f, 4f)
                     )
                     drawRoundRect(
-                        color = Color.White,
+                        color = Color.White.copy(alpha = alphaMul),
                         topLeft = Offset(cx - w * 0.06f, cy - h * 0.10f),
                         size = Size(w * 0.28f, h * 0.30f),
                         cornerRadius = CornerRadius(4f, 4f)
                     )
                 }
                 SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> {
-                    drawCircle(color = Color.White, radius = minOf(w, h) * 0.22f, center = Offset(cx, cy))
-                    drawCircle(color = Color(0xFFBE123C), radius = minOf(w, h) * 0.10f, center = Offset(cx, cy))
+                    drawCircle(color = Color.White.copy(alpha = alphaMul), radius = minOf(w, h) * 0.22f, center = Offset(cx, cy))
+                    drawCircle(color = Color(0xFFBE123C).copy(alpha = alphaMul), radius = minOf(w, h) * 0.10f, center = Offset(cx, cy))
                 }
                 SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> {
                     // Bold geometric shield emblem
@@ -2057,6 +2123,7 @@ private fun SolitaireAmbientTableMotes(active: SolitaireTableTheme) {
         SolitaireTableTheme.STARRY_FELT -> Color(0xFFBAE6FD)
         else -> Color.White
     }
+    val diamondPath = remember { androidx.compose.ui.graphics.Path() }
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -2071,15 +2138,14 @@ private fun SolitaireAmbientTableMotes(active: SolitaireTableTheme) {
             val r = (5f + (i % 3) * 2.5f).dp.toPx() * 0.42f
             val alpha = 0.055f + (i % 3) * 0.02f
             if (i % 2 == 0) {
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(cx, cy - r)
-                    lineTo(cx + r * 0.78f, cy)
-                    lineTo(cx, cy + r)
-                    lineTo(cx - r * 0.78f, cy)
-                    close()
-                }
+                diamondPath.reset()
+                diamondPath.moveTo(cx, cy - r)
+                diamondPath.lineTo(cx + r * 0.78f, cy)
+                diamondPath.lineTo(cx, cy + r)
+                diamondPath.lineTo(cx - r * 0.78f, cy)
+                diamondPath.close()
                 drawPath(
-                    path = path,
+                    path = diamondPath,
                     color = tint.copy(alpha = alpha),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f)
                 )

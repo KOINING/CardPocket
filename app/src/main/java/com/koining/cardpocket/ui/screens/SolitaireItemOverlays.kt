@@ -534,6 +534,7 @@ internal fun ConsumableItemMiniCard(
     item: SolitaireRoguelikeEngine.PowerItemType,
     count: Int,
     isBeingDragged: Boolean,
+    enabled: Boolean = true,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onDragStart: (Offset) -> Unit,
@@ -562,10 +563,12 @@ internal fun ConsumableItemMiniCard(
             .background(Color.White)
             .border(0.8.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
             .combinedClickable(
+                enabled = enabled,
                 onClick = onTap,
                 onLongClick = onLongPress
             )
-            .pointerInput(item) {
+            .pointerInput(item, enabled) {
+                if (!enabled) return@pointerInput
                 detectDragGestures(
                     onDragStart = {
                         dragAccum = Offset.Zero
