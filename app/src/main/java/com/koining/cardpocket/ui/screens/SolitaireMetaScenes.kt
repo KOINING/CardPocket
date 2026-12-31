@@ -83,6 +83,10 @@ internal val SolitaireAchievementCatalog = listOf(
     SolitaireAchievementDef("PERKS_30", "战术收藏家", "累计发现 30 张技能卡", "收集"),
     SolitaireAchievementDef("RICH_25", "小有积蓄", "单局持有 ≥ 25 金币", "经济"),
     SolitaireAchievementDef("FULL_LOCK", "精打细算", "同时锁定 ≥ 2 张商店商品", "经济"),
+    SolitaireAchievementDef("SOLITAIRE_13", "完整接龙", "单叠达成 13 张及以上完整接龙（独立 ×1.5）", "连击"),
+    SolitaireAchievementDef("PERFECT_BOARD", "全盘清台", "单次结算达成全盘完美匹配（无散牌 ×1.25）", "高分"),
+    SolitaireAchievementDef("VIRTUAL_MASTER", "虚影大师", "单局累计计分 5 张及以上实体虚拟牌", "构筑"),
+    SolitaireAchievementDef("POINT_INVESTOR", "点数宗师", "单局在商店购买 2 张及以上点数强化卡", "经济"),
     SolitaireAchievementDef("CLASSIC_FIRST_WIN", "经典首胜", "在经典接龙模式赢得 1 局", "经典"),
     SolitaireAchievementDef("CLASSIC_SPEED_3M", "疾风收牌", "经典接龙 3 分钟内获胜", "经典"),
     SolitaireAchievementDef("CLASSIC_DRAW3_WIN", "抽三达人", "使用抽 3 规则赢得经典接龙", "经典"),
@@ -104,7 +108,7 @@ internal fun SolitaireSolidexScene(
     onBack: () -> Unit
 ) {
     val allPerks = SolitaireRoguelikeEngine.PerkId.entries
-    val categories = listOf("全部", "筹码", "倍率", "乘区", "成长", "复触", "规则", "经济")
+    val categories = listOf("全部", "筹码", "倍率", "倍乘", "成长", "复触", "规则", "经济")
     val unlockFilters = listOf("全部", "已解锁", "未发现")
     var selectedCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
     var selectedUnlockFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
@@ -547,12 +551,18 @@ internal fun SolitaireSolidexScene(
 internal fun SolitaireUpgradesScene(
     meta: SolitaireRoguelikeEngine.MetaProgress,
     feltTopColor: Color,
-    onUpgrade: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val listScroll = rememberScrollState()
     val scrollFraction by remember {
         derivedStateOf { (listScroll.value / 72f).coerceIn(0f, 1f) }
+    }
+    val nextXp = meta.nextRankRequiredXp
+    val rankProgress = if (nextXp == null) {
+        1f
+    } else {
+        val span = (nextXp - meta.currentRankBaseXp).coerceAtLeast(1)
+        ((meta.metaCoins - meta.currentRankBaseXp).toFloat() / span.toFloat()).coerceIn(0f, 1f)
     }
 
     ProgressiveBlurTopContainer(
@@ -571,7 +581,7 @@ internal fun SolitaireUpgradesScene(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
-                    Text("皇家强化", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
+                    Text("皇家等级", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
                 }
                 Box(
                     modifier = Modifier
@@ -579,7 +589,12 @@ internal fun SolitaireUpgradesScene(
                         .background(Color.Black.copy(alpha = 0.28f))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("徽记 ${meta.metaCoins}", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = SolitaireGlowYellow)
+                    Text(
+                        "Lv.${meta.xpRank} · ${meta.metaCoins} XP",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolitaireGlowYellow
+                    )
                 }
             }
         }
@@ -597,54 +612,144 @@ internal fun SolitaireUpgradesScene(
                     .height(66.dp)
             )
 
-            UpgradeCardRow(
-                title = "技能卡槽扩容",
-                desc = "开局可同时装备更多技能卡（当前上限 ${meta.maxPerkSlots} 张）",
-                level = "${meta.extraPerkSlotLevel}/2",
-                cost = if (meta.extraPerkSlotLevel >= 2) null else 20 + meta.extraPerkSlotLevel * 20,
-                metaCoins = meta.metaCoins,
-                onClick = { onUpgrade("slot") }
-            )
-            UpgradeCardRow(
-                title = "额外结算次数",
-                desc = "每局开局自带更多结算机会（当前 +${meta.starterExtraHands} 次）",
-                level = "${meta.starterHandLevel}/2",
-                cost = if (meta.starterHandLevel >= 2) null else 14 + meta.starterHandLevel * 16,
-                metaCoins = meta.metaCoins,
-                onClick = { onUpgrade("hand") }
-            )
-            UpgradeCardRow(
-                title = "商店贵宾折扣",
-                desc = "每局商店初始刷新费用降低（当前省 ${meta.starterRerollDiscount} 金币，最低 1）",
-                level = "${meta.starterRerollDiscountLevel}/2",
-                cost = if (meta.starterRerollDiscountLevel >= 2) null else 10 + meta.starterRerollDiscountLevel * 12,
-                metaCoins = meta.metaCoins,
-                onClick = { onUpgrade("reroll") }
-            )
-            UpgradeCardRow(
-                title = "初始变色刷",
-                desc = "每局开局自带的变色刷道具数量（当前 ${meta.starterFlips} 个）",
-                level = "${meta.starterFlipLevel}/2",
-                cost = if (meta.starterFlipLevel >= 2) null else 15 + meta.starterFlipLevel * 15,
-                metaCoins = meta.metaCoins,
-                onClick = { onUpgrade("flip") }
-            )
-            UpgradeCardRow(
-                title = "初始升点卡",
-                desc = "每局开局自带的升点道具数量（当前 ${meta.starterRankUps} 个）",
-                level = "${meta.starterRankUpLevel}/2",
-                cost = if (meta.starterRankUpLevel >= 2) null else 8 + meta.starterRankUpLevel * 10,
-                metaCoins = meta.metaCoins,
-                onClick = { onUpgrade("rankup") }
-            )
-            UpgradeCardRow(
-                title = "初始启动金币",
-                desc = "每局开局自带的金币数量（当前 ${meta.starterCoins} 金币）",
-                level = "${meta.starterCoinLevel}/3",
-                cost = if (meta.starterCoinLevel >= 3) null else 12 + meta.starterCoinLevel * 12,
-                metaCoins = meta.metaCoins,
-                onClick = { onUpgrade("coin") }
-            )
+            // Current Rank & Fair-Start Summary Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF1F2422).copy(alpha = 0.92f))
+                    .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Lv.${meta.xpRank} · ${meta.xpRankTitle}",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            color = SolitaireGlowYellow
+                        )
+                        Text(
+                            text = if (nextXp != null) {
+                                "距下一段位还需 ${(nextXp - meta.metaCoins).coerceAtLeast(0)} XP（${meta.metaCoins}/$nextXp）"
+                            } else {
+                                "已达最高皇家段位（累计 ${meta.metaCoins} XP）"
+                            },
+                            fontSize = 11.5.sp,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SolitaireGlowYellow.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "${meta.xpRank}/${SolitaireRoguelikeEngine.MAX_ROYAL_XP_RANK}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireGlowYellow
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(rankProgress.coerceAtLeast(0.03f))
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(SolitaireGlowYellow)
+                    )
+                }
+                Text(
+                    text = "公平开局制：每局固定 5 技能槽 · 3 出牌 · 6 金币 · 3 种基础切换牌各 1 张。闯关与每日目标自动累计 XP，解锁流派卡组与荣誉头衔。",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = Color.White.copy(alpha = 0.70f)
+                )
+            }
+
+            // 10-Rank Content Unlock Track
+            SolitaireRoguelikeEngine.ROYAL_XP_MILESTONES.forEach { milestone ->
+                val unlocked = meta.xpRank >= milestone.rank
+                val isCurrent = meta.xpRank == milestone.rank
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (unlocked) Color.White.copy(alpha = 0.94f)
+                            else Color.White.copy(alpha = 0.62f)
+                        )
+                        .border(
+                            width = if (isCurrent) 2.dp else 0.dp,
+                            color = if (isCurrent) SolitaireGlowYellow else Color.Transparent,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (unlocked) Color(0xFF1F2422) else Color(0xFF78716C).copy(alpha = 0.35f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Lv.${milestone.rank}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (unlocked) SolitaireGlowYellow else Color(0xFF57534E)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = milestone.title,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (unlocked) Color(0xFF1F2422) else Color(0xFF57534E)
+                        )
+                        Text(
+                            text = milestone.unlockSummary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = if (unlocked) Color(0xFF44403C) else Color(0xFF78716C)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (unlocked) Color(0xFF047857).copy(alpha = 0.14f)
+                                else Color.Black.copy(alpha = 0.08f)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (unlocked) "已解锁" else "${milestone.requiredXp} XP",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (unlocked) Color(0xFF047857) else Color(0xFF57534E)
+                        )
+                    }
+                }
+            }
 
             Spacer(
                 modifier = Modifier
@@ -1039,7 +1144,7 @@ internal fun SolitaireAchievementsScene(
                                         )
                                     }
                                     Text(
-                                        text = "+$reward 徽记",
+                                        text = "+$reward XP",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (unlocked) SolitaireDialogInkDark.copy(alpha = 0.68f) else SolitaireGlowYellow.copy(alpha = 0.82f)
@@ -1056,50 +1161,6 @@ internal fun SolitaireAchievementsScene(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .height(28.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun UpgradeCardRow(
-    title: String,
-    desc: String,
-    level: String,
-    cost: Int?,
-    metaCoins: Int,
-    onClick: () -> Unit
-) {
-    val canBuy = cost != null && metaCoins >= cost
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(4.dp, RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
-            .background(SolitaireDialogPaperSurface)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = SolitaireDialogInkDark)
-                Text(level, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-            }
-            Text(desc, fontSize = 11.sp, color = SolitaireDialogMutedInk, lineHeight = 16.sp)
-        }
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(if (canBuy) SolitaireDialogInkDark else Color(0xFFD6CEC0))
-                .clickable(enabled = canBuy, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = if (cost == null) "已满级" else "$cost 徽记",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (canBuy) SolitaireGlowYellow else SolitaireDialogMutedInk
             )
         }
     }
@@ -1138,18 +1199,29 @@ internal fun SolitaireGlossaryDialog(
     onDismiss: () -> Unit
 ) {
     val entries = listOf(
-        Triple("底分（筹码）", Color(0xFF0EA5E9), "单牌点数、牌链长度奖励与高度虚线奖励之和。A=15，J/Q/K=12，2~10=点数+2。"),
-        Triple("倍率", Color(0xFFEF4444), "加法叠加的倍率基数（+倍率）。最终公式：总分 = 底分 × 倍率 × 乘区。"),
-        Triple("乘区", Color(0xFF7C3AED), "独立乘法放大器（×乘区）。多张乘区技能卡相乘计算，是高分爆炸的核心。"),
-        Triple("复触", Color(0xFFF59E0B), "让符合条件的牌或技能卡额外触发 1 次计分效果，可与金边/玻璃图腾叠加。"),
+        Triple("底分（筹码）", Color(0xFF0EA5E9), "单叠内各张牌的基础点数、点数锻造与筹码技能之和。A=15，J/Q/K=12，2~10=点数+2。"),
+        Triple("倍率", Color(0xFFEF4444), "逐叠独立结算：总分 = Σ (单叠底分 × 单叠倍率)。牌链越长起手叠牌倍率越高（4/6/8连达 ×2.5/×7/×16），+倍率类技能直接累加其上。"),
+        Triple("倍乘", Color(0xFF7C3AED), "直接对当前单叠倍率执行乘法放大（×倍率），多张倍乘与成长卡连乘是爆分核心。"),
+        Triple("复触", Color(0xFFF59E0B), "让符合条件的牌额外再次结算，不仅重复加底分，还会反复触发成长卡连乘与自增。"),
         Triple("金边图腾", Color(0xFFD97706), "挂载在单张牌上的金边图腾：结算该牌时额外 +10 底分并 +1 金币。"),
         Triple("铁盾图腾", Color(0xFF475569), "挂载在单张牌上的铁盾图腾：结算该牌时额外 +20 底分，厚重稳定。"),
-        Triple("玻璃图腾", Color(0xFF0284C7), "挂载在单张牌上的玻璃图腾：结算该牌时提供 ×1.35 独立乘区。"),
+        Triple("玻璃图腾", Color(0xFF0284C7), "挂载在单张牌上的玻璃图腾：结算该牌时使当前牌叠倍率 ×1.35。"),
         Triple("回响图腾", Color(0xFF7E22CE), "挂载在单张牌上的回响图腾：让该牌在计分阶段额外复触 1 次。"),
-        Triple("魔术图腾", Color(0xFF9333EA), "衍生图腾：结算该牌时有 30% 概率往左下角道具栏塞 1 张随机道具。"),
+        Triple("魔术图腾", Color(0xFF9333EA), "衍生图腾：结算该牌 +8 底分，并有 30% 概率往左下角道具栏塞 1 张随机道具。"),
         Triple("复制图腾", Color(0xFF0D9488), "衍生图腾：结算该牌 +10 底分；若为本列长链终点，额外复制 1 张背面且无图腾的同点数牌进牌库。"),
-        Triple("幸运图腾", Color(0xFFE11D48), "衍生图腾：结算该牌时有 35% 概率额外 +3 金币并永久 +0.35 倍率。"),
-        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行右侧的黄金暂存位，默认 1 格。可拖入或点击暂存单张顶牌，随时取回破局。")
+        Triple("幸运图腾", Color(0xFFE11D48), "衍生图腾：结算该牌 +6 底分，并有 35% 概率额外 +3 金币且永久强化本局所有同点数牌 +4 底分。"),
+        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行右侧的黄金暂存位，默认 1 格。可拖入或点击暂存单张顶牌，随时取回破局。"),
+        Triple("爆分（×N）", Color(0xFFD97706), "本关累计或预览得分达到目标分数的 2 倍及以上时在进度条右侧出现的视觉提示，×N 为达到目标分的整数倍（纯爽感反馈，无额外金币奖励）。"),
+        Triple("百搭牌（「百」）", Color(0xFF059669), "经百搭改造并带翡翠绿边框的牌：可叠放在任意牌或空列上，也可承接任意牌，轻松衔接长链。"),
+        Triple("改色牌（「换」）", Color(0xFFEC4899), "经「反转红黑」改造后带「换」角标的牌：红黑接龙属性永久反转，但保留原本花色判定。"),
+        Triple("弃牌重整", Color(0xFFEA580C), "当前牌面无任何合法计分链（预览 0 分）时，右下角结算按钮变为「弃牌重整」，消耗 1 次出牌机会重洗当前牌桌。"),
+        Triple("虚拟牌（「虚」）", Color(0xFF0891B2), "带有青蓝幽灵边框与「虚」角标的本关临时牌：可正常叠牌计分或丢入 DROP 弃置，本关结束后自动消散，不污染永久牌库。"),
+        Triple("完整接龙与全盘完美", Color(0xFFD97706), "单叠链长达到 13 张触发「完整接龙 ×1.5」（多条叠加赏金币）；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美 ×1.25 与 +3 金币」。"),
+        Triple("点数强化卡", Color(0xFF0F766E), "商店专属永久成长货位，购买后永久提升指定点数牌的底分或计分倍率，持续整局生效。"),
+        Triple("焚毁删牌", Color(0xFFDC2626), "消耗道具将选中牌永久移出本局牌库，精简卡组以提高核心牌上手率（牌库不少于 6 张时可用）。"),
+        Triple("皇冠赐福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如扩容暂存/弃置格、商店刷新减价等）。"),
+        Triple("商店盲包与锁定", Color(0xFF6366F1), "商店可购买 3 选 1 技能盲包或道具盲包（放弃领取可返还部分金币），也可花金币锁定商品留到下一关商店（手动解锁不退费）。"),
+        Triple("皇家经验（XP）", Color(0xFFB45309), "每局结算与每日目标累计的局外经验值，自动提升「皇家等级」（Lv.1–10），用于解锁流派卡组与段位称号，不破坏单局公平开局数值。")
     )
     Dialog(
         onDismissRequest = onDismiss,
@@ -1231,8 +1303,8 @@ internal fun SolitaireDeckViewerDialog(
     run: SolitaireRoguelikeEngine.RunState,
     onDismiss: () -> Unit
 ) {
-    val lockedCardIds = remember(run.tableau, run.lockedColumnIndex, run.kingChallenge) {
-        if (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN &&
+    val lockedCardIds = remember(run.tableau, run.lockedColumnIndex, run.kingChallenge, run.extraKingChallenges) {
+        if (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN) &&
             run.lockedColumnIndex in run.tableau.indices
         ) {
             run.tableau[run.lockedColumnIndex].map { it.id }.toSet()
@@ -1258,18 +1330,22 @@ internal fun SolitaireDeckViewerDialog(
     }
     val totemCount = allEntries.count { it.first.totem != null }
     val modifiedCount = allEntries.count { it.first.colorFlipped || it.first.wild }
-    val hasCardLevelBossRestriction = run.kingChallenge in setOf(
-        SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT,
-        SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT,
-        SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN,
-        SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE
-    )
+    val hasCardLevelBossRestriction = run.activeChallenges.any {
+        it in setOf(
+            SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT,
+            SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT,
+            SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN,
+            SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE
+        )
+    }
     val bossRestrictedCount = allEntries.count { (card, _) ->
-        (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT && card.isRed) ||
-            (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT && !card.isRed) ||
-            (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE && !card.faceUp) ||
+        (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT) && card.isRed) ||
+            (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT) && !card.isRed) ||
+            (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE) && !card.faceUp) ||
             card.id in lockedCardIds
     }
+    var deckFilter by remember { mutableStateOf("ALL") }
+    val forgedCount = allEntries.count { (run.rankBonusChips[it.first.rank] ?: 0) > 0 }
     val suitOrder = listOf(
         SolitaireRoguelikeEngine.Suit.SPADES,
         SolitaireRoguelikeEngine.Suit.HEARTS,
@@ -1359,21 +1435,83 @@ internal fun SolitaireDeckViewerDialog(
                     }
                 }
 
-                if (run.kingChallenge != null) {
+                if (run.rankBonusChips.isNotEmpty()) {
+                    val forgedSummary = run.rankBonusChips.entries
+                        .sortedBy { it.key }
+                        .joinToString(" · ") { (rk, bonus) ->
+                            val lbl = when (rk) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> rk.toString() }
+                            "$lbl+$bonus"
+                        }
                     Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFEF3C7))
+                            .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "⚒ 永久锻造底分：$forgedSummary",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF92400E)
+                        )
+                    }
+                }
+
+                // Quick filter chips for suits, totems, and forged cards
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val filterOptions = listOf(
+                        "ALL" to "全部",
+                        "SPADES" to "♠黑桃",
+                        "HEARTS" to "♥红桃",
+                        "CLUBS" to "♣梅花",
+                        "DIAMONDS" to "♦方块",
+                        "TOTEM" to "图腾($totemCount)",
+                        "FORGED" to "已锻造($forgedCount)"
+                    )
+                    filterOptions.forEach { (key, label) ->
+                        val active = deckFilter == key
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) SolitaireDialogInkDark else SolitaireDialogChipSoft)
+                                .clickable { deckFilter = key }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark
+                            )
+                        }
+                    }
+                }
+
+                if (run.activeChallenges.isNotEmpty()) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFFFEE2E2))
                             .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(
-                            text = "当前国王限制「${run.kingChallenge.title}」：${run.kingChallenge.desc}",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF991B1B)
-                        )
+                        run.activeChallenges.forEach { challenge ->
+                            Text(
+                                text = "当前国王限制「${challenge.title}」：${challenge.desc}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF991B1B)
+                            )
+                        }
                     }
                 }
 
@@ -1439,10 +1577,50 @@ internal fun SolitaireDeckViewerDialog(
                     }
                 }
 
-                    suitOrder.forEach { suit ->
+                    val visibleSuits = suitOrder.filter { suit ->
+                        when (deckFilter) {
+                            "SPADES" -> suit == SolitaireRoguelikeEngine.Suit.SPADES
+                            "HEARTS" -> suit == SolitaireRoguelikeEngine.Suit.HEARTS
+                            "CLUBS" -> suit == SolitaireRoguelikeEngine.Suit.CLUBS
+                            "DIAMONDS" -> suit == SolitaireRoguelikeEngine.Suit.DIAMONDS
+                            else -> true
+                        }
+                    }
+                    val totalMatchedInFilter = visibleSuits.sumOf { suit ->
+                        allEntries.count { (card, _) ->
+                            card.suit == suit && when (deckFilter) {
+                                "TOTEM" -> card.totem != null
+                                "FORGED" -> (run.rankBonusChips[card.rank] ?: 0) > 0
+                                else -> true
+                            }
+                        }
+                    }
+                    if (totalMatchedInFilter == 0 && deckFilter != "ALL") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 22.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "当前筛选条件下暂无卡牌",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SolitaireDialogMutedInk
+                            )
+                        }
+                    }
+                    visibleSuits.forEach { suit ->
                         val suitCards = allEntries
-                            .filter { it.first.suit == suit }
+                            .filter { (card, _) ->
+                                card.suit == suit && when (deckFilter) {
+                                    "TOTEM" -> card.totem != null
+                                    "FORGED" -> (run.rankBonusChips[card.rank] ?: 0) > 0
+                                    else -> true
+                                }
+                            }
                             .sortedBy { it.first.rank }
+                        if (suitCards.isEmpty() && deckFilter != "ALL") return@forEach
                         val suitColor = if (suit.isRedDefault) SolitaireCardRed else SolitaireCardBlack
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
@@ -1473,8 +1651,8 @@ internal fun SolitaireDeckViewerDialog(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     rowItems.forEach { (card, zone) ->
-                                        val isRestricted = (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT && card.isRed) ||
-            (run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT && !card.isRed) ||
+                                        val isRestricted = (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT) && card.isRed) ||
+                                            (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT) && !card.isRed) ||
                                             card.id in lockedCardIds
                                         val cardHeaderColor = if (card.isRed) SolitaireCardRed else SolitaireCardBlack
                                         val borderColor = when {
@@ -1498,6 +1676,7 @@ internal fun SolitaireDeckViewerDialog(
                                         }
                                         val tagText = when {
                                             card.totem != null -> card.totem.badge
+                                            card.isVirtual -> "虚拟"
                                             card.wild -> "百搭"
                                             card.colorFlipped -> "变色"
                                             card.id in lockedCardIds -> "锁定"

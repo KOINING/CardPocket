@@ -39,14 +39,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
 
 internal fun computeMetaUpgradeLevel(meta: SolitaireRoguelikeEngine.MetaProgress): Int =
-    meta.extraPerkSlotLevel.coerceIn(0, 2) +
-        meta.starterFlipLevel.coerceIn(0, 2) +
-        meta.starterCoinLevel.coerceIn(0, 3) +
-        meta.starterHandLevel.coerceIn(0, 2) +
-        meta.starterRerollDiscountLevel.coerceIn(0, 2) +
-        meta.starterRankUpLevel.coerceIn(0, 2)
+    meta.xpRank.coerceIn(1, SolitaireRoguelikeEngine.MAX_ROYAL_XP_RANK)
 
-internal const val MAX_META_UPGRADE_LEVEL = 13
+internal const val MAX_META_UPGRADE_LEVEL = SolitaireRoguelikeEngine.MAX_ROYAL_XP_RANK
 
 internal fun computeOverallProfileProgressPct(meta: SolitaireRoguelikeEngine.MetaProgress): Int {
     val perkRatio = meta.discoveredPerks.size.toFloat() /
@@ -54,7 +49,7 @@ internal fun computeOverallProfileProgressPct(meta: SolitaireRoguelikeEngine.Met
     val achTotal = SolitaireAchievementCatalog.size.coerceAtLeast(1)
     val achRatio = SolitaireAchievementCatalog.count { it.id in meta.unlockedAchievements }.toFloat() / achTotal
     val upgRatio = computeMetaUpgradeLevel(meta).toFloat() / MAX_META_UPGRADE_LEVEL
-    val stageRatio = (meta.bestStage.coerceIn(1, 18) - 1).toFloat() / 17f
+    val stageRatio = (meta.bestStage.coerceIn(1, SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE) - 1).toFloat() / (SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE - 1).toFloat()
     return (((perkRatio + achRatio + upgRatio + stageRatio) / 4f) * 100f).toInt().coerceIn(0, 100)
 }
 
@@ -85,8 +80,8 @@ internal fun SolitaireProfileDialog(
     val upgCount = computeMetaUpgradeLevel(meta)
     val upgPct = (upgCount * 100) / MAX_META_UPGRADE_LEVEL
 
-    val stageDone = meta.bestStage.coerceIn(1, 18)
-    val stagePct = ((stageDone - 1) * 100) / 17
+    val stageDone = meta.bestStage.coerceIn(1, SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE)
+    val stagePct = ((stageDone - 1) * 100) / (SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE - 1)
 
     val overallPct = computeOverallProfileProgressPct(meta)
     val isCurrent = viewingSlot == activeSlot
@@ -147,17 +142,6 @@ internal fun SolitaireProfileDialog(
                             color = SolitaireDialogMutedInk
                         )
                     }
-                    Text(
-                        text = "关闭",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SolitaireDialogMutedInk,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(SolitaireDialogChipSoft)
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
                 }
 
                 // Slot Segmented Control: P1 | P2 | P3
@@ -224,8 +208,8 @@ internal fun SolitaireProfileDialog(
                         modifier = Modifier.weight(1f)
                     )
                     ProfileSummaryPill(
-                        label = "皇家徽记",
-                        value = "${meta.metaCoins}",
+                        label = "皇家等级",
+                        value = "Lv.${meta.xpRank}",
                         valueColor = Color(0xFFB45309),
                         modifier = Modifier.weight(1f)
                     )
@@ -294,15 +278,15 @@ internal fun SolitaireProfileDialog(
                         barColor = Color(0xFFD97706)
                     )
                     ProfileStatRow(
-                        title = "强化",
+                        title = "等级",
                         pct = upgPct,
-                        valueText = "$upgCount/$MAX_META_UPGRADE_LEVEL",
+                        valueText = "Lv.$upgCount/$MAX_META_UPGRADE_LEVEL",
                         barColor = Color(0xFF7E22CE)
                     )
                     ProfileStatRow(
                         title = "闯关",
                         pct = stagePct,
-                        valueText = "第$stageDone/18关",
+                        valueText = "第$stageDone/${SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE}关",
                         barColor = Color(0xFF059669)
                     )
                 }

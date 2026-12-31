@@ -114,6 +114,7 @@ private data class CollectionDetailItem(
 @Composable
 internal fun SolitaireCollectionScene(
     discoveredPerks: Set<PerkId>,
+    meta: SolitaireRoguelikeEngine.MetaProgress = SolitaireRoguelikeEngine.MetaProgress(),
     newPerkCount: Int = 0,
     reduceMotion: Boolean = false,
     onOpenPerkSolidex: () -> Unit,
@@ -136,6 +137,7 @@ internal fun SolitaireCollectionScene(
 
     val totalPerkCount = PerkId.entries.size
     val unlockedPerkCount = discoveredPerks.size.coerceAtMost(totalPerkCount)
+    val unlockedDeckCount = StarterDeck.entries.count { SolitaireRoguelikeEngine.isDeckUnlocked(it, meta) }
 
     Column(
         modifier = Modifier
@@ -176,8 +178,8 @@ internal fun SolitaireCollectionScene(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 val badgeText = when (val cat = selectedCategory) {
-                    null -> "${(unlockedPerkCount * 100 / totalPerkCount.coerceAtLeast(1))}%"
-                    SolitaireCollectionCategory.DECKS -> "${StarterDeck.entries.size} 种"
+                    null -> "总图鉴 ${((unlockedPerkCount + unlockedDeckCount) * 100 / (totalPerkCount + StarterDeck.entries.size).coerceAtLeast(1))}%"
+                    SolitaireCollectionCategory.DECKS -> "$unlockedDeckCount/${StarterDeck.entries.size} (${unlockedDeckCount * 100 / StarterDeck.entries.size.coerceAtLeast(1)}%)"
                     SolitaireCollectionCategory.TOTEMS -> "${Totem.entries.size} 种"
                     SolitaireCollectionCategory.ITEMS -> "${PowerItemType.entries.size} 种"
                     SolitaireCollectionCategory.PACKS -> "${BoosterPackType.entries.size} 种"
@@ -212,6 +214,7 @@ internal fun SolitaireCollectionScene(
                 CollectionHubGrid(
                     unlockedPerkCount = unlockedPerkCount,
                     totalPerkCount = totalPerkCount,
+                    unlockedDeckCount = unlockedDeckCount,
                     newPerkCount = newPerkCount,
                     reduceMotion = reduceMotion,
                     onOpenPerkSolidex = onOpenPerkSolidex,
@@ -245,11 +248,14 @@ internal fun SolitaireCollectionScene(
 private fun CollectionHubGrid(
     unlockedPerkCount: Int,
     totalPerkCount: Int,
+    unlockedDeckCount: Int,
     newPerkCount: Int,
     reduceMotion: Boolean = false,
     onOpenPerkSolidex: () -> Unit,
     onSelectCategory: (SolitaireCollectionCategory) -> Unit
 ) {
+    val perkPct = (unlockedPerkCount * 100) / totalPerkCount.coerceAtLeast(1)
+    val deckPct = (unlockedDeckCount * 100) / StarterDeck.entries.size.coerceAtLeast(1)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -281,7 +287,7 @@ private fun CollectionHubGrid(
             ) {
                 CollectionHubTile(
                     title = "技能卡",
-                    countLabel = "$unlockedPerkCount / $totalPerkCount",
+                    countLabel = "$unlockedPerkCount/$totalPerkCount · $perkPct%",
                     subtitle = "翻页图鉴",
                     artKind = CollectionHubArtKind.PERKS,
                     accent = Color(0xFFEF3455),
@@ -297,7 +303,7 @@ private fun CollectionHubGrid(
                 )
                 CollectionHubTile(
                     title = "牌组",
-                    countLabel = "${StarterDeck.entries.size} / ${StarterDeck.entries.size}",
+                    countLabel = "$unlockedDeckCount/${StarterDeck.entries.size} · $deckPct%",
                     subtitle = "起始构筑",
                     artKind = CollectionHubArtKind.DECKS,
                     accent = Color(0xFF0F766E),
@@ -1429,17 +1435,6 @@ private fun CollectionDetailDialog(
                             )
                         }
                     }
-                    Text(
-                        text = "关闭",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SolitaireDialogMutedInk,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(SolitaireDialogChipSoft)
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
                 }
 
                 // Body preview + description
@@ -1599,6 +1594,8 @@ private fun collectionDeckAccent(deck: StarterDeck): Color = when (deck) {
     StarterDeck.GAMBLER -> Color(0xFFBE123C)
     StarterDeck.ROYAL -> Color(0xFFCA8A04)
     StarterDeck.ECHO -> Color(0xFF2563EB)
+    StarterDeck.HALF_DECK -> Color(0xFF059669)
+    StarterDeck.FACE_DOWN -> Color(0xFF4338CA)
 }
 
 private fun collectionTotemColors(totem: Totem): Pair<Color, Color> = when (totem) {
@@ -1613,22 +1610,22 @@ private fun collectionTotemColors(totem: Totem): Pair<Color, Color> = when (tote
 
 private fun collectionTotemTag(totem: Totem): String = when (totem) {
     Totem.GOLD -> "+10 分 / +1 金币"
-    Totem.GLASS -> "×1.35 乘区"
+    Totem.GLASS -> "倍率 ×1.35"
     Totem.ECHO -> "额外结算 1 次"
     Totem.IRON -> "+20 底分"
     Totem.MAGIC -> "30% 产随机道具"
     Totem.CLONE -> "链尾复制同点数"
-    Totem.LUCKY -> "35% +3金/+0.35"
+    Totem.LUCKY -> "35% +3金/同点+4"
 }
 
 private fun collectionTotemDesc(totem: Totem): String = when (totem) {
     Totem.GOLD -> "挂载后，结算该牌时额外提供 +10 基础底分并产出 +1 金币。"
-    Totem.GLASS -> "挂载后，结算该牌时整条牌链乘区 ×1.35。"
+    Totem.GLASS -> "挂载后，结算该牌时使当前牌叠倍率 ×1.35。"
     Totem.ECHO -> "挂载后，该牌在一次结算中额外重新触发 1 次。"
     Totem.IRON -> "挂载后，结算该牌时稳定提供 +20 基础底分。"
     Totem.MAGIC -> "挂载后，结算该牌时基础 +8 底分，并有 30% 概率向道具栏塞入 1 张随机道具。"
     Totem.CLONE -> "挂载后，结算该牌时基础 +10 底分；若它是本列长链终点，则额外复制 1 张同点数背面牌入牌库。"
-    Totem.LUCKY -> "挂载后，结算该牌时基础 +6 底分，并有 35% 概率立刻获得 +3 金币与 +0.35 永久倍率。"
+    Totem.LUCKY -> "挂载后，结算该牌时基础 +6 底分，并有 35% 概率立刻获得 +3 金币，并永久强化同点数牌 +4 底分。"
 }
 
 private fun collectionBossMeta(boss: KingChallenge): Triple<Int, Color, String> = when (boss) {

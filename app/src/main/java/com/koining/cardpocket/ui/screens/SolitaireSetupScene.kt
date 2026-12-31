@@ -187,6 +187,8 @@ internal fun SolitaireSetupScene(
     limitReshuffles: Boolean,
     onToggleLimitReshuffles: () -> Unit,
     onSelectDeck: (SolitaireRoguelikeEngine.StarterDeck) -> Unit,
+    customSeed: String = "",
+    onCustomSeedChange: (String) -> Unit = {},
     onStart: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -343,16 +345,30 @@ internal fun SolitaireSetupScene(
                     )
                 }
 
+                LaunchedEffect(selectedDeck, meta.metaCoins, meta.discoveredPerks.size) {
+                    if (!SolitaireRoguelikeEngine.isDeckUnlocked(selectedDeck, meta)) {
+                        onSelectDeck(SolitaireRoguelikeEngine.StarterDeck.CLASSIC)
+                    }
+                }
+
                 SolitaireRoguelikeEngine.StarterDeck.entries.forEach { deck ->
-                    val active = selectedDeck == deck
+                    val unlocked = SolitaireRoguelikeEngine.isDeckUnlocked(deck, meta)
+                    val reqRank = SolitaireRoguelikeEngine.requiredRankForDeck(deck)
+                    val active = unlocked && selectedDeck == deck
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .shadow(if (active) 8.dp else 2.dp, RoundedCornerShape(18.dp))
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (active) Color(0xFF1F2422) else Color.White.copy(alpha = 0.90f))
+                            .background(
+                                when {
+                                    active -> Color(0xFF1F2422)
+                                    unlocked -> Color.White.copy(alpha = 0.90f)
+                                    else -> Color.White.copy(alpha = 0.56f)
+                                }
+                            )
                             .border(if (active) 2.dp else 0.dp, SolitaireGlowYellow, RoundedCornerShape(18.dp))
-                            .clickable { onSelectDeck(deck) }
+                            .clickable(enabled = unlocked) { onSelectDeck(deck) }
                             .padding(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -360,26 +376,54 @@ internal fun SolitaireSetupScene(
                         SolitaireBlueCardBack(
                             modifier = Modifier.width(46.dp).height(64.dp),
                             stackLayers = 1,
-                            backColor = cardBackColor
+                            backColor = if (unlocked) cardBackColor else Color(0xFF6B7280)
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = deck.title,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (active) Color.White else Color(0xFF1F2422)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = deck.title,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = when {
+                                        active -> Color.White
+                                        unlocked -> Color(0xFF1F2422)
+                                        else -> Color(0xFF57534E)
+                                    }
+                                )
+                                if (!unlocked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF1F2422).copy(alpha = 0.80f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Lv.$reqRank 解锁",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = SolitaireGlowYellow
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = deck.desc,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
-                                color = if (active) Color.White.copy(alpha = 0.78f) else Color(0xFF57534E)
+                                color = when {
+                                    active -> Color.White.copy(alpha = 0.78f)
+                                    unlocked -> Color(0xFF57534E)
+                                    else -> Color(0xFF78716C)
+                                }
                             )
                         }
                     }
                 }
 
-                // Active meta bonuses summary
+                // Royal XP Rank & fair-start baseline summary
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -388,9 +432,65 @@ internal fun SolitaireSetupScene(
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("初始技能槽 ${meta.maxPerkSlots}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("初始变色 ${meta.starterFlips}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("初始金币 ${meta.starterCoins}", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.SemiBold)
+                    Text("Lv.${meta.xpRank} ${meta.xpRankTitle}", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.Bold)
+                    Text("公平开局 5槽·3牌·6金", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("${meta.metaCoins} XP", fontSize = 11.sp, color = SolitaireGlowYellow, fontWeight = FontWeight.SemiBold)
+                }
+
+                // Optional Seed code input for reproducible runs
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "种子码",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolitaireGlowYellow
+                    )
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = customSeed,
+                        onValueChange = { raw ->
+                            onCustomSeedChange(SolitaireRoguelikeEngine.normalizeSeedCode(raw))
+                        },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(SolitaireGlowYellow),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { innerTextField ->
+                            if (customSeed.isEmpty()) {
+                                Text(
+                                    text = "留空随机 · 输入种子码复现同局",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.45f)
+                                )
+                            }
+                            innerTextField()
+                        }
+                    )
+                    if (customSeed.isNotEmpty()) {
+                        Text(
+                            text = "清空",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { onCustomSeedChange("") }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
 
                 Spacer(
@@ -502,21 +602,6 @@ internal fun SolitaireSetupScene(
                                 text = "自由勾选本局生效的挑战词条，随时可调",
                                 fontSize = 11.5.sp,
                                 color = Color.White.copy(alpha = 0.62f)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .clickable { showRulesSheet = false },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "关闭",
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }

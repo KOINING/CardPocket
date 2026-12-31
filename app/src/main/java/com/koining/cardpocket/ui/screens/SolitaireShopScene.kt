@@ -109,6 +109,7 @@ internal fun SolitaireShopScene(
     onNextStage: () -> Unit,
     onSkipStage: () -> Unit = {},
     onOpenDeckViewer: () -> Unit = {},
+    onChooseCrownBlessing: (SolitaireRoguelikeEngine.CrownBlessing) -> Unit = {},
     onBackToLobby: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -241,6 +242,59 @@ internal fun SolitaireShopScene(
                 }
             }
 
+            // Next-stage preview banner (highlights upcoming Boss rule before buying)
+            val nextStagePreview = remember(run.stage, run.bossOrder) {
+                SolitaireRoguelikeEngine.previewNextStage(run)
+            }
+            val nextChallenges = nextStagePreview.activeChallenges
+            val nextBoss = nextChallenges.firstOrNull()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (nextBoss != null) Color(0xFF450A0A).copy(alpha = 0.72f)
+                        else Color.Black.copy(alpha = 0.22f)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (nextBoss != null) Color(0xFFFCA5A5).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (nextChallenges.isNotEmpty()) {
+                            "♛ 下关国王 · 第 ${nextStagePreview.stage} 关 · " + nextChallenges.joinToString(" + ") { it.title }
+                        } else {
+                            "下一关 · 第 ${nextStagePreview.stage} 关（普通关）"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (nextBoss != null) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.90f),
+                        maxLines = 1
+                    )
+                    if (nextChallenges.isNotEmpty()) {
+                        Text(
+                            text = nextChallenges.joinToString("；") { "${it.title}：${it.desc}" },
+                            fontSize = 10.sp,
+                            color = Color(0xFFFECACA),
+                            maxLines = 2
+                        )
+                    }
+                }
+                Text(
+                    text = "目标 ${SolitaireRoguelikeEngine.formatScore(nextStagePreview.targetScore)}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    color = if (nextBoss != null) SolitaireGlowYellow else Color.White.copy(alpha = 0.80f),
+                    maxLines = 1
+                )
+            }
+
             // Compact Owned Perks Row (48.dp × 66.dp)
             Column(
                 modifier = Modifier
@@ -273,6 +327,42 @@ internal fun SolitaireShopScene(
                         max = run.maxPerkSlots,
                         fontSize = 11.5.sp
                     )
+                }
+                if (run.powerCards.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "破规能力",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF93C5FD)
+                        )
+                        run.powerCards.forEach { power ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF1E3A8A).copy(alpha = 0.65f))
+                                    .border(1.dp, Color(0xFF93C5FD).copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onInspectPerk(power)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "✦ ${power.title}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFDBEAFE)
+                                )
+                            }
+                        }
+                    }
                 }
                 if (run.perks.isEmpty()) {
                     Text("暂无技能卡，点击下方商品卡或盲盒选购", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.56f))
@@ -372,11 +462,13 @@ internal fun SolitaireShopScene(
             ) {
                 // Section 1: Shelf Offers (Visual Cards Only — tap for full detail/lock/buy dialog!)
             if ((run.stage + 1) % 3 == 0) {
-                val (bossStage, upcomingBoss) = SolitaireRoguelikeEngine.nextKingChallengePreview(run.stage, run.bossOrder)
-                ShopUpcomingBossDecree(
-                    bossStage = bossStage,
-                    boss = upcomingBoss
-                )
+                val (bossStage, upcomingChallenges) = SolitaireRoguelikeEngine.nextKingChallengesPreview(run.stage, run.bossOrder)
+                upcomingChallenges.forEach { upcomingBoss ->
+                    ShopUpcomingBossDecree(
+                        bossStage = bossStage,
+                        boss = upcomingBoss
+                    )
+                }
             }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,7 +513,7 @@ internal fun SolitaireShopScene(
                                     puffProgress.animateTo(1f, tween(if (fastMode) 220 else 420))
                                 }
                             }
-                            val blockedBySlotFull = offer.perk != null && slotsFull && offer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
+                            val blockedBySlotFull = offer.perk != null && slotsFull && !SolitaireRoguelikeEngine.isPowerCard(offer.perk)
                             val affordable = !offer.purchased && !blockedBySlotFull && run.coins >= offer.cost
                             val rarity = offer.perk?.let { SolitaireRoguelikeEngine.perkRarity(it) }
                             val rarityColor = rarity?.let { perkRarityColor(it) }
@@ -468,8 +560,8 @@ internal fun SolitaireShopScene(
                                                         draggingOffer = null
                                                         rawDragTilt = 0f
                                                         if (shouldBuy && target != null) {
-                                                            val alreadyOwned = target.perk != null && target.perk in latestRun.perks
-                                                            val blocked = target.perk != null && latestSlotsFull && target.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
+                                                            val alreadyOwned = target.perk != null && target.perk in latestRun.allPerks
+                                                            val blocked = target.perk != null && latestSlotsFull && !SolitaireRoguelikeEngine.isPowerCard(target.perk)
                                                             if (!alreadyOwned && !blocked && latestCoins >= target.cost) {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 target.perk?.let { triggerPerkFlight(it, dragPosInRoot) }
@@ -687,6 +779,7 @@ internal fun SolitaireShopScene(
                             color = SolitaireGlowYellow.copy(alpha = 0.86f)
                         )
                     }
+                    var dupNotice by remember(run.stage) { mutableStateOf<String?>(null) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -696,7 +789,7 @@ internal fun SolitaireShopScene(
                             gradient = listOf(Color(0xFF312E81), Color(0xFF1E1B4B)),
                             accentColor = Color(0xFFFDE047),
                             glyph = "✦",
-                            canAfford = !slotsFull && run.coins >= SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK.cost,
+                            canAfford = (!slotsFull || SolitaireRoguelikeEngine.PerkId.entries.any { SolitaireRoguelikeEngine.isPowerCard(it) && it !in run.allPerks }) && run.coins >= SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK.cost,
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 val res = SolitaireRoguelikeEngine.openBoosterPack(
@@ -740,6 +833,141 @@ internal fun SolitaireShopScene(
                             }
                         )
                     }
+
+                    // solitaire(ish) Point Card slot (permanent rank points/mult upgrade)
+                    run.pointCardOffer?.let { ptOffer ->
+                        val canBuyPt = !ptOffer.purchased && run.coins >= ptOffer.cost
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        if (canBuyPt) listOf(Color(0xFF0F766E), Color(0xFF115E59))
+                                        else listOf(Color(0xFF1F2937).copy(alpha = 0.72f), Color(0xFF111827).copy(alpha = 0.72f))
+                                    )
+                                )
+                                .border(
+                                    1.dp,
+                                    if (canBuyPt) Color(0xFF99F6E4).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .clickable {
+                                    val nextRun = SolitaireRoguelikeEngine.buyPointCardOffer(run)
+                                    if (nextRun != null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onApplyPackRun(nextRun, SolitaireSfx.BUY)
+                                        dupNotice = "已强化：${ptOffer.title}（${ptOffer.desc}）"
+                                    } else {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onPlaySfx(SolitaireSfx.ERROR)
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "◆ 点数强化 · ${ptOffer.title}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (canBuyPt) Color(0xFFF0FDFA) else Color.White.copy(alpha = 0.56f)
+                                )
+                                Text(
+                                    text = if (ptOffer.purchased) "本轮已购，强化效果已永久生效" else ptOffer.desc,
+                                    fontSize = 10.sp,
+                                    color = Color.White.copy(alpha = 0.74f)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.34f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (ptOffer.purchased) "已购" else "${ptOffer.cost} 金",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (canBuyPt) Color(0xFFFACC15) else Color.White.copy(alpha = 0.45f)
+                                )
+                            }
+                        }
+                    }
+
+                    // solitaire(ish) Perk Duplicator Ticket (once per shop, bypasses 5-slot cap)
+                    val canBuyDup = !run.duplicatorUsedThisShop &&
+                        run.perks.isNotEmpty() &&
+                        run.coins >= SolitaireRoguelikeEngine.PERK_DUPLICATOR_COST
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (canBuyDup) listOf(Color(0xFF4C1D95), Color(0xFF701A75))
+                                    else listOf(Color(0xFF1F2937).copy(alpha = 0.72f), Color(0xFF111827).copy(alpha = 0.72f))
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                if (canBuyDup) Color(0xFFF5D0FE).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                val res = SolitaireRoguelikeEngine.buyPerkDuplicatorTicket(run)
+                                if (res != null) {
+                                    val (nextRun, dupPerk) = res
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onApplyPackRun(nextRun, SolitaireSfx.BUY)
+                                    dupNotice = "已复制「${dupPerk.title}」并突破槽位上限！"
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onPlaySfx(SolitaireSfx.ERROR)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "✦ 特权复制券（突破技能槽上限）",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (canBuyDup) Color(0xFFFDF4FF) else Color.White.copy(alpha = 0.56f)
+                            )
+                            Text(
+                                text = dupNotice ?: when {
+                                    run.duplicatorUsedThisShop -> "本轮商店已使用，下关刷新"
+                                    run.perks.isEmpty() -> "先拥有至少 1 张常规技能卡后可复制"
+                                    else -> "随机复制 1 张已有技能卡，同名效果叠加生效"
+                                },
+                                fontSize = 10.sp,
+                                color = if (dupNotice != null) Color(0xFFFDE047) else Color.White.copy(alpha = 0.72f)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.34f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (run.duplicatorUsedThisShop) "已购" else "${SolitaireRoguelikeEngine.PERK_DUPLICATOR_COST} 金",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (canBuyDup) Color(0xFFFACC15) else Color.White.copy(alpha = 0.45f)
+                            )
+                        }
+                    }
                 }
 
                 // Clear space above floating bottom bar so nothing ever overlaps
@@ -771,9 +999,9 @@ internal fun SolitaireShopScene(
                 val isSellMode = activePerk != null
                 val sellRefund = activePerk?.let { (it.cost / 2).coerceAtLeast(2) } ?: 0
                 val blockedByExtraSlot = activePerk == SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT &&
-                    run.perks.size - 1 > (run.maxPerkSlots - 1).coerceAtLeast(1)
-                val alreadyOwned = activeOffer?.perk != null && activeOffer.perk in run.perks
-                val blockedBySlot = activeOffer != null && activeOffer.perk != null && slotsFull && activeOffer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
+                    run.perks.size > (run.maxPerkSlots - 1).coerceAtLeast(1)
+                val alreadyOwned = activeOffer?.perk != null && activeOffer.perk in run.allPerks
+                val blockedBySlot = activeOffer != null && activeOffer.perk != null && slotsFull && !SolitaireRoguelikeEngine.isPowerCard(activeOffer.perk)
                 val insufficientCoin = activeOffer != null && run.coins < activeOffer.cost
                 val canExecute = if (isSellMode) !blockedByExtraSlot else (!alreadyOwned && !blockedBySlot && !insufficientCoin)
                 val zoneAccent = when {
@@ -919,10 +1147,10 @@ internal fun SolitaireShopScene(
             val activeGhostPerk = draggingOwnedPerk
             val ghostCanExec = if (activeGhostPerk != null) {
                 !(activeGhostPerk == SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT &&
-                    run.perks.size - 1 > (run.maxPerkSlots - 1).coerceAtLeast(1))
+                    run.perks.size > (run.maxPerkSlots - 1).coerceAtLeast(1))
             } else if (activeGhostOffer != null) {
-                val owned = activeGhostOffer.perk != null && activeGhostOffer.perk in run.perks
-                val full = activeGhostOffer.perk != null && slotsFull && activeGhostOffer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
+                val owned = activeGhostOffer.perk != null && activeGhostOffer.perk in run.allPerks
+                val full = activeGhostOffer.perk != null && slotsFull && !SolitaireRoguelikeEngine.isPowerCard(activeGhostOffer.perk)
                 !owned && !full && run.coins >= activeGhostOffer.cost
             } else false
             val ghostRingColor = when {
@@ -1050,6 +1278,89 @@ internal fun SolitaireShopScene(
         }
 
         // Booster Pack 3-pick-1 Picker Dialog (restores pending paid pack after process death)
+        if (run.pendingCrownBlessings.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .zIndex(90f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.90f)
+                        .shadow(16.dp, RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xFFF8F4EC))
+                        .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 18.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "♛ 王冠祝福 · 三选一",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF1F2422)
+                    )
+                    Text(
+                        text = "击败国王奖励：任选 1 项永久局内强化",
+                        fontSize = 12.sp,
+                        color = Color(0xFF6B655D)
+                    )
+                    run.pendingCrownBlessings.forEach { blessing ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFFFFFFF))
+                                .border(1.2.dp, Color(0xFFE5DCCB), RoundedCornerShape(16.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onChooseCrownBlessing(blessing)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1F2422))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = blessing.badge,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = SolitaireGlowYellow
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = blessing.title,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF1F2422)
+                                )
+                                Text(
+                                    text = blessing.desc,
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF57534E)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val openPackType = activePackType ?: run.pendingPackType
         val openPackChoices = if (activePackChoices.isNotEmpty()) activePackChoices else run.pendingPackChoices
         if (openPackType != null && openPackChoices.isNotEmpty()) {
@@ -1162,7 +1473,7 @@ private fun ShopOfferDetailDialog(
     onToggleLock: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val blockedBySlotFull = offer.perk != null && slotsFull && offer.perk != SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT
+    val blockedBySlotFull = offer.perk != null && slotsFull && !SolitaireRoguelikeEngine.isPowerCard(offer.perk)
     val affordable = !offer.purchased && !blockedBySlotFull && coins >= offer.cost
     val canAffordLock = offer.locked || coins >= nextLockCost
     val isTotemItem = offer.item?.name?.startsWith("TOTEM_") == true

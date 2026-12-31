@@ -131,6 +131,12 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -175,10 +181,18 @@ internal data class SolitaireSellBurstData(
 internal enum class EvalMetricColor { CHIPS, MULT, XMULT, GROWTH, GOLD }
 
 internal sealed class EvalStep {
+    data class StackStart(
+        val anchorCardId: Int,
+        val chainLen: Int,
+        val startBonus: Double,
+        val label: String
+    ) : EvalStep()
+
     data class CardChips(
         val cardId: Int,
         val addChips: Double,
-        val label: String
+        val label: String,
+        val isRetrigger: Boolean = false
     ) : EvalStep()
 
     data class CardTotem(
@@ -186,14 +200,7 @@ internal sealed class EvalStep {
         val label: String,
         val metric: EvalMetricColor,
         val addChips: Double = 0.0,
-        val xMultFactor: Double = 1.0
-    ) : EvalStep()
-
-    data class ChainBonus(
-        val anchorCardId: Int,
-        val chainLen: Int,
-        val addChips: Double,
-        val label: String
+        val multBonus: Double = 1.0
     ) : EvalStep()
 
     data class PerkTrigger(
@@ -201,14 +208,21 @@ internal sealed class EvalStep {
         val label: String,
         val metric: EvalMetricColor,
         val addChips: Double = 0.0,
-        val addMult: Double = 0.0,
-        val xMultFactor: Double = 1.0
+        val addBonus: Double = 0.0,
+        val multBonus: Double = 1.0
+    ) : EvalStep()
+
+    data class StackFinish(
+        val anchorCardId: Int,
+        val stackPoints: Double,
+        val stackBonus: Double,
+        val stackScore: Double,
+        val label: String
     ) : EvalStep()
 
     data class FinalMerge(
         val baseChips: Double,
-        val flatMult: Double,
-        val xMult: Double,
+        val bonusMult: Double,
         val totalScore: Double
     ) : EvalStep()
 }
@@ -219,10 +233,8 @@ internal data class EvalPlaybackSnapshot(
     val cardChips: Map<Int, Int>,
     val cardPositions: Map<Int, Offset> = emptyMap(),
     val steps: List<EvalStep> = emptyList(),
-    val startMult: Double = 1.0,
     val finalBaseChips: Double = 0.0,
-    val finalFlatMult: Double = 1.0,
-    val finalXMult: Double = 1.0,
+    val finalBonusMult: Double = 1.0,
     val finalTotalScore: Double = 0.0
 )
 
@@ -243,135 +255,83 @@ internal fun evalMetricFlashColor(metric: EvalMetricColor): Color = when (metric
 }
 
 internal fun buildEvalSteps(
-    run: SolitaireRoguelikeEngine.RunState,
-    preChains: List<List<SolitaireRoguelikeEngine.Card>>,
+    trace: List<SolitaireRoguelikeEngine.ScoreTraceEvent>,
     breakdown: SolitaireRoguelikeEngine.ScoreBreakdown
 ): List<EvalStep> = buildList {
-    for (chain in preChains) {
-        if (chain.isEmpty()) continue
-        val redHalved = run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT
-        val blackHalved = run.kingChallenge == SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT
-        for (card in chain) {
-            var base = card.baseChipValue
-            if ((redHalved && card.isRed) || (blackHalved && !card.isRed)) {
-                base *= 0.5
+    val multiStack = breakdown.stacks.size > 1
+    for (ev in trace) {
+        when (ev) {
+            is SolitaireRoguelikeEngine.ScoreTraceEvent.StackStart -> {
+                val label = "${ev.chainLen}连 ×${SolitaireRoguelikeEngine.formatMult(ev.startBonus)}"
+                add(EvalStep.StackStart(ev.anchorCardId, ev.chainLen, ev.startBonus, label))
             }
-            add(EvalStep.CardChips(card.id, base, "+${SolitaireRoguelikeEngine.formatScore(base)}"))
-            when (card.totem) {
-                SolitaireRoguelikeEngine.Totem.GOLD ->
-                    add(EvalStep.CardTotem(card.id, "金边 +10", EvalMetricColor.CHIPS, addChips = 10.0))
-                SolitaireRoguelikeEngine.Totem.IRON ->
-                    add(EvalStep.CardTotem(card.id, "铁盾 +20", EvalMetricColor.CHIPS, addChips = 20.0))
-                SolitaireRoguelikeEngine.Totem.GLASS ->
-                    add(EvalStep.CardTotem(card.id, "玻璃 ×1.35", EvalMetricColor.XMULT, xMultFactor = 1.35))
-                SolitaireRoguelikeEngine.Totem.ECHO ->
-                    add(EvalStep.CardTotem(card.id, "回响 +${SolitaireRoguelikeEngine.formatScore(base)}", EvalMetricColor.CHIPS, addChips = base))
-                SolitaireRoguelikeEngine.Totem.MAGIC ->
-                    add(EvalStep.CardTotem(card.id, "魔法 +8", EvalMetricColor.CHIPS, addChips = 8.0))
-                SolitaireRoguelikeEngine.Totem.CLONE ->
-                    add(EvalStep.CardTotem(card.id, "分身", EvalMetricColor.GROWTH))
-                SolitaireRoguelikeEngine.Totem.LUCKY ->
-                    add(EvalStep.CardTotem(card.id, "幸运", EvalMetricColor.GOLD))
-                null -> Unit
-            }
-        }
-        val chainBonus = when {
-            chain.size >= 8 -> chain.size * 18.0
-            chain.size >= 5 -> chain.size * 12.0
-            chain.size >= 3 -> chain.size * 7.0
-            else -> 6.0
-        }
-        val heightBonus = SolitaireRoguelikeEngine.heightBonusForLength(chain.size)
-        val totalChainBonus = chainBonus + heightBonus
-        val label = if (heightBonus > 0.0) {
-            "${chain.size}连 +${SolitaireRoguelikeEngine.formatScore(chainBonus)} · 虚线+${SolitaireRoguelikeEngine.formatScore(heightBonus)}"
-        } else {
-            "${chain.size}连 +${SolitaireRoguelikeEngine.formatScore(chainBonus)}"
-        }
-        add(EvalStep.ChainBonus(chain.last().id, chain.size, totalChainBonus, label))
-    }
-
-    val flatCards = preChains.flatten()
-    val orderedTriggered = run.perks.filter { it in breakdown.triggeredPerks }
-    for (perk in orderedTriggered) {
-        val desc = perk.desc
-        when {
-            perk.category == "成长" -> {
-                val growthMatch = Regex("\\+\\d+(?:\\.\\d+)?").find(desc)?.value
-                val count = when (perk) {
-                    SolitaireRoguelikeEngine.PerkId.ACE_COLLECTOR -> flatCards.count { it.rank == 1 }
-                    SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS -> flatCards.count { it.rank == 7 }
-                    SolitaireRoguelikeEngine.PerkId.TWO_GROWER -> flatCards.count { it.rank == 2 }
-                    SolitaireRoguelikeEngine.PerkId.THREE_GROWER -> flatCards.count { it.rank == 3 }
-                    SolitaireRoguelikeEngine.PerkId.FOUR_GROWER -> flatCards.count { it.rank == 4 }
-                    SolitaireRoguelikeEngine.PerkId.FIVE_GROWER -> flatCards.count { it.rank == 5 }
-                    SolitaireRoguelikeEngine.PerkId.SIX_GROWER -> flatCards.count { it.rank == 6 }
-                    SolitaireRoguelikeEngine.PerkId.EIGHT_GROWER -> flatCards.count { it.rank == 8 }
-                    SolitaireRoguelikeEngine.PerkId.NINE_GROWER -> flatCards.count { it.rank == 9 }
-                    SolitaireRoguelikeEngine.PerkId.TEN_GROWER -> flatCards.count { it.rank == 10 }
-                    SolitaireRoguelikeEngine.PerkId.FACE_GROWER -> flatCards.count { it.rank in 11..13 }
-                    else -> 1
-                }.coerceAtLeast(1)
-                val unit = growthMatch?.removePrefix("+")?.toDoubleOrNull() ?: 0.1
-                val totalGrow = unit * count
+            is SolitaireRoguelikeEngine.ScoreTraceEvent.CardScore -> {
+                val prefix = if (ev.repeatIndex > 0) "复触 " else ""
                 add(
-                    EvalStep.PerkTrigger(
-                        perk = perk,
-                        label = "永久 +${SolitaireRoguelikeEngine.formatMult(totalGrow)} 倍",
-                        metric = EvalMetricColor.GROWTH
+                    EvalStep.CardChips(
+                        cardId = ev.cardId,
+                        addChips = ev.addPoints,
+                        label = "$prefix+${SolitaireRoguelikeEngine.formatScore(ev.addPoints)}",
+                        isRetrigger = ev.repeatIndex > 0
                     )
                 )
             }
-            perk.category == "乘区" -> {
-                val factor = Regex("×\\s*(\\d+(?:\\.\\d+)?)").find(desc)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 1.25
+            is SolitaireRoguelikeEngine.ScoreTraceEvent.CardTotemEffect -> {
+                val metric = when (ev.kind) {
+                    SolitaireRoguelikeEngine.TraceKind.POINTS -> EvalMetricColor.CHIPS
+                    SolitaireRoguelikeEngine.TraceKind.ADD_BONUS -> EvalMetricColor.MULT
+                    SolitaireRoguelikeEngine.TraceKind.MULT_BONUS -> EvalMetricColor.XMULT
+                    SolitaireRoguelikeEngine.TraceKind.GROWTH -> EvalMetricColor.GROWTH
+                    SolitaireRoguelikeEngine.TraceKind.GOLD -> EvalMetricColor.GOLD
+                }
                 add(
-                    EvalStep.PerkTrigger(
-                        perk = perk,
-                        label = "×${SolitaireRoguelikeEngine.formatMult(factor)}",
-                        metric = EvalMetricColor.XMULT,
-                        xMultFactor = factor
+                    EvalStep.CardTotem(
+                        cardId = ev.cardId,
+                        label = ev.label,
+                        metric = metric,
+                        addChips = ev.addPoints,
+                        multBonus = ev.multBonus
                     )
                 )
             }
-            perk.category == "倍率" -> {
-                val multAdd = Regex("\\+(\\d+(?:\\.\\d+)?)").find(desc)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 0.5
+            is SolitaireRoguelikeEngine.ScoreTraceEvent.PerkEffect -> {
+                val metric = when (ev.kind) {
+                    SolitaireRoguelikeEngine.TraceKind.POINTS -> EvalMetricColor.CHIPS
+                    SolitaireRoguelikeEngine.TraceKind.ADD_BONUS -> EvalMetricColor.MULT
+                    SolitaireRoguelikeEngine.TraceKind.MULT_BONUS -> EvalMetricColor.XMULT
+                    SolitaireRoguelikeEngine.TraceKind.GROWTH -> EvalMetricColor.GROWTH
+                    SolitaireRoguelikeEngine.TraceKind.GOLD -> EvalMetricColor.GOLD
+                }
                 add(
                     EvalStep.PerkTrigger(
-                        perk = perk,
-                        label = "+${SolitaireRoguelikeEngine.formatMult(multAdd)} 倍",
-                        metric = EvalMetricColor.MULT,
-                        addMult = multAdd
+                        perk = ev.perk,
+                        label = ev.label,
+                        metric = metric,
+                        addChips = ev.addPoints,
+                        addBonus = ev.addBonus,
+                        multBonus = ev.multBonus
                     )
                 )
             }
-            perk.category == "经济" -> {
-                add(
-                    EvalStep.PerkTrigger(
-                        perk = perk,
-                        label = "+金币",
-                        metric = EvalMetricColor.GOLD
+            is SolitaireRoguelikeEngine.ScoreTraceEvent.StackFinish -> {
+                if (multiStack) {
+                    add(
+                        EvalStep.StackFinish(
+                            anchorCardId = ev.anchorCardId,
+                            stackPoints = ev.stackPoints,
+                            stackBonus = ev.stackBonus,
+                            stackScore = ev.stackScore,
+                            label = "+${SolitaireRoguelikeEngine.formatScore(ev.stackScore)}"
+                        )
                     )
-                )
-            }
-            else -> {
-                val chipAdd = Regex("\\+(\\d+(?:\\.\\d+)?)").find(desc)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 10.0
-                add(
-                    EvalStep.PerkTrigger(
-                        perk = perk,
-                        label = "+${SolitaireRoguelikeEngine.formatScore(chipAdd)}",
-                        metric = EvalMetricColor.CHIPS,
-                        addChips = chipAdd
-                    )
-                )
+                }
             }
         }
     }
-
     add(
         EvalStep.FinalMerge(
             baseChips = breakdown.baseChips,
-            flatMult = breakdown.flatMult,
-            xMult = breakdown.xMult,
+            bonusMult = breakdown.bonusMult,
             totalScore = breakdown.totalScore
         )
     )
@@ -490,29 +450,21 @@ internal fun SolitaireSellBurstOverlay(
             }
         }
 
-        // Slow rising "+refund 金币" pop badge
-        Text(
+        // Slow rising "+refund 金币" cardless floating text
+        SolitaireEvalFloatingText(
             text = "+${burst.refund} 金币",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color(0xFF78350F),
-            maxLines = 1,
-            softWrap = false,
+            metric = EvalMetricColor.GOLD,
+            overrideFontSizeSp = 19f,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .wrapContentWidth(unbounded = true)
                 .graphicsLayer {
-                    translationY = (-36f * p * density.density)
+                    translationY = (-38f * p * density.density)
                     alpha = (1f - (p - 0.45f).coerceAtLeast(0f) / 0.55f).coerceIn(0f, 1f)
                     val pop = 0.88f + 0.30f * (1f - (p - 0.18f).coerceAtLeast(0f)).coerceIn(0f, 1f)
                     scaleX = pop
                     scaleY = pop
                 }
-                .shadow(4.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Color(0xFFFDE68A))
-                .border(1.dp, Color(0xFFF59E0B), CircleShape)
-                .padding(horizontal = 9.dp, vertical = 3.dp)
         )
     }
 }
@@ -520,50 +472,145 @@ internal fun SolitaireSellBurstOverlay(
 @Composable
 internal fun SolitaireLiveScoreFormulaRow(
     baseChips: Double,
-    flatMult: Double,
-    xMult: Double,
+    bonusMult: Double,
     chipsScale: Float,
-    multScale: Float,
-    xMultScale: Float,
+    bonusScale: Float,
     chipsFlash: Float,
-    multFlash: Float,
-    xMultFlash: Float
+    bonusFlash: Float,
+    superFlash: Float = 0f
 ) {
     val baseHudTextColor = Color.White.copy(alpha = 0.88f)
     val chipsColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, evalMetricFlashColor(EvalMetricColor.CHIPS), chipsFlash)
-    val multColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, evalMetricFlashColor(EvalMetricColor.MULT), multFlash)
-    val xMultColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, evalMetricFlashColor(EvalMetricColor.XMULT), xMultFlash)
+    val bonusFlashTarget = if (superFlash > bonusFlash) evalMetricFlashColor(EvalMetricColor.XMULT) else evalMetricFlashColor(EvalMetricColor.MULT)
+    val bonusColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, bonusFlashTarget, maxOf(bonusFlash, superFlash))
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text("(底分 ", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
+        Text("底分", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
         Text(
             text = SolitaireRoguelikeEngine.formatScore(baseChips),
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.ExtraBold,
             color = chipsColor,
             modifier = Modifier.graphicsLayer { scaleX = chipsScale; scaleY = chipsScale }
         )
-        Text(" × 倍率 ", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
+        Text("×", fontSize = 11.sp, fontWeight = FontWeight.Black, color = SolitaireGlowYellow)
+        Text("倍率", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
         Text(
-            text = SolitaireRoguelikeEngine.formatMult(flatMult),
-            fontSize = 10.5.sp,
+            text = "${SolitaireRoguelikeEngine.formatMult(bonusMult)}×",
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = multColor,
-            modifier = Modifier.graphicsLayer { scaleX = multScale; scaleY = multScale }
+            color = bonusColor,
+            modifier = Modifier.graphicsLayer { scaleX = bonusScale; scaleY = bonusScale }
         )
-        Text(" ", fontSize = 10.5.sp, color = baseHudTextColor)
-        Text(
-            text = "×${String.format(java.util.Locale.US, "%.2f", xMult)}",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = xMultColor,
-            modifier = Modifier.graphicsLayer { scaleX = xMultScale; scaleY = xMultScale }
-        )
-        Text(")", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
     }
 }
+
+@Composable
+internal fun SolitaireEvalFloatingText(
+    text: String,
+    metric: EvalMetricColor,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    isEmphasis: Boolean = false,
+    overrideFontSizeSp: Float? = null
+) {
+    val density = LocalDensity.current
+    val (baseSizeSp, fontFamily, fontStyle, tiltDeg, fillBrush, outlineColor) = when (metric) {
+        EvalMetricColor.CHIPS -> EvalTextStyleSpec(
+            sizeSp = if (compact) 18.5f else if (isEmphasis) 24.5f else 21.5f,
+            fontFamily = FontFamily.SansSerif,
+            fontStyle = FontStyle.Normal,
+            tiltDeg = -3.5f,
+            fillBrush = Brush.verticalGradient(listOf(Color(0xFFF0F9FF), Color(0xFF38BDF8))),
+            outlineColor = Color(0xFF082F49)
+        )
+        EvalMetricColor.MULT -> EvalTextStyleSpec(
+            sizeSp = if (compact) 20.5f else 24.5f,
+            fontFamily = FontFamily.SansSerif,
+            fontStyle = FontStyle.Italic,
+            tiltDeg = 5.5f,
+            fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFE4E6), Color(0xFFFF3358))),
+            outlineColor = Color(0xFF4C0519)
+        )
+        EvalMetricColor.XMULT -> EvalTextStyleSpec(
+            sizeSp = if (compact) 22.5f else 28.5f,
+            fontFamily = FontFamily.Serif,
+            fontStyle = FontStyle.Italic,
+            tiltDeg = -4.5f,
+            fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFDE047), Color(0xFFF97316))),
+            outlineColor = Color(0xFF431407)
+        )
+        EvalMetricColor.GROWTH -> EvalTextStyleSpec(
+            sizeSp = if (compact) 19.5f else 23.0f,
+            fontFamily = FontFamily.Monospace,
+            fontStyle = FontStyle.Normal,
+            tiltDeg = 0f,
+            fillBrush = Brush.verticalGradient(listOf(Color(0xFFECFDF5), Color(0xFF10B981))),
+            outlineColor = Color(0xFF022C22)
+        )
+        EvalMetricColor.GOLD -> EvalTextStyleSpec(
+            sizeSp = if (compact) 20.5f else 24.5f,
+            fontFamily = FontFamily.Serif,
+            fontStyle = FontStyle.Normal,
+            tiltDeg = 3.0f,
+            fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFFEF0), Color(0xFFFACC15), Color(0xFFD97706))),
+            outlineColor = Color(0xFF422006)
+        )
+    }
+    val finalSizeSp = overrideFontSizeSp ?: baseSizeSp
+    val strokeWidthPx = with(density) { (if (finalSizeSp >= 26f) 4.4.dp else 3.6.dp).toPx() }
+    val shadowOffsetPx = with(density) { 2.dp.toPx() }
+    val shadowBlurPx = with(density) { 6.dp.toPx() }
+
+    Box(
+        modifier = modifier.graphicsLayer { rotationZ = tiltDeg },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                fontSize = finalSizeSp.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = fontFamily,
+                fontStyle = fontStyle,
+                color = outlineColor,
+                drawStyle = Stroke(width = strokeWidthPx, join = StrokeJoin.Round),
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.70f),
+                    offset = Offset(0f, shadowOffsetPx),
+                    blurRadius = shadowBlurPx
+                ),
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
+        )
+        Text(
+            text = text,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                fontSize = finalSizeSp.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = fontFamily,
+                fontStyle = fontStyle,
+                brush = fillBrush,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
+        )
+    }
+}
+
+private data class EvalTextStyleSpec(
+    val sizeSp: Float,
+    val fontFamily: FontFamily,
+    val fontStyle: FontStyle,
+    val tiltDeg: Float,
+    val fillBrush: Brush,
+    val outlineColor: Color
+)
 
 @Composable
 internal fun BoxScope.SolitaireEvalCardPopupOverlay(
@@ -577,39 +624,41 @@ internal fun BoxScope.SolitaireEvalCardPopupOverlay(
 ) {
     val popAnim = remember(cardId, labelText, tick) { Animatable(0f) }
     LaunchedEffect(cardId, labelText, tick) {
-        popAnim.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 460f))
+        popAnim.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 360f))
     }
-    val pillBg = evalMetricColor(metric)
-    val anchoredMod = if (cardCenter != null) {
-        modifier.offset {
-            IntOffset(
-                (cardCenter.x - 28.dp.toPx()).roundToInt(),
-                (cardCenter.y - 18.dp.toPx() - (14.dp.toPx() * popAnim.value)).roundToInt()
-            )
-        }
-    } else {
-        modifier.align(fallbackAlignment)
-    }
-    Box(
-        modifier = anchoredMod
-            .graphicsLayer {
-                val s = 0.70f + 0.36f * popAnim.value
-                scaleX = s
-                scaleY = s
+    var measuredWidthPx by remember(cardId, labelText, tick) { mutableIntStateOf(0) }
+    val isChainOrBig = labelText.contains("连") || metric == EvalMetricColor.XMULT
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val edgePadPx = with(density) { 12.dp.toPx() }
+        val anchoredMod = if (cardCenter != null) {
+            Modifier.offset {
+                val halfW = if (measuredWidthPx > 0) measuredWidthPx * 0.5f else 36.dp.toPx()
+                val rawX = cardCenter.x - halfW
+                val maxX = (maxWidthPx - (halfW * 2f) - edgePadPx).coerceAtLeast(edgePadPx)
+                val clampedX = rawX.coerceIn(edgePadPx, maxX)
+                IntOffset(
+                    clampedX.roundToInt(),
+                    (cardCenter.y - 24.dp.toPx() - (22.dp.toPx() * popAnim.value)).roundToInt()
+                )
             }
-            .shadow(10.dp, RoundedCornerShape(9.dp))
-            .clip(RoundedCornerShape(9.dp))
-            .background(pillBg)
-            .border(1.2.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(9.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Text(
+        } else {
+            Modifier.align(fallbackAlignment)
+        }
+        SolitaireEvalFloatingText(
             text = labelText,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Black,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false
+            metric = metric,
+            isEmphasis = isChainOrBig,
+            modifier = anchoredMod
+                .onSizeChanged { measuredWidthPx = it.width }
+                .graphicsLayer {
+                    val baseScale = if (metric == EvalMetricColor.XMULT) 0.68f else 0.72f
+                    val targetBump = if (metric == EvalMetricColor.XMULT) 0.44f else 0.34f
+                    val s = baseScale + targetBump * popAnim.value
+                    scaleX = s
+                    scaleY = s
+                }
         )
     }
 }

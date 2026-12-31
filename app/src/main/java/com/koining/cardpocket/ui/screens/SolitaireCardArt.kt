@@ -333,7 +333,8 @@ internal fun SolitairePlayingCardFace(
     cornerRadius: Dp = 8.dp,
     backColor: Color = SolitaireCardBackBlue,
     eyeTargetInRoot: Offset? = null,
-    reduceMotion: Boolean = false
+    reduceMotion: Boolean = false,
+    forgedBonus: Int = 0
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val scale by animateFloatAsState(
@@ -386,12 +387,13 @@ internal fun SolitairePlayingCardFace(
         isSelected -> SolitaireGlowYellow
         isChainHighlight -> SolitaireGlowYellow.copy(alpha = 0.9f)
         totemBorder != null -> totemBorder
+        card.isVirtual -> Color(0xFF06B6D4)
         card.wild -> Color(0xFF10B981)
         else -> SolitaireCardEdge.copy(alpha = 0.85f)
     }
     val outerBorderWidth = when {
         isSelected || isChainHighlight -> 2.dp
-        totemBorder != null || card.wild -> 1.8.dp
+        totemBorder != null || card.wild || card.isVirtual -> 1.8.dp
         else -> 0.8.dp
     }
 
@@ -409,7 +411,7 @@ internal fun SolitairePlayingCardFace(
             .background(SolitaireCardEdge)
             .padding(bottom = 2.dp)
             .clip(shape)
-            .background(SolitaireCardCream)
+            .background(if (card.isVirtual) Color(0xFFECFEFF) else SolitaireCardCream)
             .border(outerBorderWidth, outerBorderColor, shape)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -549,6 +551,32 @@ internal fun SolitairePlayingCardFace(
                     }
                 }
 
+                // Virtual card indicator at top-right of cream body
+                if (card.isVirtual) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 2.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF0891B2))
+                            .border(0.7.dp, Color(0xFFCFFAFE).copy(alpha = 0.90f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "虚",
+                            fontSize = 7.sp,
+                            lineHeight = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            maxLines = 1,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            )
+                        )
+                    }
+                }
+
                 // Wild card indicator at top-left of cream body
                 if (card.wild) {
                     Box(
@@ -567,6 +595,32 @@ internal fun SolitairePlayingCardFace(
                             lineHeight = 8.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White,
+                            maxLines = 1,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            )
+                        )
+                    }
+                }
+
+                // Permanent Rank Forge golden corner stamp at bottom-start
+                if (forgedBonus > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(bottom = 2.dp, start = 2.dp)
+                            .clip(RoundedCornerShape(3.5.dp))
+                            .background(Color(0xFFB45309).copy(alpha = 0.90f))
+                            .border(0.6.dp, Color(0xFFFEF08A).copy(alpha = 0.85f), RoundedCornerShape(3.5.dp))
+                            .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "+$forgedBonus",
+                            fontSize = 6.5.sp,
+                            lineHeight = 7.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFFFFFBEB),
                             maxLines = 1,
                             style = androidx.compose.ui.text.TextStyle(
                                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
@@ -941,7 +995,7 @@ internal fun SolitairePerkArtCard(
     val lockedTint = when (perk.category) {
         "筹码" -> Color(0xFF334E5E) to Color(0xFF233642)
         "倍率" -> Color(0xFF5A3742) to Color(0xFF40252E)
-        "乘区" -> Color(0xFF4A3D5C) to Color(0xFF342A42)
+        "倍乘" -> Color(0xFF4A3D5C) to Color(0xFF342A42)
         "成长" -> Color(0xFF2F4E45) to Color(0xFF203730)
         "复触" -> Color(0xFF3B435E) to Color(0xFF272D42)
         "规则" -> Color(0xFF2F4D54) to Color(0xFF1F353A)
@@ -1190,7 +1244,7 @@ internal fun SolitairePerkArtCard(
 internal fun perkCategoryColor(category: String): Color = when (category) {
     "筹码" -> Color(0xFF0EA5E9)
     "倍率" -> Color(0xFFEF4444)
-    "乘区" -> Color(0xFF7C3AED)
+    "倍乘" -> Color(0xFF7C3AED)
     "成长" -> Color(0xFF10B981)
     "复触" -> Color(0xFFF59E0B)
     "规则" -> Color(0xFF14B8A6)
@@ -1224,7 +1278,7 @@ private fun perkPalette(perk: SolitaireRoguelikeEngine.PerkId): PerkPalette {
             PerkPalette(Color(0xFFEC4899), Color(0xFFBE185D), Color(0xFFFFFBEB)),
             PerkPalette(Color(0xFFF97316), Color(0xFFC2410C), Color(0xFFFFFBEB))
         )
-        "乘区" -> listOf(
+        "倍乘" -> listOf(
             PerkPalette(Color(0xFF312E81), Color(0xFF1E1B4B), Color(0xFFE879F9)),
             PerkPalette(Color(0xFF18181B), Color(0xFF09090B), Color(0xFFFBBF24)),
             PerkPalette(Color(0xFF7C3AED), Color(0xFF4C1D95), Color(0xFF38BDF8))
@@ -1290,7 +1344,7 @@ private fun DrawScope.drawPerkArtwork(perk: SolitaireRoguelikeEngine.PerkId, acc
 
     // Subtle concentric category backdrop halo for role differentiation
     when (perk.category) {
-        "乘区" -> drawCircle(accent.copy(alpha = 0.20f), radius = r * 1.48f, center = Offset(cx, cy))
+        "倍乘" -> drawCircle(accent.copy(alpha = 0.20f), radius = r * 1.48f, center = Offset(cx, cy))
         "复触" -> drawCircle(accent.copy(alpha = 0.24f), radius = r * 1.42f, center = Offset(cx, cy), style = Stroke(width = w * 0.045f))
         "成长" -> drawLine(
             color = accent.copy(alpha = 0.26f),
@@ -1335,7 +1389,7 @@ private fun DrawScope.drawPerkArtwork(perk: SolitaireRoguelikeEngine.PerkId, acc
 
         // 2. Rank Family (crisp shield/medallion behind centered rank text)
         perkCenterGlyph(perk) != null && !name.contains("CHAIN") && !name.startsWith("PAIR_") && !name.startsWith("SHORT_BURST") && name != "HIGH_STACK_CHIPS" && name != "ULTRA_CHAIN" -> {
-            if (perk.category == "乘区") {
+            if (perk.category == "倍乘") {
                 val diamond = Path().apply {
                     moveTo(cx, cy - r * 1.35f)
                     lineTo(cx + r * 1.25f, cy)
@@ -1604,7 +1658,7 @@ private fun DrawScope.drawPerkRoleBadge(category: String, bx: Float, by: Float, 
             drawLine(badgeCol, Offset(bx - br, by), Offset(bx + br, by), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(badgeCol, Offset(bx, by - br), Offset(bx, by + br), strokeWidth = sw, cap = StrokeCap.Round)
         }
-        "乘区" -> {
+        "倍乘" -> {
             val d = br * 0.82f
             drawLine(Color(0xFFFDE047), Offset(bx - d, by - d), Offset(bx + d, by + d), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(Color(0xFFFDE047), Offset(bx + d, by - d), Offset(bx - d, by + d), strokeWidth = sw, cap = StrokeCap.Round)
@@ -1825,6 +1879,10 @@ internal fun SolitairePowerItemArtCard(
             Triple(Color(0xFFEC4899), Color(0xFF9D174D), Color(0xFFFDE68A))
         SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK ->
             Triple(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFFCCFBF1))
+        SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE ->
+            Triple(Color(0xFFEA580C), Color(0xFF9A3412), Color(0xFFFEF08A))
+        SolitaireRoguelikeEngine.PowerItemType.BURN_CARD ->
+            Triple(Color(0xFFEF4444), Color(0xFF991B1B), Color(0xFFFDE047))
     }
     val alphaMul = if (dimmed) 0.56f else 1f
 
@@ -2080,6 +2138,41 @@ internal fun SolitairePowerItemArtCard(
                         topLeft = Offset(cx - r * 0.36f, cy - r * 0.56f),
                         size = Size(r * 1.25f, r * 1.55f),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> {
+                    // Forging anvil + rising spark arrow
+                    val anvil = Path().apply {
+                        moveTo(cx - r * 0.95f, cy + r * 0.10f)
+                        lineTo(cx + r * 0.95f, cy + r * 0.10f)
+                        lineTo(cx + r * 0.60f, cy + r * 0.85f)
+                        lineTo(cx - r * 0.60f, cy + r * 0.85f)
+                        close()
+                    }
+                    drawPath(anvil, color = Color.White.copy(alpha = 0.92f * alphaMul))
+                    val spark = Path().apply {
+                        moveTo(cx, cy - r * 1.05f)
+                        lineTo(cx + r * 0.34f, cy - r * 0.36f)
+                        lineTo(cx, cy - r * 0.12f)
+                        lineTo(cx - r * 0.34f, cy - r * 0.36f)
+                        close()
+                    }
+                    drawPath(spark, color = accentCol.copy(alpha = 0.96f * alphaMul))
+                }
+                SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> {
+                    // Crimson flame silhouette for permanent deck-thinning burn
+                    val flame = Path().apply {
+                        moveTo(cx, cy - r * 1.05f)
+                        quadraticTo(cx + r * 0.85f, cy - r * 0.15f, cx + r * 0.55f, cy + r * 0.72f)
+                        quadraticTo(cx, cy + r * 1.02f, cx - r * 0.55f, cy + r * 0.72f)
+                        quadraticTo(cx - r * 0.85f, cy - r * 0.15f, cx, cy - r * 1.05f)
+                        close()
+                    }
+                    drawPath(flame, color = Color.White.copy(alpha = 0.92f * alphaMul))
+                    drawCircle(
+                        color = accentCol.copy(alpha = 0.95f * alphaMul),
+                        radius = r * 0.34f,
+                        center = Offset(cx, cy + r * 0.30f)
                     )
                 }
             }

@@ -246,7 +246,7 @@ internal fun HeightTierBurstOverlay(
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
             Text(
-                text = "$bonusText 底分!",
+                text = "$bonusText 倍率!",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
                 color = SolitaireGlowYellow
@@ -259,6 +259,7 @@ internal fun HeightTierBurstOverlay(
 internal fun KingBossEntranceBanner(
     stage: Int,
     stageBoss: SolitaireRoguelikeEngine.KingChallenge,
+    extraChallenges: List<SolitaireRoguelikeEngine.KingChallenge> = emptyList(),
     fastMode: Boolean,
     reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
@@ -296,58 +297,19 @@ internal fun KingBossEntranceBanner(
     }
     if (!showBossBanner) return
 
-    val (npcRank, npcAccent, npcLine) = when (stageBoss) {
-        SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT -> Triple(
-            13,
-            SolitaireCardRed,
-            "「红牌未免太嚣张了，本关所有红色牌的基础底分通通减半！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE -> Triple(
-            12,
-            SolitaireCardBlack,
-            "「全翻明牌哪有悬念？开局每列最底下给你扣上暗牌！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.SHORT_CHAIN_TAX -> Triple(
-            13,
-            SolitaireCardBlack,
-            "「小打小闹可不算本事——长度不足 4 张的牌链不计分！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN -> Triple(
-            12,
-            SolitaireCardRed,
-            "「先别碰第 6 列！乖乖结算 1 次，本宫才帮你解锁。」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.HIGH_ULTIMATUM -> Triple(
-            13,
-            Color(0xFFB45309),
-            "「想要额外 +8 金币？先把本关目标分提高到 ×1.4 吧！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.NO_TENS -> Triple(
-            13,
-            Color(0xFF475569),
-            "「我觉得数字 10 太碍眼了——本关把牌库里的 10 全部拿走！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT -> Triple(
-            13,
-            SolitaireCardBlack,
-            "「黑桃和梅花风头太盛了，本关所有黑色牌基础底分减半！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.ASCENDING_ORDER -> Triple(
-            12,
-            Color(0xFF0F766E),
-            "「倒着叠牌玩腻了吧？本关改成点数升序（5→6→7）！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.SAME_COLOR_OATH -> Triple(
-            12,
-            Color(0xFF7E22CE),
-            "「异色太乱了，本关必须红叠红、黑叠黑！」"
-        )
-        SolitaireRoguelikeEngine.KingChallenge.MISER_TAX -> Triple(
-            13,
-            Color(0xFF9A3412),
-            "「结算机会先扣你 1 次！不过撑过去的话额外赏你 +6 金币。」"
-        )
+    val (npcRank, npcAccent) = when (stageBoss) {
+        SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT -> 13 to SolitaireCardRed
+        SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE -> 12 to SolitaireCardBlack
+        SolitaireRoguelikeEngine.KingChallenge.SHORT_CHAIN_TAX -> 13 to SolitaireCardBlack
+        SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN -> 12 to SolitaireCardRed
+        SolitaireRoguelikeEngine.KingChallenge.HIGH_ULTIMATUM -> 13 to Color(0xFFB45309)
+        SolitaireRoguelikeEngine.KingChallenge.NO_TENS -> 13 to Color(0xFF475569)
+        SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT -> 13 to SolitaireCardBlack
+        SolitaireRoguelikeEngine.KingChallenge.ASCENDING_ORDER -> 12 to Color(0xFF0F766E)
+        SolitaireRoguelikeEngine.KingChallenge.SAME_COLOR_OATH -> 12 to Color(0xFF7E22CE)
+        SolitaireRoguelikeEngine.KingChallenge.MISER_TAX -> 13 to Color(0xFF9A3412)
     }
+    val npcLine = stageBoss.introLine
 
     val nodY: Float
     val eyeShift: Float
@@ -468,17 +430,32 @@ internal fun KingBossEntranceBanner(
                         ),
                         modifier = Modifier.align(Alignment.TopStart)
                     )
-                    Text(
-                        text = npcLine.trim().removePrefix("「").removeSuffix("」"),
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SolitaireInkDark,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 21.sp,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 2.dp)
-                    )
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = npcLine.trim().removePrefix("「").removeSuffix("」"),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SolitaireInkDark,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 21.sp
+                        )
+                        if (extraChallenges.isNotEmpty()) {
+                            Text(
+                                text = "叠加规则：" + extraChallenges.joinToString(" · ") { "${it.title}（${it.desc}）" },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = npcAccent,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
                     Text(
                         text = "”",
                         fontSize = 30.sp,
@@ -510,6 +487,8 @@ internal fun powerItemAccent(item: SolitaireRoguelikeEngine.PowerItemType): Colo
     SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> Color(0xFF0D9488)
     SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> Color(0xFFE11D48)
     SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> Color(0xFF14B8A6)
+    SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> Color(0xFFEA580C)
+    SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> Color(0xFFDC2626)
 }
 
 internal fun powerItemGlyph(item: SolitaireRoguelikeEngine.PowerItemType): String = when (item) {
@@ -526,6 +505,8 @@ internal fun powerItemGlyph(item: SolitaireRoguelikeEngine.PowerItemType): Strin
     SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> "⧉"
     SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> "♣"
     SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> "⧉"
+    SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> "⚒"
+    SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> "🔥"
 }
 
 @OptIn(ExperimentalFoundationApi::class)

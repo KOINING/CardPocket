@@ -130,7 +130,7 @@ internal fun SolitaireLobbyScene(
                         Text("最高第${meta.bestStage}关", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Text("·", color = Color.White.copy(alpha = 0.5f))
-                    Text("徽记 ${meta.metaCoins}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireGlowYellow)
+                    Text("Lv.${meta.xpRank} · ${meta.metaCoins} XP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireGlowYellow)
                 }
             }
 
@@ -348,7 +348,7 @@ internal fun SolitaireLobbyScene(
                     )
                     LobbySecondaryTile(
                         icon = Icons.Filled.Bolt,
-                        label = "皇家强化",
+                        label = "皇家等级",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenUpgrades
                     )

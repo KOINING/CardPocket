@@ -227,7 +227,45 @@ internal fun SolitaireGameOverScene(
                 SummaryRow("累计获金币 / 利息", "${run.totalCoinsEarned} 金币 · ${run.totalInterestEarned} 利息")
                 SummaryRow("购入 / 出售卡片", "买 ${run.cardsBought} 张 · 卖 ${run.cardsSold} 张")
                 SummaryRow("历史最高单轮", SolitaireRoguelikeEngine.formatScore(meta.bestSingleScore))
-                SummaryRow("本局获得徽记", "+${run.lastEarnedMeta}（总计 ${meta.metaCoins}）", highlight = true)
+                SummaryRow("本局获得经验", "+${run.lastEarnedMeta} XP（Lv.${meta.xpRank} · 总计 ${meta.metaCoins}）", highlight = true)
+                if (run.bestStackBonus > 1.01) {
+                    SummaryRow("最高单叠倍率", "×${SolitaireRoguelikeEngine.formatMult(run.bestStackBonus)}")
+                }
+                if (run.crownBlessings.isNotEmpty()) {
+                    SummaryRow("王冠祝福", run.crownBlessings.joinToString(" · ") { it.title })
+                }
+                if (run.rankBonusChips.isNotEmpty()) {
+                    val forgedTxt = run.rankBonusChips.entries.sortedBy { it.key }.joinToString(" ") { (rk, b) ->
+                        val l = when (rk) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> rk.toString() }
+                        "$l+$b"
+                    }
+                    SummaryRow("永久锻造", forgedTxt)
+                }
+                if (run.runSeedCode.isNotBlank()) {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    var seedCopied by remember(run.runSeedCode) { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(run.runSeedCode))
+                                seedCopied = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("本局种子码", fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f))
+                        Text(
+                            text = if (seedCopied) "${run.runSeedCode} · 已复制" else "${run.runSeedCode} · 点击复制",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SolitaireGlowYellow
+                        )
+                    }
+                }
                 if (meta.dailyStreak > 0) {
                     SummaryRow("每日挑战连胜", "${meta.dailyStreak} 天 · 最高 ${SolitaireRoguelikeEngine.formatScore(meta.dailyBestScore)}")
                 }
@@ -342,7 +380,7 @@ internal fun SolitaireGameOverScene(
                             appendLine("最高单轮：${SolitaireRoguelikeEngine.formatScore(run.bestSingleHandScore)}")
                             appendLine("最长牌链：${run.bestChainLength} 连")
                             appendLine("经济统计：获 ${run.totalCoinsEarned} 金币（利息 ${run.totalInterestEarned}）· 买 ${run.cardsBought} / 卖 ${run.cardsSold}")
-                            append("皇家徽记：+${run.lastEarnedMeta}（总计 ${meta.metaCoins}）")
+                            append("皇家经验：+${run.lastEarnedMeta} XP（Lv.${meta.xpRank} · 总计 ${meta.metaCoins}）")
                         }
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -363,17 +401,10 @@ internal fun SolitaireGameOverScene(
                     color = SolitaireGlowYellow
                 )
             }
-            val canUpgrade =
-                (meta.extraPerkSlotLevel < 2 && meta.metaCoins >= 20 + meta.extraPerkSlotLevel * 20) ||
-                (meta.starterFlipLevel < 2 && meta.metaCoins >= 15 + meta.starterFlipLevel * 15) ||
-                (meta.starterCoinLevel < 3 && meta.metaCoins >= 12 + meta.starterCoinLevel * 12) ||
-                (meta.starterHandLevel < 2 && meta.metaCoins >= 14 + meta.starterHandLevel * 16) ||
-                (meta.starterRerollDiscountLevel < 2 && meta.metaCoins >= 10 + meta.starterRerollDiscountLevel * 12) ||
-                (meta.starterRankUpLevel < 2 && meta.metaCoins >= 8 + meta.starterRankUpLevel * 10)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LobbySecondaryTile(
                     icon = Icons.Filled.Bolt,
-                    label = if (canUpgrade) "皇家强化 · 可升" else "皇家强化",
+                    label = "皇家等级 · Lv.${meta.xpRank}",
                     modifier = Modifier.weight(1f),
                     onClick = onOpenUpgrades
                 )
@@ -404,6 +435,8 @@ internal fun SolitairePauseMenuOverlay(
     onOpenTheme: () -> Unit,
     onOpenMusic: () -> Unit,
     onToggleFast: () -> Unit,
+    vfxEnabled: Boolean = true,
+    onToggleVfxEnabled: () -> Unit = {},
     reducedVfx: Boolean = false,
     onToggleReducedVfx: () -> Unit = {},
     onOpenRules: () -> Unit,
@@ -446,55 +479,36 @@ internal fun SolitairePauseMenuOverlay(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SolitaireChipSoft)
-                        .clickable(onClick = onToggleFast)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("快速计分", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
-                    Box(
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    Triple("快速计分", fastMode, onToggleFast),
+                    Triple("粒子特效", vfxEnabled, onToggleVfxEnabled),
+                    Triple("减弱动效", reducedVfx, onToggleReducedVfx)
+                ).forEach { (label, enabled, onClick) ->
+                    Column(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (fastMode) SolitaireInkDark else Color(0xFFD6CEC0))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolitaireChipSoft)
+                            .clickable(onClick = onClick)
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = if (fastMode) "开" else "关",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (fastMode) SolitaireGlowYellow else SolitaireMutedInk
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SolitaireChipSoft)
-                        .clickable(onClick = onToggleReducedVfx)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("简化特效", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark)
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (reducedVfx) SolitaireInkDark else Color(0xFFD6CEC0))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (reducedVfx) "开" else "关",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (reducedVfx) SolitaireGlowYellow else SolitaireMutedInk
-                        )
+                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark, maxLines = 1)
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (enabled) SolitaireInkDark else Color(0xFFD6CEC0))
+                                .padding(horizontal = 9.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (enabled) "开" else "关",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (enabled) SolitaireGlowYellow else SolitaireMutedInk
+                            )
+                        }
                     }
                 }
             }

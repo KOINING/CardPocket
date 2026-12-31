@@ -286,7 +286,7 @@ internal fun SolitaireStageClearScene(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("皇家徽记", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.88f))
+                        Text("皇家经验", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.88f))
                         Text(
                             text = "+${reward.metaGain}",
                             fontSize = 15.sp,

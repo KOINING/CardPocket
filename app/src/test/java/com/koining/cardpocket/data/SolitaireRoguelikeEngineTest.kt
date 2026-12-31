@@ -353,14 +353,25 @@ class SolitaireRoguelikeEngineTest {
         assertTrue("RICH_25" in unlocked)
         assertTrue("FULL_LOCK" in unlocked)
 
-        var meta = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 100)
-        meta = SolitaireRoguelikeEngine.upgradeMeta(meta, "hand")!!
-        meta = SolitaireRoguelikeEngine.upgradeMeta(meta, "reroll")!!
-        meta = SolitaireRoguelikeEngine.upgradeMeta(meta, "rankup")!!
-        val upgradedRun = SolitaireRoguelikeEngine.newRun(meta = meta, random = Random(7))
-        assertEquals(4, upgradedRun.maxHands)
-        assertEquals(1, upgradedRun.rerollCost)
-        assertEquals(2, upgradedRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP])
+        // Fair-start baseline: legacy numerical stat levels do not inflate newRun stats,
+        // and upgradeMeta is a disabled no-op under Royal XP Rank progression.
+        val legacyMeta = SolitaireRoguelikeEngine.MetaProgress(
+            metaCoins = 100,
+            extraPerkSlotLevel = 2,
+            starterHandLevel = 2,
+            starterRerollDiscountLevel = 2,
+            starterRankUpLevel = 2,
+            starterCoinLevel = 3
+        )
+        assertEquals(null, SolitaireRoguelikeEngine.upgradeMeta(legacyMeta, "hand"))
+        val fairRun = SolitaireRoguelikeEngine.newRun(meta = legacyMeta, random = Random(7))
+        assertEquals(5, fairRun.maxPerkSlots)
+        assertEquals(3, fairRun.maxHands)
+        assertEquals(2, fairRun.rerollCost)
+        assertEquals(6, fairRun.coins)
+        assertEquals(1, fairRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP])
+        assertEquals(5, legacyMeta.xpRank)
+        assertTrue(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.HALF_DECK, legacyMeta))
     }
 
     @Test
@@ -412,9 +423,19 @@ class SolitaireRoguelikeEngineTest {
     }
 
     @Test
-    fun paidTableActions_spendCoinsAndMutateBoard() {
+    fun stockedSwitchers_startWithSupplyAndMutateBoard() {
+        val freshRun = SolitaireRoguelikeEngine.newRun(SolitaireRoguelikeEngine.MetaProgress(), random = Random(99L))
+        assertTrue((freshRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP] ?: 0) >= 1)
+        assertTrue((freshRun.items[SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP] ?: 0) >= 1)
+        assertTrue((freshRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN] ?: 0) >= 1)
+        assertEquals(3, SolitaireRoguelikeEngine.PowerItemType.RANK_UP.cost)
+
         val base = SolitaireRoguelikeEngine.RunState(
-            coins = 6,
+            items = mapOf(
+                SolitaireRoguelikeEngine.PowerItemType.RANK_UP to 1,
+                SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP to 1,
+                SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN to 1
+            ),
             tableau = listOf(
                 listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
                 emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
@@ -424,26 +445,86 @@ class SolitaireRoguelikeEngineTest {
         )
         val sel = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
 
-        // RANK_UP increments 8 -> 9 and deducts 2 coins
-        val up = SolitaireRoguelikeEngine.usePaidTableAction(base, SolitaireRoguelikeEngine.PaidTableAction.RANK_UP, sel)
+        val up = SolitaireRoguelikeEngine.useItemOnCard(base, SolitaireRoguelikeEngine.PowerItemType.RANK_UP, sel)
         assertNotNull(up)
-        assertEquals(4, up!!.coins)
+        assertEquals(0, up!!.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP] ?: 0)
         assertEquals(9, up.tableau[0][0].rank)
 
-        // COLOR_FLIP toggles red/black and deducts 2 coins
-        val flipped = SolitaireRoguelikeEngine.usePaidTableAction(up, SolitaireRoguelikeEngine.PaidTableAction.COLOR_FLIP, sel)
+        val flipped = SolitaireRoguelikeEngine.useItemOnCard(up, SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP, sel)
         assertNotNull(flipped)
-        assertEquals(2, flipped!!.coins)
-        assertTrue(flipped.tableau[0][0].colorFlipped)
+        assertTrue(flipped!!.tableau[0][0].colorFlipped)
 
-        // RANK_DOWN decrements 9 -> 8 and deducts 2 coins
-        val down = SolitaireRoguelikeEngine.usePaidTableAction(flipped, SolitaireRoguelikeEngine.PaidTableAction.RANK_DOWN, sel)
+        val down = SolitaireRoguelikeEngine.useItemOnCard(flipped, SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN, sel)
         assertNotNull(down)
-        assertEquals(0, down!!.coins)
-        assertEquals(8, down.tableau[0][0].rank)
+        assertEquals(8, down!!.tableau[0][0].rank)
 
-        // Insufficient coins returns null
-        assertNull(SolitaireRoguelikeEngine.usePaidTableAction(down, SolitaireRoguelikeEngine.PaidTableAction.RANK_UP, sel))
+        // Out of stock returns null
+        assertNull(SolitaireRoguelikeEngine.useItemOnCard(down, SolitaireRoguelikeEngine.PowerItemType.RANK_UP, sel))
+    }
+
+    @Test
+    fun dropCell_discardsTopCardFlipsUnderneathAndExpandsWithPowerCard() {
+        val hidden = SolitaireRoguelikeEngine.Card(1, 10, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = false)
+        val blocker = SolitaireRoguelikeEngine.Card(2, 4, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val base = SolitaireRoguelikeEngine.RunState(
+            maxDropCells = 1,
+            dropsUsedThisTurn = 0,
+            tableau = listOf(listOf(hidden, blocker), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            stock = emptyList(),
+            waste = emptyList()
+        )
+        val sel = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 1)
+        assertTrue(SolitaireRoguelikeEngine.canDropCard(base, sel))
+
+        val after = SolitaireRoguelikeEngine.dropCard(base, sel)
+        assertNotNull(after)
+        assertEquals(1, after!!.dropsUsedThisTurn)
+        assertEquals(0, after.remainingDropsThisTurn)
+        assertTrue(after.waste.any { it.id == 2 })
+        assertTrue(after.tableau[0].single().faceUp)
+
+        // Cannot exceed maxDropCells in same turn
+        val selNext = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
+        assertFalse(SolitaireRoguelikeEngine.canDropCard(after, selNext))
+        assertNull(SolitaireRoguelikeEngine.dropCard(after, selNext))
+
+        // Buying EXTRA_DROP_CELL expands maxDropCells up to 3
+        val shop = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 20,
+            maxDropCells = 1,
+            shopOffers = listOf(
+                SolitaireRoguelikeEngine.ShopOffer(id = "drop_card", perk = SolitaireRoguelikeEngine.PerkId.EXTRA_DROP_CELL, cost = 7)
+            )
+        )
+        val bought = SolitaireRoguelikeEngine.buyOffer(shop, "drop_card")!!
+        assertEquals(2, bought.maxDropCells)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.EXTRA_DROP_CELL in bought.powerCards)
+    }
+
+    @Test
+    fun newRuleBendingPowerCards_sameRankTwoStepAndSwitcherSupply() {
+        val red7 = SolitaireRoguelikeEngine.Card(1, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val black7 = SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val black9 = SolitaireRoguelikeEngine.Card(3, 9, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)
+
+        assertFalse(SolitaireRoguelikeEngine.canStackOn(red7, black7, emptyList()))
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(red7, black7, listOf(SolitaireRoguelikeEngine.PerkId.SAME_RANK_STACK)))
+
+        assertFalse(SolitaireRoguelikeEngine.canStackOn(red7, black9, emptyList()))
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(red7, black9, listOf(SolitaireRoguelikeEngine.PerkId.TWO_STEP_BRIDGE)))
+
+        // SWITCHER_SUPPLY grants +2 Switchers at start of each stage
+        val runWithSupply = SolitaireRoguelikeEngine.RunState(
+            stage = 2,
+            powerCards = listOf(SolitaireRoguelikeEngine.PerkId.SWITCHER_SUPPLY),
+            items = emptyMap()
+        )
+        val dealt = SolitaireRoguelikeEngine.dealStageBoard(runWithSupply, Random(42L))
+        val switcherTotal = (dealt.items[SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP] ?: 0) +
+            (dealt.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP] ?: 0) +
+            (dealt.items[SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN] ?: 0)
+        assertEquals(2, switcherTotal)
     }
 
     @Test
@@ -517,9 +598,11 @@ class SolitaireRoguelikeEngineTest {
         val s18 = SolitaireRoguelikeEngine.targetScoreForStage(18)
         val s60 = SolitaireRoguelikeEngine.targetScoreForStage(60)
         val s150 = SolitaireRoguelikeEngine.targetScoreForStage(150)
+        val s2000 = SolitaireRoguelikeEngine.targetScoreForStage(2000)
         assertTrue(s18.isFinite() && s18 > 100_000.0)
         assertTrue(s60.isFinite() && s60 <= SolitaireRoguelikeEngine.MAX_FINITE_SCORE)
-        assertTrue(s150.isFinite() && s150 == SolitaireRoguelikeEngine.MAX_FINITE_SCORE)
+        assertTrue(s150.isFinite() && s150 <= SolitaireRoguelikeEngine.MAX_FINITE_SCORE)
+        assertTrue(s2000.isFinite() && s2000 == SolitaireRoguelikeEngine.MAX_FINITE_SCORE)
     }
 
     @Test
@@ -529,7 +612,7 @@ class SolitaireRoguelikeEngineTest {
             SolitaireRoguelikeEngine.Card(id = 2, rank = 7, suit = SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
         )
         val stage18State = SolitaireRoguelikeEngine.RunState(
-            stage = 18,
+            stage = SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE,
             targetScore = 10.0,
             currentScore = 0.0,
             handsLeft = 2,
@@ -546,7 +629,7 @@ class SolitaireRoguelikeEngineTest {
         assertEquals(SolitaireRoguelikeEngine.Phase.SHOP, cleared.phase)
         assertTrue(cleared.honorCleared18)
         assertFalse(cleared.isEndless)
-        assertTrue(breakdown.xMult >= 1.35)
+        assertTrue(breakdown.bonusMult >= 1.35)
         assertTrue(breakdown.bonusCoins >= 1)
         assertTrue(SolitaireRoguelikeEngine.PerkId.SEVEN_CROWN in breakdown.triggeredPerks)
         assertTrue(SolitaireRoguelikeEngine.PerkId.SEVEN_GOLD in breakdown.triggeredPerks)
@@ -677,6 +760,7 @@ class SolitaireRoguelikeEngineTest {
         assertNotNull(afterSellSlot)
         assertEquals(base.maxPerkSlots, afterSellSlot!!.maxPerkSlots)
 
+        val allPowers = SolitaireRoguelikeEngine.PerkId.entries.filter { SolitaireRoguelikeEngine.isPowerCard(it) }
         val fullShopRun = base.copy(
             phase = SolitaireRoguelikeEngine.Phase.SHOP,
             coins = 50,
@@ -684,7 +768,8 @@ class SolitaireRoguelikeEngineTest {
             perks = listOf(
                 SolitaireRoguelikeEngine.PerkId.FLIP_MASTER,
                 SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN
-            )
+            ),
+            powerCards = allPowers
         )
         assertNull(
             SolitaireRoguelikeEngine.openBoosterPack(
@@ -737,17 +822,17 @@ class SolitaireRoguelikeEngineTest {
         )
         val (afterNonClear, _, _) = SolitaireRoguelikeEngine.submitScoreHand(base, meta, kotlin.random.Random(11L))
         assertEquals(SolitaireRoguelikeEngine.Phase.PLAYING, afterNonClear.phase)
-        // Retriggered 7 with SEVEN_WONDERS (+0.15 * 2 = +0.30)
-        assertEquals(0.30, afterNonClear.sevenGrowthBonus, 1e-6)
+        // Retriggered 7 with SEVEN_WONDERS (1.20 + 0.12 * 2 = 1.44)
+        assertEquals(1.44, afterNonClear.perkGrowthMults[SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS] ?: 0.0, 1e-6)
         // CLONE totem added cloned card to stock (or refilled an empty column from stock)
         val allIds = (afterNonClear.stock + afterNonClear.tableau.flatten()).map { it.id }
         assertTrue(allIds.any { it >= base.nextCardId })
 
-        // Clearing a stage preserves starterRerollDiscount (3 - 1 = 2)
+        // Clearing a stage uses fair base shop reroll cost (3)
         val clearRun = base.copy(targetScore = 1.0, perks = emptyList())
         val (shopRun, _, _) = SolitaireRoguelikeEngine.submitScoreHand(clearRun, meta, kotlin.random.Random(11L))
         assertEquals(SolitaireRoguelikeEngine.Phase.SHOP, shopRun.phase)
-        assertEquals(2, shopRun.rerollCost)
+        assertEquals(3, shopRun.rerollCost)
 
         // Buying CHEAP_REROLL immediately decrements rerollCost in current shop
         val cheapOffer = SolitaireRoguelikeEngine.ShopOffer(
@@ -758,7 +843,7 @@ class SolitaireRoguelikeEngineTest {
             "cheap_offer"
         )
         assertNotNull(boughtCheap)
-        assertEquals(1, boughtCheap!!.rerollCost)
+        assertEquals(2, boughtCheap!!.rerollCost)
 
         // hasAnyValidMove checks holdCards
         val holdCard = SolitaireRoguelikeEngine.Card(
@@ -782,7 +867,7 @@ class SolitaireRoguelikeEngineTest {
         val shopState = SolitaireRoguelikeEngine.RunState(
             phase = SolitaireRoguelikeEngine.Phase.SHOP,
             coins = 20,
-            rerollCost = 2,
+            rerollCost = 3,
             perks = emptyList(),
             maxPerkSlots = 5
         )
@@ -792,11 +877,11 @@ class SolitaireRoguelikeEngineTest {
         )
         val claimed = SolitaireRoguelikeEngine.claimBoosterChoice(shopState, choice)
         assertNotNull(claimed)
-        assertEquals(1, claimed!!.rerollCost)
+        assertEquals(2, claimed!!.rerollCost)
 
         val sold = SolitaireRoguelikeEngine.sellPerk(claimed, SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL, metaDiscount1)
         assertNotNull(sold)
-        assertEquals(2, sold!!.rerollCost)
+        assertEquals(3, sold!!.rerollCost)
 
         // Non-shop phase guard on claimBoosterChoice
         val playingState = shopState.copy(phase = SolitaireRoguelikeEngine.Phase.PLAYING)
@@ -828,5 +913,650 @@ class SolitaireRoguelikeEngineTest {
         }
         assertTrue(meta.recentRuns.none { it.isDaily })
         assertEquals(7, meta.dailyBestStage)
+    }
+
+    @Test
+    fun halfDeckAndFaceDownDeck_initializeCorrectly() {
+        val half = SolitaireRoguelikeEngine.newRun(
+            deck = SolitaireRoguelikeEngine.StarterDeck.HALF_DECK,
+            random = Random(42)
+        )
+        val allHalfCards = half.tableau.flatten() + half.stock + half.waste + half.holdCards
+        assertEquals(26, allHalfCards.size)
+        assertTrue(allHalfCards.all { it.suit == SolitaireRoguelikeEngine.Suit.HEARTS || it.suit == SolitaireRoguelikeEngine.Suit.SPADES })
+
+        val faceDown = SolitaireRoguelikeEngine.newRun(
+            deck = SolitaireRoguelikeEngine.StarterDeck.FACE_DOWN,
+            random = Random(42)
+        )
+        assertEquals(4, faceDown.maxHands)
+        assertEquals(10, faceDown.coins)
+        assertTrue(faceDown.tableau.all { it.size >= 3 })
+    }
+
+    @Test
+    fun rankForge_permanentlyBoostsAllCardsOfThatRank() {
+        val c7a = SolitaireRoguelikeEngine.Card(1, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val c6 = SolitaireRoguelikeEngine.Card(2, 6, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val state = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(listOf(c7a, c6), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            items = mapOf(SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE to 1)
+        )
+        val before = SolitaireRoguelikeEngine.calculateScorePreview(state)
+        val forged = SolitaireRoguelikeEngine.useItemOnCard(
+            state,
+            SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE,
+            SolitaireRoguelikeEngine.Selection(colIndex = 0, startRow = 0)
+        )!!
+        assertEquals(6, forged.rankBonusChips[7])
+        val after = SolitaireRoguelikeEngine.calculateScorePreview(forged)
+        assertEquals(before.baseChips + 6.0, after.baseChips, 0.01)
+    }
+
+    @Test
+    fun reorderPerk_changesPlaybackOrderWithoutArtificialBonus() {
+        val c1 = SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val c2 = SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val c3 = SolitaireRoguelikeEngine.Card(3, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val c4 = SolitaireRoguelikeEngine.Card(4, 6, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val stateA = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(
+                listOf(c1, c2),
+                listOf(c3, c4),
+                emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.BIG_TABLE,
+                SolitaireRoguelikeEngine.PerkId.PAIR_MULTI
+            )
+        )
+        val breakdownA = SolitaireRoguelikeEngine.calculateScorePreview(stateA)
+        val reordered = SolitaireRoguelikeEngine.reorderPerk(stateA, 0, 1)
+        assertEquals(
+            listOf(SolitaireRoguelikeEngine.PerkId.PAIR_MULTI, SolitaireRoguelikeEngine.PerkId.BIG_TABLE),
+            reordered.perks
+        )
+        val breakdownB = SolitaireRoguelikeEngine.calculateScorePreview(reordered)
+        assertEquals(reordered.perks, breakdownB.triggeredPerks)
+        assertEquals(breakdownA.totalScore, breakdownB.totalScore, 1e-6)
+    }
+
+    @Test
+    fun customSeedCode_producesIdenticalBoardAndBossPreviewMatchesActual() {
+        val runA = SolitaireRoguelikeEngine.newRun(customSeed = "k7m9-p2xq")
+        val runB = SolitaireRoguelikeEngine.newRun(customSeed = "K7M9P2XQ")
+        assertEquals("K7M9P2XQ", runA.runSeedCode)
+        assertEquals(runA.tableau, runB.tableau)
+        assertEquals(runA.bossOrder, runB.bossOrder)
+
+        val shopStage2 = runA.copy(stage = 2, phase = SolitaireRoguelikeEngine.Phase.SHOP)
+        val preview = SolitaireRoguelikeEngine.previewNextStage(shopStage2)
+        assertEquals(3, preview.stage)
+        assertNotNull(preview.kingChallenge)
+        val actualStage3 = SolitaireRoguelikeEngine.advanceToNextStage(shopStage2)
+        assertEquals(preview.kingChallenge, actualStage3.kingChallenge)
+        assertEquals(preview.targetScore, actualStage3.targetScore, 0.001)
+    }
+
+    @Test
+    fun crownBlessing_offeredOnBossClearAndAppliesPermanentEffect() {
+        val bossRun = SolitaireRoguelikeEngine.newRun(random = kotlin.random.Random(7)).copy(
+            stage = 3,
+            targetScore = 10.0,
+            kingChallenge = SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT,
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+                    SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            )
+        )
+        val (cleared, _, _) = SolitaireRoguelikeEngine.submitScoreHand(
+            bossRun,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            kotlin.random.Random(7)
+        )
+        assertEquals(3, cleared.pendingCrownBlessings.size)
+        val chosen = SolitaireRoguelikeEngine.CrownBlessing.CROWN_FORGE
+        val withChoice = cleared.copy(pendingCrownBlessings = listOf(chosen))
+        val applied = SolitaireRoguelikeEngine.chooseCrownBlessing(withChoice, chosen)
+        assertTrue(applied.pendingCrownBlessings.isEmpty())
+        assertTrue(chosen in applied.crownBlessings)
+        assertEquals(4, applied.rankBonusChips[11])
+        assertEquals(4, applied.rankBonusChips[12])
+        assertEquals(4, applied.rankBonusChips[13])
+    }
+
+    @Test
+    fun solitaireishPerStackScoring_appliesStackBonusIndependentlyPerStack() {
+        val longChain = listOf(
+            SolitaireRoguelikeEngine.Card(1, 10, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+            SolitaireRoguelikeEngine.Card(2, 9, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true),
+            SolitaireRoguelikeEngine.Card(3, 8, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true),
+            SolitaireRoguelikeEngine.Card(4, 7, SolitaireRoguelikeEngine.Suit.DIAMONDS, faceUp = true)
+        )
+        val shortChain = listOf(
+            SolitaireRoguelikeEngine.Card(5, 5, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+            SolitaireRoguelikeEngine.Card(6, 4, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        )
+        val state = SolitaireRoguelikeEngine.RunState(
+            tableau = listOf(longChain, shortChain, emptyList(), emptyList(), emptyList(), emptyList())
+        )
+        val breakdown = SolitaireRoguelikeEngine.calculateScorePreview(state)
+        assertEquals(2, breakdown.stacks.size)
+        // 4-card chain: base chips = 12 + 11 + 10 + 9 = 42, stackBonus = 2.5 -> 105
+        assertEquals(42.0, breakdown.stacks[0].stackPoints, 1e-6)
+        assertEquals(2.5, breakdown.stacks[0].stackBonus, 1e-6)
+        assertEquals(105.0, breakdown.stacks[0].stackScore, 1e-6)
+        // 2-card chain: base chips = 7 + 6 = 13, stackBonus = 1.0 -> 13
+        assertEquals(13.0, breakdown.stacks[1].stackPoints, 1e-6)
+        assertEquals(1.0, breakdown.stacks[1].stackBonus, 1e-6)
+        assertEquals(13.0, breakdown.stacks[1].stackScore, 1e-6)
+        assertEquals(118.0, breakdown.totalScore, 1e-6)
+    }
+
+    @Test
+    fun solitaireishGrowthRetrigger_compoundsAndMatchesPreviewExactly() {
+        val c8 = SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val c7 = SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val state = SolitaireRoguelikeEngine.RunState(
+            targetScore = 100000.0,
+            handsLeft = 3,
+            tableau = listOf(listOf(c8, c7), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS,
+                SolitaireRoguelikeEngine.PerkId.SEVEN_RETRIGGER
+            )
+        )
+        val preview = SolitaireRoguelikeEngine.calculateScorePreview(state)
+        // 8 gives 10 chips; 7 triggers twice (9 + 9 = 18 chips) -> total 28 chips
+        // stackBonus starts at 1.0 -> *1.20 (grow to 1.32) -> *1.32 (grow to 1.44) = 1.584
+        assertEquals(28.0, preview.baseChips, 1e-6)
+        assertEquals(1.20 * 1.32, preview.bonusMult, 1e-6)
+        assertEquals(kotlin.math.floor(28.0 * 1.20 * 1.32), preview.totalScore, 1e-6)
+        val (after, submitted, _) = SolitaireRoguelikeEngine.submitScoreHand(state, SolitaireRoguelikeEngine.MetaProgress(), Random(5))
+        assertEquals(preview.totalScore, submitted.totalScore, 1e-6)
+        assertEquals(1.44, after.perkGrowthMults[SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS] ?: 0.0, 1e-6)
+    }
+
+    @Test
+    fun crownBlessingGuard_andScientificScoreFormatting() {
+        val pendingShop = SolitaireRoguelikeEngine.RunState(
+            stage = 3,
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            pendingCrownBlessings = listOf(SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HOLD)
+        )
+        assertEquals(3, SolitaireRoguelikeEngine.advanceToNextStage(pendingShop).stage)
+        assertNull(SolitaireRoguelikeEngine.skipToNextStage(pendingShop))
+        assertEquals("1.25e12", SolitaireRoguelikeEngine.formatScore(1.25e12))
+        assertEquals("1.50M", SolitaireRoguelikeEngine.formatScore(1_500_000.0))
+        assertEquals("12.50K", SolitaireRoguelikeEngine.formatScore(12_500.0))
+    }
+
+    @Test
+    fun persistentMasterDeck_retainsTotemsMutationsAndClonesAcrossStages() {
+        val start = SolitaireRoguelikeEngine.newRun(random = Random(123L))
+        assertEquals(52, start.masterDeck.size)
+        val col0 = start.tableau[0]
+        val targetCard = col0.last()
+        val withItems = start.copy(
+            items = mapOf(
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD to 1,
+                SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP to 1,
+                SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK to 1
+            )
+        )
+        val sel = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = col0.lastIndex)
+        val afterTotem = SolitaireRoguelikeEngine.useItemOnCard(withItems, SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD, sel)!!
+        val afterFlip = SolitaireRoguelikeEngine.useItemOnCard(afterTotem, SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP, sel)!!
+        val afterDup = SolitaireRoguelikeEngine.useItemOnCard(afterFlip, SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK, sel)!!
+        assertEquals(53, afterDup.masterDeck.size)
+
+        val nextStage = SolitaireRoguelikeEngine.dealStageBoard(afterDup.copy(stage = 2), Random(456L))
+        val allNextCards = nextStage.stock + nextStage.waste + nextStage.holdCards + nextStage.tableau.flatten()
+        assertEquals(53, allNextCards.size)
+        val persisted = allNextCards.firstOrNull { it.id == targetCard.id }
+        assertNotNull(persisted)
+        assertEquals(SolitaireRoguelikeEngine.Totem.GOLD, persisted!!.totem)
+        assertTrue(persisted.colorFlipped)
+    }
+
+    @Test
+    fun submitScoreHand_keepsScoredStacksAndDiscardsLooseCards() {
+        val stackCards = listOf(
+            SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+            SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        )
+        val looseCard = SolitaireRoguelikeEngine.Card(3, 5, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)
+        val stockReplacements = listOf(
+            SolitaireRoguelikeEngine.Card(8, 2, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = false),
+            SolitaireRoguelikeEngine.Card(7, 3, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = false),
+            SolitaireRoguelikeEngine.Card(6, 4, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = false),
+            SolitaireRoguelikeEngine.Card(5, 6, SolitaireRoguelikeEngine.Suit.DIAMONDS, faceUp = false),
+            SolitaireRoguelikeEngine.Card(4, 7, SolitaireRoguelikeEngine.Suit.DIAMONDS, faceUp = false)
+        )
+        val state = SolitaireRoguelikeEngine.RunState(
+            stage = 1,
+            targetScore = 9999.0,
+            handsLeft = 3,
+            maxHands = 3,
+            tableau = listOf(stackCards, listOf(looseCard), emptyList(), emptyList(), emptyList(), emptyList()),
+            stock = stockReplacements,
+            phase = SolitaireRoguelikeEngine.Phase.PLAYING
+        )
+        val (after, _, _) = SolitaireRoguelikeEngine.submitScoreHand(state, SolitaireRoguelikeEngine.MetaProgress(), Random(7L))
+        // Scored stack in col 0 stays intact
+        assertEquals(listOf(1, 2), after.tableau[0].map { it.id })
+        // Loose unstacked card in col 1 was discarded to waste and replaced from stock
+        assertTrue(after.waste.any { it.id == 3 })
+        assertTrue(after.tableau[1].any { it.id == 4 && it.faceUp })
+    }
+
+    @Test
+    fun powerCards_doNotConsumePerkSlotsAndWorkInShopAndPack() {
+        val fullPerks = listOf(
+            SolitaireRoguelikeEngine.PerkId.FLIP_MASTER,
+            SolitaireRoguelikeEngine.PerkId.ROYAL_CROWN
+        )
+        val offer = SolitaireRoguelikeEngine.ShopOffer(
+            id = "power_sweet",
+            perk = SolitaireRoguelikeEngine.PerkId.SWEET_TREAT,
+            cost = 8
+        )
+        val shop = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 30,
+            maxPerkSlots = 2,
+            perks = fullPerks,
+            shopOffers = listOf(offer)
+        )
+        val bought = SolitaireRoguelikeEngine.buyOffer(shop, "power_sweet")
+        assertNotNull(bought)
+        assertEquals(2, bought!!.perks.size)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.SWEET_TREAT in bought.powerCards)
+        // Rule effect works via allPerks
+        val ace1 = SolitaireRoguelikeEngine.Card(1, 1, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val ace2 = SolitaireRoguelikeEngine.Card(2, 1, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        assertTrue(SolitaireRoguelikeEngine.canStackOn(ace2, ace1, bought.allPerks, bought.activeChallenges))
+
+        // Opening PERK_PACK when perk slots are full still yields unowned Power Cards
+        val packRes = SolitaireRoguelikeEngine.openBoosterPack(bought, SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK, Random(11L))
+        assertNotNull(packRes)
+        assertTrue(packRes!!.second.all { it.perk != null && SolitaireRoguelikeEngine.isPowerCard(it.perk!!) })
+    }
+
+    @Test
+    fun kingChallenges_stackMultipleCompatibleRulesInLaterBossStages() {
+        val order = SolitaireRoguelikeEngine.KingChallenge.entries
+        assertEquals(0, SolitaireRoguelikeEngine.kingChallengesForStage(2, order).size)
+        assertEquals(1, SolitaireRoguelikeEngine.kingChallengesForStage(3, order).size)
+        assertEquals(1, SolitaireRoguelikeEngine.kingChallengesForStage(6, order).size)
+        val stage9 = SolitaireRoguelikeEngine.kingChallengesForStage(9, order)
+        assertEquals(2, stage9.size)
+        assertEquals(stage9.toSet().size, stage9.size)
+        val stage21 = SolitaireRoguelikeEngine.kingChallengesForStage(21, order)
+        assertEquals(3, stage21.size)
+        assertFalse(
+            SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT in stage21 &&
+                SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT in stage21
+        )
+    }
+
+    @Test
+    fun perkDuplicatorTicket_bypassesSlotCapAndDuplicatePerksStackScoring() {
+        val shop = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 25,
+            maxPerkSlots = 1,
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS)
+        )
+        val res = SolitaireRoguelikeEngine.buyPerkDuplicatorTicket(shop, Random(7L))
+        assertNotNull(res)
+        val (afterDup, dupPerk) = res!!
+        assertEquals(SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS, dupPerk)
+        assertEquals(2, afterDup.perks.size)
+        assertEquals(13, afterDup.coins)
+        assertTrue(afterDup.duplicatorUsedThisShop)
+        // Cannot buy twice in the same shop visit
+        assertNull(SolitaireRoguelikeEngine.buyPerkDuplicatorTicket(afterDup, Random(8L)))
+
+        // Duplicate SEVEN_WONDERS should multiply stackBonus twice on a single 7
+        val chain = listOf(
+            SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+            SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        )
+        val oneCopyState = SolitaireRoguelikeEngine.RunState(
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS),
+            tableau = listOf(chain, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        )
+        val twoCopyState = oneCopyState.copy(perks = listOf(SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS, SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS))
+        val oneScore = SolitaireRoguelikeEngine.calculateScorePreview(oneCopyState).totalScore
+        val twoScore = SolitaireRoguelikeEngine.calculateScorePreview(twoCopyState).totalScore
+        assertTrue(twoScore > oneScore * 1.3)
+    }
+
+    @Test
+    fun virtualSevenAndGrowthSpurt_injectVirtualSevensAndExactCloneWithTotem() {
+        val chainNo7 = listOf(
+            SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+            SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true, colorFlipped = true, totem = SolitaireRoguelikeEngine.Totem.GOLD)
+        )
+        val state = SolitaireRoguelikeEngine.RunState(
+            stage = 1,
+            targetScore = 99999.0,
+            handsLeft = 3,
+            maxHands = 3,
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.VIRTUAL_SEVEN,
+                SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS,
+                SolitaireRoguelikeEngine.PerkId.SEVEN_CROWN,
+                SolitaireRoguelikeEngine.PerkId.GROWTH_SPURT
+            ),
+            tableau = listOf(chainNo7, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            masterDeck = chainNo7
+        )
+        val preview = SolitaireRoguelikeEngine.calculateScorePreview(state)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.VIRTUAL_SEVEN in preview.triggeredPerks)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.SEVEN_WONDERS in preview.triggeredPerks)
+        assertTrue(SolitaireRoguelikeEngine.PerkId.SEVEN_CROWN in preview.triggeredPerks)
+
+        val (afterSubmit, _, _) = SolitaireRoguelikeEngine.submitScoreHand(state, SolitaireRoguelikeEngine.MetaProgress(), Random(12L))
+        // GROWTH_SPURT cloned the tail card (rank 8, GOLD totem, colorFlipped) into masterDeck
+        assertEquals(3, afterSubmit.masterDeck.size)
+        val cloned = afterSubmit.masterDeck.last()
+        assertEquals(8, cloned.rank)
+        assertEquals(SolitaireRoguelikeEngine.Totem.GOLD, cloned.totem)
+        assertTrue(cloned.colorFlipped)
+    }
+
+    @Test
+    fun royalXpRank_unlocksStarterDecksAndMaintainsFairStart() {
+        val fresh = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 0)
+        assertEquals(1, fresh.xpRank)
+        assertEquals("见习牌手", fresh.xpRankTitle)
+        assertEquals(15, fresh.nextRankRequiredXp)
+        assertTrue(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.CLASSIC, fresh))
+        assertFalse(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.TRICKSTER, fresh))
+        assertFalse(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.HALF_DECK, fresh))
+
+        val rank2 = fresh.copy(metaCoins = 15)
+        assertEquals(2, rank2.xpRank)
+        assertTrue(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.TRICKSTER, rank2))
+        assertTrue(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.GAMBLER, rank2))
+        assertFalse(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.ROYAL, rank2))
+
+        val rank5 = fresh.copy(metaCoins = 100)
+        assertEquals(5, rank5.xpRank)
+        assertTrue(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.HALF_DECK, rank5))
+        assertTrue(SolitaireRoguelikeEngine.isDeckUnlocked(SolitaireRoguelikeEngine.StarterDeck.FACE_DOWN, rank5))
+
+        val maxRank = fresh.copy(metaCoins = 450)
+        assertEquals(10, maxRank.xpRank)
+        assertEquals("纸牌之王", maxRank.xpRankTitle)
+        assertEquals(null, maxRank.nextRankRequiredXp)
+
+        // Unlock-all profile shortcut also unlocks all starter decks
+        val unlockAll = fresh.copy(discoveredPerks = SolitaireRoguelikeEngine.PerkId.entries.toSet())
+        assertTrue(SolitaireRoguelikeEngine.StarterDeck.entries.all { SolitaireRoguelikeEngine.isDeckUnlocked(it, unlockAll) })
+    }
+
+    @Test
+    fun virtualCards_spawnScoreDiscardAndDoNotPolluteMasterDeck() {
+        val run = SolitaireRoguelikeEngine.newRun(random = Random(31)).copy(
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.VIRTUAL_DEAL,
+                SolitaireRoguelikeEngine.PerkId.VIRTUAL_AMPLIFIER,
+                SolitaireRoguelikeEngine.PerkId.VIRTUAL_MIRROR
+            ),
+            items = mapOf(SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP to 2)
+        )
+        val dealt = SolitaireRoguelikeEngine.dealStageBoard(run, Random(31))
+        val virtualOnBoard = dealt.tableau.flatten().filter { it.isVirtual }
+        assertEquals(2, virtualOnBoard.size)
+        assertTrue(dealt.masterDeck.none { it.isVirtual })
+
+        // Using a Switcher with VIRTUAL_MIRROR spawns a virtual wild card into HOLD
+        val colWithCard = dealt.tableau.indexOfFirst { it.isNotEmpty() }
+        val sel = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = colWithCard, startRow = dealt.tableau[colWithCard].lastIndex)
+        val afterFlip = SolitaireRoguelikeEngine.useItemOnCard(dealt, SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP, sel)
+        assertNotNull(afterFlip)
+        assertTrue(afterFlip!!.holdCards.any { it.isVirtual && it.wild })
+
+        // Discarding a virtual card via DROP removes it cleanly without adding to waste
+        val vCol = dealt.tableau.indexOfFirst { it.lastOrNull()?.isVirtual == true }
+        val vSel = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = vCol, startRow = dealt.tableau[vCol].lastIndex)
+        val afterDrop = SolitaireRoguelikeEngine.dropCard(dealt, vSel)
+        assertNotNull(afterDrop)
+        assertEquals(1, afterDrop!!.virtualCardsDiscardedTotal)
+        assertTrue(afterDrop.waste.none { it.isVirtual })
+    }
+
+    @Test
+    fun solitaire13Chain_perfectBoard_andPointCardOffer_workCorrectly() {
+        // Build a full 13-card alternating descending stack (K -> A) as the only cards on board
+        val full13 = (13 downTo 1).mapIndexed { idx, rank ->
+            val suit = if (idx % 2 == 0) SolitaireRoguelikeEngine.Suit.SPADES else SolitaireRoguelikeEngine.Suit.HEARTS
+            SolitaireRoguelikeEngine.Card(id = 900 + idx, rank = rank, suit = suit, faceUp = true, isVirtual = (idx == 0))
+        }
+        val state = SolitaireRoguelikeEngine.RunState(
+            stage = 2,
+            targetScore = 500000.0,
+            tableau = listOf(full13, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            rankMultBonuses = mapOf(7 to 0.5)
+        )
+        val preview = SolitaireRoguelikeEngine.calculateScorePreview(state)
+        assertEquals(1, preview.solitaireCount)
+        assertTrue(preview.isPerfectBoard)
+        assertEquals(1, preview.virtualCardsScored)
+        assertTrue(preview.bonusCoins >= 3)
+
+        // Point Card Shop Offer purchase permanently upgrades rankBonusChips / rankMultBonuses
+        val offer = SolitaireRoguelikeEngine.PointCardOffer(
+            id = "pt_test",
+            title = "王牌倍增卡",
+            desc = "所有 A 底分 +4，倍率 +0.18×",
+            targetRanks = listOf(1),
+            bonusPoints = 4,
+            bonusMult = 0.18,
+            cost = 6
+        )
+        val shopState = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 10,
+            pointCardOffer = offer
+        )
+        val bought = SolitaireRoguelikeEngine.buyPointCardOffer(shopState)
+        assertNotNull(bought)
+        assertEquals(4, bought!!.coins)
+        assertEquals(4, bought.rankBonusChips[1])
+        assertEquals(0.18, bought.rankMultBonuses[1] ?: 0.0, 1e-6)
+        assertEquals(1, bought.pointCardsBought)
+        assertTrue(bought.pointCardOffer!!.purchased)
+        assertEquals(null, SolitaireRoguelikeEngine.buyPointCardOffer(bought))
+
+        // Verify new achievements trigger
+        val achState = bought.copy(
+            bestChainLength = 13,
+            maxSolitairesInHand = 1,
+            perfectBoardsCount = 1,
+            virtualCardsScoredTotal = 5,
+            pointCardsBought = 2
+        )
+        val unlocked = SolitaireRoguelikeEngine.evaluateAchievements(achState, SolitaireRoguelikeEngine.MetaProgress())
+        assertTrue("SOLITAIRE_13" in unlocked)
+        assertTrue("PERFECT_BOARD" in unlocked)
+        assertTrue("VIRTUAL_MASTER" in unlocked)
+        assertTrue("POINT_INVESTOR" in unlocked)
+    }
+
+    @Test
+    fun bugFixRegression_virtualDealInPowerCards_duplicateGoldStacking_andBurnCard() {
+        // 1. VIRTUAL_DEAL is a PowerCard stored in powerCards (not perks) and MUST still spawn 2 virtual cards
+        val runWithPower = SolitaireRoguelikeEngine.newRun(random = Random(77)).copy(
+            powerCards = listOf(SolitaireRoguelikeEngine.PerkId.VIRTUAL_DEAL),
+            perks = emptyList()
+        )
+        val dealt = SolitaireRoguelikeEngine.dealStageBoard(runWithPower, Random(77))
+        assertEquals(2, dealt.tableau.flatten().count { it.isVirtual })
+
+        // 2. Duplicate economy perks stack their gold rewards
+        val dupGoldState = SolitaireRoguelikeEngine.RunState(
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.SEVEN_GOLD, SolitaireRoguelikeEngine.PerkId.SEVEN_GOLD),
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+                    SolitaireRoguelikeEngine.Card(2, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            )
+        )
+        val dupPreview = SolitaireRoguelikeEngine.calculateScorePreview(dupGoldState)
+        assertEquals(2, dupPreview.bonusCoins)
+
+        // 3. BURN_CARD permanently removes card from tableau and masterDeck
+        val baseRun = SolitaireRoguelikeEngine.newRun(random = Random(88)).copy(
+            items = mapOf(SolitaireRoguelikeEngine.PowerItemType.BURN_CARD to 1)
+        )
+        val targetCol = baseRun.tableau.indexOfFirst { it.isNotEmpty() }
+        val targetCard = baseRun.tableau[targetCol].last()
+        val masterSizeBefore = baseRun.masterDeck.size
+        val burned = SolitaireRoguelikeEngine.useItemOnCard(
+            baseRun,
+            SolitaireRoguelikeEngine.PowerItemType.BURN_CARD,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = targetCol, startRow = baseRun.tableau[targetCol].lastIndex)
+        )
+        assertNotNull(burned)
+        assertEquals(masterSizeBefore - 1, burned!!.masterDeck.size)
+        assertTrue(burned.masterDeck.none { it.id == targetCard.id })
+        assertTrue(burned.tableau[targetCol].none { it.id == targetCard.id })
+    }
+
+    @Test
+    fun secondPassAuditFixesWorkCorrectly() {
+        // 1. New achievements have localized titles and tiered XP rewards
+        assertEquals("完整接龙", SolitaireRoguelikeEngine.achievementTitle("SOLITAIRE_13"))
+        assertEquals("全盘清台", SolitaireRoguelikeEngine.achievementTitle("PERFECT_BOARD"))
+        assertEquals("虚影大师", SolitaireRoguelikeEngine.achievementTitle("VIRTUAL_MASTER"))
+        assertEquals("点数宗师", SolitaireRoguelikeEngine.achievementTitle("POINT_INVESTOR"))
+        assertEquals(8, SolitaireRoguelikeEngine.achievementRewardCoins("SOLITAIRE_13"))
+        assertEquals(8, SolitaireRoguelikeEngine.achievementRewardCoins("PERFECT_BOARD"))
+        assertEquals(6, SolitaireRoguelikeEngine.achievementRewardCoins("VIRTUAL_MASTER"))
+        assertEquals(6, SolitaireRoguelikeEngine.achievementRewardCoins("POINT_INVESTOR"))
+
+        // 2. redrawBoardOnZeroScore resets dropsUsedThisTurn, strips virtual cards, and honors SHADOW_TABLE
+        val baseRun = SolitaireRoguelikeEngine.newRun(random = Random(101))
+        val virtualCard = SolitaireRoguelikeEngine.Card(
+            id = 99999,
+            rank = 7,
+            suit = SolitaireRoguelikeEngine.Suit.SPADES,
+            faceUp = true,
+            isVirtual = true
+        )
+        val boardWithVirtual = baseRun.copy(
+            handsLeft = 3,
+            dropsUsedThisTurn = 2,
+            kingChallenge = SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE,
+            tableau = baseRun.tableau.mapIndexed { idx, col -> if (idx == 0) col + virtualCard else col }
+        )
+        val (redrawn, _) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(
+            boardWithVirtual,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            Random(102)
+        )
+        assertEquals(0, redrawn.dropsUsedThisTurn)
+        assertTrue((redrawn.stock + redrawn.tableau.flatten()).none { it.isVirtual })
+        assertEquals(listOf(3, 3, 3, 4, 4, 4), redrawn.tableau.map { it.size })
+
+        // 3. sellPerk(CHEAP_REROLL) respects THRIFT_SHOP crown blessing
+        val shopWithThrift = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL),
+            crownBlessings = listOf(SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP),
+            rerollCost = 1
+        )
+        val soldOnce = SolitaireRoguelikeEngine.sellPerk(shopWithThrift, SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL)
+        assertNotNull(soldOnce)
+        assertEquals(2, soldOnce!!.rerollCost)
+
+        val shopWithTwoThrift = shopWithThrift.copy(
+            crownBlessings = listOf(
+                SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP,
+                SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP
+            )
+        )
+        val soldTwoThrift = SolitaireRoguelikeEngine.sellPerk(shopWithTwoThrift, SolitaireRoguelikeEngine.PerkId.CHEAP_REROLL)
+        assertNotNull(soldTwoThrift)
+        assertEquals(1, soldTwoThrift!!.rerollCost)
+
+        // 4. skipToNextStage clears pendingPackType, pendingPackChoices, and pointCardOffer
+        val shopBeforeSkip = SolitaireRoguelikeEngine.newRun(random = Random(103)).copy(
+            stage = 1,
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            pendingPackType = SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK,
+            pendingPackChoices = listOf(
+                SolitaireRoguelikeEngine.BoosterChoice(
+                    id = "c1",
+                    perk = SolitaireRoguelikeEngine.PerkId.SEVEN_GOLD
+                )
+            ),
+            pointCardOffer = SolitaireRoguelikeEngine.PointCardOffer(
+                id = "pc_test",
+                title = "幸运 7 点强化",
+                desc = "7 点 +20 分",
+                targetRanks = listOf(7),
+                bonusPoints = 20,
+                bonusMult = 0.5,
+                cost = 4
+            )
+        )
+        val skipped = SolitaireRoguelikeEngine.skipToNextStage(shopBeforeSkip, Random(104))
+        assertNotNull(skipped)
+        assertNull(skipped!!.pendingPackType)
+        assertTrue(skipped.pendingPackChoices.isEmpty())
+        assertNull(skipped.pointCardOffer)
+    }
+
+    @Test
+    fun thirdPassAuditFixesWorkCorrectly() {
+        // 1. SHOP_DISCOUNT applies to PointCardOffer and pt_ace desc mentions +4 base points
+        val normalOffer = SolitaireRoguelikeEngine.generatePointCardOffer(stage = 2, random = Random(7), ownedPerks = emptyList())
+        val discountedOffer = SolitaireRoguelikeEngine.generatePointCardOffer(
+            stage = 2,
+            random = Random(7),
+            ownedPerks = listOf(SolitaireRoguelikeEngine.PerkId.SHOP_DISCOUNT)
+        )
+        assertEquals((normalOffer.cost - 1).coerceAtLeast(2), discountedOffer.cost)
+        val aceOffer = (0..50).map { SolitaireRoguelikeEngine.generatePointCardOffer(1, Random(it)) }
+            .first { it.id.startsWith("pt_ace_") }
+        assertTrue(aceOffer.desc.contains("+4"))
+
+        // 2. Duplicate VIRTUAL_SEVEN spawns multiple physical virtual 7s on stage deal
+        val runDupV7 = SolitaireRoguelikeEngine.newRun(random = Random(201)).copy(
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.VIRTUAL_SEVEN,
+                SolitaireRoguelikeEngine.PerkId.VIRTUAL_SEVEN
+            )
+        )
+        val dealtDupV7 = SolitaireRoguelikeEngine.dealStageBoard(runDupV7, Random(202))
+        assertEquals(2, dealtDupV7.tableau.flatten().count { it.isVirtual && it.rank == 7 })
+
+        // 3. redrawBoardOnZeroScore strips old virtual cards from stock AND respawns VIRTUAL_DEAL virtual cards on tableau
+        val runWithVDeal = SolitaireRoguelikeEngine.newRun(random = Random(203)).copy(
+            handsLeft = 3,
+            powerCards = listOf(SolitaireRoguelikeEngine.PerkId.VIRTUAL_DEAL)
+        )
+        val oldVirtual = SolitaireRoguelikeEngine.Card(88888, 5, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true, isVirtual = true)
+        val withOldVirtual = runWithVDeal.copy(
+            tableau = runWithVDeal.tableau.mapIndexed { idx, col -> if (idx == 0) col + oldVirtual else col }
+        )
+        val (redrawn, _) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(
+            withOldVirtual,
+            SolitaireRoguelikeEngine.MetaProgress(),
+            Random(204)
+        )
+        assertTrue(redrawn.stock.none { it.isVirtual })
+        assertTrue(redrawn.tableau.flatten().none { it.id == oldVirtual.id })
+        assertEquals(2, redrawn.tableau.flatten().count { it.isVirtual })
     }
 }
