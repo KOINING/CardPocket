@@ -45,8 +45,8 @@ object SolitaireRoguelikeEngine {
 
     @Serializable
     enum class CardCoating(val title: String, val badge: String, val desc: String) {
-        FOIL("箔金", "箔", "独立镀层：基础底分 +15（与图腾共存）"),
-        HOLO("全息", "全", "独立镀层：结算倍率 +0.35（与图腾共存）"),
+        FOIL("箔金", "箔", "独立镀层：基础底分 +15"),
+        HOLO("全息", "全", "独立镀层：结算倍率 +0.35"),
         ELECTRIC("电击", "电", "独立镀层：激活链中相邻牌各 +12 底分"),
         SHIFTER("蜕变", "变", "独立镀层：每次参与结算后点数永久 +1（K→A）")
     }
@@ -295,7 +295,7 @@ object SolitaireRoguelikeEngine {
         TOTEM_MAGIC("魔术图腾", "魔术", "挂载魔术图腾(结算 30% 产 1 张随机道具)", 6),
         TOTEM_CLONE("复制图腾", "复制", "挂载复制图腾(链尾结算复制同点数进牌库)", 6),
         TOTEM_LUCKY("幸运图腾", "幸运", "挂载幸运图腾(结算 35% +3 金币/同点数永久+4底分)", 5),
-        RESHUFFLE("重洗抽屉", "重洗", "将废牌堆重洗回牌库", 3),
+        RESHUFFLE("随机洗牌", "洗牌", "将抽牌堆与废牌堆合并并随机打乱", 3),
         WILD_CARD("百搭鬼牌", "百搭", "将选中牌变成万能连接牌", 5),
         DUPLICATE_STACK("复制牌叠", "复制", "复制选中牌至该列尾部的序列入牌库", 6),
         RANK_FORGE("点数锻造", "锻造", "永久强化本局所有同点数牌底分 +6", 5),
@@ -1626,13 +1626,18 @@ object SolitaireRoguelikeEngine {
             val sameColor = state.hasChallenge(KingChallenge.SAME_COLOR_OATH)
             val maxExisting = (state.tableau.flatten() + state.stock + state.waste + state.holdCards + state.masterDeck).maxOfOrNull { it.id } ?: 499
             var genId = maxOf(state.nextCardId, maxExisting + 1)
+            val allowWrap = PerkId.ACE_WRAP in state.allPerks
             val ghosts = mutableListOf<Card>()
             var prev = anchor
-            repeat(2) {
+            for (step in 0 until 2) {
                 val nextRank = if (ascending) {
-                    if (prev.rank >= 13) 1 else prev.rank + 1
+                    if (prev.rank >= 13) {
+                        if (allowWrap) 1 else break
+                    } else prev.rank + 1
                 } else {
-                    if (prev.rank <= 1) 13 else prev.rank - 1
+                    if (prev.rank <= 1) {
+                        if (allowWrap) 13 else break
+                    } else prev.rank - 1
                 }
                 val wantRed = if (sameColor) prev.isRed else !prev.isRed
                 val nextSuit = if (wantRed) Suit.HEARTS else Suit.SPADES
@@ -1646,6 +1651,7 @@ object SolitaireRoguelikeEngine {
                 ghosts.add(g)
                 prev = g
             }
+            if (ghosts.isEmpty()) return null
             val newTableau = state.tableau.toMutableList()
             newTableau[col] = list + ghosts
             return state.copy(
@@ -2650,7 +2656,7 @@ object SolitaireRoguelikeEngine {
         var looseVirtualDiscarded = 0
         fun drawReplacementCard(): Card? {
             if (workingStock.isEmpty() && workingWaste.isNotEmpty()) {
-                workingStock.addAll(workingWaste.map { it.copy(faceUp = false) }.shuffled(rng))
+                workingStock.addAll(workingWaste.reversed().map { it.copy(faceUp = false) })
                 workingWaste.clear()
             }
             return if (workingStock.isNotEmpty()) workingStock.removeAt(workingStock.lastIndex).copy(faceUp = true) else null
@@ -2984,7 +2990,7 @@ object SolitaireRoguelikeEngine {
     }
 
     fun skipBoosterPack(state: RunState, packType: BoosterPackType): RunState {
-        if (state.phase != Phase.SHOP) return state
+        if (state.phase != Phase.SHOP || state.pendingPackChoices.isEmpty()) return state
         return state.copy(
             coins = state.coins + packType.skipRefund,
             totalCoinsEarned = state.totalCoinsEarned + packType.skipRefund,
@@ -3619,7 +3625,7 @@ object SolitaireRoguelikeEngine {
             }
         }
         val nextStock = if (cursor < pool.size) pool.subList(cursor, pool.size) else emptyList()
-        val maxExistingId = (pool + state.masterDeck).maxOfOrNull { it.id } ?: 499
+        val maxExistingId = (pool + state.masterDeck + state.holdCards).maxOfOrNull { it.id } ?: 499
         var genNextId = maxOf(state.nextCardId, maxExistingId + 1)
         val openCols = cols.indices.filter { it != state.lockedColumnIndex }.ifEmpty { cols.indices.toList() }
         val virtualDealCopies = state.allPerks.count { it == PerkId.VIRTUAL_DEAL }

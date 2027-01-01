@@ -510,9 +510,10 @@ internal fun SolitaireClassicScene(
                 ) {
                     state.tableau.forEachIndexed { colIdx, col ->
                         val isHintDst = activeHint?.toTableau == colIdx
-                        val isLegalHoverDst = hoverCol == colIdx && dragSelection != null &&
-                            dragSelection?.colIndex != colIdx &&
-                            ClassicSolitaireEngine.moveToTableau(state, dragSelection!!, colIdx) != null
+                        val curDrag = dragSelection
+                        val isLegalHoverDst = hoverCol == colIdx && curDrag != null &&
+                            curDrag.colIndex != colIdx &&
+                            ClassicSolitaireEngine.moveToTableau(state, curDrag, colIdx) != null
                         Box(
                             modifier = Modifier
                                 .width(colW)
@@ -543,12 +544,14 @@ internal fun SolitaireClassicScene(
                                 }
                             } else {
                                 col.forEachIndexed { rowIdx, card ->
-                                    val isDraggingThisCard = dragSelection?.colIndex == colIdx &&
-                                        dragSelection?.startRow != null &&
-                                        rowIdx >= dragSelection!!.startRow
-                                    val isSel = selection?.colIndex == colIdx &&
-                                        selection?.startRow != null &&
-                                        rowIdx >= selection!!.startRow
+                                    val curDragSel = dragSelection
+                                    val curTapSel = selection
+                                    val isDraggingThisCard = curDragSel?.colIndex == colIdx &&
+                                        curDragSel.startRow != null &&
+                                        rowIdx >= curDragSel.startRow
+                                    val isSel = curTapSel?.colIndex == colIdx &&
+                                        curTapSel.startRow != null &&
+                                        rowIdx >= curTapSel.startRow
                                     val isHintSrc = activeHint?.selection?.colIndex == colIdx &&
                                         activeHint?.selection?.startRow == rowIdx
                                     var prevFaceUp by remember(card.id) { mutableStateOf(card.faceUp) }
@@ -738,9 +741,12 @@ internal fun SolitaireClassicScene(
         if (showDeadEndBanner) {
             lastClassicMsg = "当前已无可用步法 · 点击重开新局"
             lastClassicDeadEnd = true
-        } else if (hintMessage != null) {
-            lastClassicMsg = hintMessage!!
-            lastClassicDeadEnd = false
+        } else {
+            val curHint = hintMessage
+            if (curHint != null) {
+                lastClassicMsg = curHint
+                lastClassicDeadEnd = false
+            }
         }
         AnimatedVisibility(
             visible = showClassicBanner,

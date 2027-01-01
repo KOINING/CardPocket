@@ -145,6 +145,12 @@ internal fun SolitaireStageClearScene(
                 delay(if (fastMode) 90L else 160L)
             }
             revealedCount = totalRevealSteps
+            if (showStage18VictoryChoice) {
+                displayTotalCoins.animateTo(
+                    targetValue = totalCoins.toFloat(),
+                    animationSpec = tween(durationMillis = if (fastMode) 220 else 380, easing = FastOutSlowInEasing)
+                )
+            }
         }
     }
 
@@ -403,37 +409,37 @@ internal fun SolitaireStageClearScene(
                 }
             }
 
-            // Bottom bar: Coin balance on left + prominent centered Claim button
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .graphicsLayer {
-                            scaleX = coinPillPulse.value
-                            scaleY = coinPillPulse.value
-                        }
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.40f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // Bottom bar: Honor victory stacks coin pill cleanly above dual buttons; normal stages align pill left + Claim center
+            if (showStage18VictoryChoice && onFinishHonor != null && onContinueEndless != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SolitaireCoinIcon(size = 18.dp)
-                    Text(
-                        text = "${displayTotalCoins.value.toInt()}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-
-                if (showStage18VictoryChoice && onFinishHonor != null && onContinueEndless != null) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.Center),
+                            .graphicsLayer {
+                                scaleX = coinPillPulse.value
+                                scaleY = coinPillPulse.value
+                            }
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.36f))
+                            .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.40f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SolitaireCoinIcon(size = 18.dp)
+                        Text(
+                            text = "${displayTotalCoins.value.toInt()}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -478,7 +484,32 @@ internal fun SolitaireStageClearScene(
                             )
                         }
                     }
-                } else {
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .graphicsLayer {
+                                scaleX = coinPillPulse.value
+                                scaleY = coinPillPulse.value
+                            }
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.36f))
+                            .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.40f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SolitaireCoinIcon(size = 18.dp)
+                        Text(
+                            text = "${displayTotalCoins.value.toInt()}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .align(Alignment.Center)

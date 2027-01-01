@@ -123,21 +123,11 @@ internal fun SolitaireLobbyScene(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LobbyIconPill(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        desc = "返回",
-                        onClick = onExit
-                    )
-                    LobbyIconPill(
-                        icon = Icons.Filled.Palette,
-                        desc = "外观主题",
-                        onClick = onOpenTheme
-                    )
-                }
+                LobbyIconPill(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    desc = "返回",
+                    onClick = onExit
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -238,7 +228,7 @@ internal fun SolitaireLobbyScene(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(26.dp)
             ) {
                 // Sleek floating Continue pill when an active saved run exists
                 if (hasSavedRun) {

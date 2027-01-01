@@ -100,6 +100,7 @@ import com.koining.cardpocket.data.SolitaireRoguelikeEngine.PowerItemType
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine.StarterDeck
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine.Totem
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine.CardCoating
+import com.koining.cardpocket.data.SolitaireRoguelikeEngine.CrownBlessing
 
 internal enum class SolitaireCollectionCategory(
     val title: String,
@@ -111,7 +112,8 @@ internal enum class SolitaireCollectionCategory(
     TOTEMS("卡牌强化", "图腾与镀膜", 9, Color(0xFFB45309)),
     ITEMS("道具", "单次牌桌干预", 9, Color(0xFF2563EB)),
     PACKS("盲盒卡包", "商店 3 选 1 补给", 6, Color(0xFF312E81)),
-    BOSSES("国王挑战", "首领关特殊规则", 6, Color(0xFFBE123C))
+    BOSSES("国王挑战", "首领关特殊规则", 6, Color(0xFFBE123C)),
+    BLESSINGS("王冠祝福", "击败国王全局增益", 9, Color(0xFFF59E0B))
 }
 
 private val collectionPureItems: List<PowerItemType> = PowerItemType.entries.filterNot {
@@ -121,6 +123,7 @@ private val collectionPureItems: List<PowerItemType> = PowerItemType.entries.fil
 private data class CollectionDetailItem(
     val title: String,
     val badge: String,
+    val ribbonLabel: String = badge.substringBefore(" · "),
     val accent: Color,
     val desc: String,
     val extra: String? = null,
@@ -129,7 +132,8 @@ private data class CollectionDetailItem(
     val bossType: KingChallenge? = null,
     val itemType: PowerItemType? = null,
     val totem: Totem? = null,
-    val coating: CardCoating? = null
+    val coating: CardCoating? = null,
+    val blessing: CrownBlessing? = null
 )
 
 private fun collectionDetailItems(category: SolitaireCollectionCategory): List<CollectionDetailItem> = when (category) {
@@ -150,6 +154,7 @@ private fun collectionDetailItems(category: SolitaireCollectionCategory): List<C
             CollectionDetailItem(
                 title = "${totem.title}图腾",
                 badge = "牌面图腾 · ${collectionTotemTag(totem)}",
+                ribbonLabel = "图腾",
                 accent = collectionTotemColors(totem).first,
                 desc = collectionTotemDesc(totem),
                 extra = "印刻在单张扑克牌上，跨关永久保留",
@@ -160,6 +165,7 @@ private fun collectionDetailItems(category: SolitaireCollectionCategory): List<C
             CollectionDetailItem(
                 title = "${coating.title}镀膜",
                 badge = "牌面镀膜 · 与图腾共存",
+                ribbonLabel = "镀膜",
                 accent = collectionCoatingColors(coating).first,
                 desc = coating.desc,
                 extra = "独立镀层，可与任意图腾叠加生效",
@@ -184,6 +190,7 @@ private fun collectionDetailItems(category: SolitaireCollectionCategory): List<C
             CollectionDetailItem(
                 title = pack.title,
                 badge = "盲盒卡包 · ${pack.cost} 金币",
+                ribbonLabel = pack.title,
                 accent = if (pack == BoosterPackType.PERK_PACK) Color(0xFF312E81) else Color(0xFF065F46),
                 desc = pack.subtitle,
                 extra = "跳过未选可返还 +${pack.skipRefund} 金币"
@@ -201,6 +208,20 @@ private fun collectionDetailItems(category: SolitaireCollectionCategory): List<C
                 quote = quote,
                 bossRank = rank,
                 bossType = boss
+            )
+        }
+    }
+    SolitaireCollectionCategory.BLESSINGS -> {
+        CrownBlessing.entries.map { blessing ->
+            val (accent, _, _) = crownBlessingVisuals(blessing)
+            CollectionDetailItem(
+                title = blessing.title,
+                badge = "王冠祝福",
+                ribbonLabel = "王冠祝福",
+                accent = accent,
+                desc = blessing.desc,
+                extra = "每 3 关击败国王后 3 选 1 获得",
+                blessing = blessing
             )
         }
     }
@@ -280,6 +301,7 @@ internal fun SolitaireCollectionScene(
                     SolitaireCollectionCategory.ITEMS -> "${collectionPureItems.size} 种"
                     SolitaireCollectionCategory.PACKS -> "${BoosterPackType.entries.size} 种"
                     SolitaireCollectionCategory.BOSSES -> "${KingChallenge.entries.size} 位"
+                    SolitaireCollectionCategory.BLESSINGS -> "${CrownBlessing.entries.size} 种"
                 }
                 Text(
                     text = badgeText,
@@ -481,12 +503,27 @@ private fun CollectionHubGrid(
                 )
             }
         }
+        Spacer(modifier = Modifier.height(12.dp))
+        CollectionHubTile(
+            title = "王冠祝福",
+            countLabel = "${CrownBlessing.entries.size} / ${CrownBlessing.entries.size}",
+            subtitle = "击败国王全局增益",
+            artKind = CollectionHubArtKind.BLESSINGS,
+            accent = Color(0xFFF59E0B),
+            cardBg = Color(0xDF261D12),
+            titleColor = Color.White,
+            subColor = SolitaireGlowYellow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp),
+            onClick = { onSelectCategory(SolitaireCollectionCategory.BLESSINGS) }
+        )
         }
     }
 }
 
 private enum class CollectionHubArtKind {
-    PERKS, DECKS, PACKS, TOTEMS, ITEMS, BOSSES
+    PERKS, DECKS, PACKS, TOTEMS, ITEMS, BOSSES, BLESSINGS
 }
 
 @Composable
@@ -850,6 +887,40 @@ private fun CollectionHubIllustration(
                 drawCircle(Color(0xFFEF4444), radius = 3.dp.toPx(), center = Offset(cx, cy - 16.dp.toPx()))
             }
         }
+
+        CollectionHubArtKind.BLESSINGS -> {
+            Canvas(modifier = modifier) {
+                val cx = size.width * 0.54f
+                val cy = size.height * 0.54f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(SolitaireGlowYellow.copy(alpha = 0.28f), Color.Transparent),
+                        center = Offset(cx, cy),
+                        radius = 34.dp.toPx()
+                    ),
+                    radius = 34.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+                val crown = Path().apply {
+                    moveTo(cx - 22.dp.toPx(), cy + 12.dp.toPx())
+                    lineTo(cx - 25.dp.toPx(), cy - 14.dp.toPx())
+                    lineTo(cx - 10.dp.toPx(), cy - 1.dp.toPx())
+                    lineTo(cx, cy - 20.dp.toPx())
+                    lineTo(cx + 10.dp.toPx(), cy - 1.dp.toPx())
+                    lineTo(cx + 25.dp.toPx(), cy - 14.dp.toPx())
+                    lineTo(cx + 22.dp.toPx(), cy + 12.dp.toPx())
+                    close()
+                }
+                drawPath(crown, SolitaireGlowYellow)
+                drawRoundRect(
+                    color = Color(0xFFF59E0B),
+                    topLeft = Offset(cx - 22.dp.toPx(), cy + 14.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(44.dp.toPx(), 7.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
+                )
+                drawCircle(Color(0xFFFFFBEB), radius = 3.dp.toPx(), center = Offset(cx, cy - 21.dp.toPx()))
+            }
+        }
     }
 }
 
@@ -934,6 +1005,7 @@ private fun CollectionCategoryBrowser(
         SolitaireCollectionCategory.ITEMS -> collectionPureItems.size
         SolitaireCollectionCategory.PACKS -> BoosterPackType.entries.size
         SolitaireCollectionCategory.BOSSES -> KingChallenge.entries.size
+        SolitaireCollectionCategory.BLESSINGS -> CrownBlessing.entries.size
     }
     val pageCount = ((totalEntries + category.pageSize - 1) / category.pageSize).coerceAtLeast(1)
     val safePage = currentPage.coerceIn(0, pageCount - 1)
@@ -978,6 +1050,7 @@ private fun CollectionCategoryBrowser(
                         SolitaireCollectionCategory.ITEMS -> collectionPureItems.size
                         SolitaireCollectionCategory.PACKS -> BoosterPackType.entries.size
                         SolitaireCollectionCategory.BOSSES -> KingChallenge.entries.size
+        SolitaireCollectionCategory.BLESSINGS -> CrownBlessing.entries.size
                     }
                 )
                 val cols = if (animCat == SolitaireCollectionCategory.BOSSES ||
@@ -1027,6 +1100,10 @@ private fun CollectionCategoryBrowser(
                                                 val boss = KingChallenge.entries[idx]
                                                 val (rank, accent, _) = collectionBossMeta(boss)
                                                 CollectionBossCard(boss, rank, accent) { onSelectIndex(idx) }
+                                            }
+                                            SolitaireCollectionCategory.BLESSINGS -> {
+                                                val blessing = CrownBlessing.entries[idx]
+                                                CollectionBlessingCard(blessing) { onSelectIndex(idx) }
                                             }
                                         }
                                     }
@@ -1701,7 +1778,7 @@ private fun CollectionDetailDialog(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = item.badge,
+                text = item.ribbonLabel,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
                 color = Color.White,
@@ -1877,6 +1954,23 @@ private fun CollectionDetailDialog(
                             stackLayers = 2,
                             backColor = item.accent
                         )
+                    }
+                    item.blessing != null -> {
+                        val (accent, bgTop, bgBottom) = crownBlessingVisuals(item.blessing)
+                        Box(
+                            modifier = Modifier
+                                .size(134.dp, 184.dp)
+                                .shadow(18.dp, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Brush.verticalGradient(listOf(bgTop, bgBottom))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SolitaireCrownBlessingGlyph(
+                                blessing = item.blessing,
+                                accent = accent,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                     else -> {
                         Box(
@@ -2374,5 +2468,46 @@ private fun BossUniquePortrait(
                 style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
             )
         }
+    }
+}
+
+@Composable
+private fun CollectionBlessingCard(
+    blessing: CrownBlessing,
+    onClick: () -> Unit
+) {
+    val (accent, bgTop, bgBottom) = crownBlessingVisuals(blessing)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xCC151B22))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.76f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.verticalGradient(listOf(bgTop, bgBottom))),
+            contentAlignment = Alignment.Center
+        ) {
+            SolitaireCrownBlessingGlyph(
+                blessing = blessing,
+                accent = accent,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Text(
+            text = blessing.title,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+            maxLines = 1
+        )
     }
 }

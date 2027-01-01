@@ -419,11 +419,13 @@ internal fun SolitaireRoguelikeScreen(
     var inspectedPerkCanSell by remember { mutableStateOf(false) }
     var inspectedPerkUnlocked by remember { mutableStateOf(true) }
     var inspectedPerkPool by remember { mutableStateOf<List<SolitaireRoguelikeEngine.PerkId>>(emptyList()) }
+    var inspectedPerkIndex by remember { mutableIntStateOf(0) }
     var inspectedShopOfferId by remember { mutableStateOf<String?>(null) }
     var scoringBanner by remember { mutableStateOf<String?>(null) }
     var lastScorePopup by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var scoreStepSequence by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
     var evalPlayback by remember { mutableStateOf<EvalPlaybackSnapshot?>(null) }
+    var evalPreSubmitRun by remember { mutableStateOf<SolitaireRoguelikeEngine.RunState?>(null) }
     var rejectedColIndex by remember { mutableStateOf<Int?>(null) }
     var rejectedColTick by remember { mutableIntStateOf(0) }
     var pendingPhaseRoute by remember { mutableStateOf<SolitaireRoute?>(null) }
@@ -432,6 +434,7 @@ internal fun SolitaireRoguelikeScreen(
             lastScorePopup = null
             scoreStepSequence = null
             evalPlayback = null
+            evalPreSubmitRun = null
             pendingPhaseRoute = null
             showScoreDetail = false
             showStageInfo = false
@@ -546,6 +549,7 @@ internal fun SolitaireRoguelikeScreen(
         selection = null
         selectedHoldIndex = null
         evalPlayback = null
+        evalPreSubmitRun = null
         pendingPhaseRoute = null
         lastScorePopup = null
         scoreStepSequence = null
@@ -583,6 +587,7 @@ internal fun SolitaireRoguelikeScreen(
             selection = null
             selectedHoldIndex = null
             evalPlayback = null
+            evalPreSubmitRun = null
             pendingPhaseRoute = null
             lastScorePopup = null
             scoreStepSequence = null
@@ -639,6 +644,7 @@ internal fun SolitaireRoguelikeScreen(
         lastScorePopup = null
         scoreStepSequence = null
         evalPlayback = null
+        evalPreSubmitRun = null
         pendingPhaseRoute = null
         run = fresh
         persistRun(fresh)
@@ -843,7 +849,7 @@ internal fun SolitaireRoguelikeScreen(
                     )
 
                     SolitaireRoute.TABLE -> SolitaireTableScene(
-                        run = run,
+                        run = evalPreSubmitRun ?: run,
                         cardBackColor = resolvedBackColor,
                         selection = selection,
                         compactStacks = compactStacks,
@@ -1068,7 +1074,7 @@ internal fun SolitaireRoguelikeScreen(
                                 val stock = run.items[item] ?: 0
                                 scoringBanner = when {
                                     stock <= 0 -> "「${item.title}」库存不足，可在商店购买补货"
-                                    item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> "当前没有可重洗的废牌"
+                                    item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> "当前没有可洗牌的卡牌"
                                     item in SolitaireRoguelikeEngine.SWITCHER_TYPES &&
                                         !SolitaireRoguelikeEngine.canUseSwitcher(run, item) ->
                                         "金币不足，「${item.shortTitle}」需 ${SolitaireRoguelikeEngine.switcherCoinCost(run, item)} 金币"
@@ -1105,7 +1111,7 @@ internal fun SolitaireRoguelikeScreen(
                             } else {
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) {
-                                    "当前没有可重洗的废牌"
+                                    "当前没有可洗牌的卡牌"
                                 } else {
                                     "无法对该牌使用「${item.shortTitle}」"
                                 }
@@ -1117,6 +1123,7 @@ internal fun SolitaireRoguelikeScreen(
                             inspectedPerkCanSell = true
                             inspectedPerkUnlocked = true
                             inspectedPerkPool = run.allPerks
+                            inspectedPerkIndex = run.allPerks.indexOf(perk).coerceAtLeast(0)
                             inspectedShopOfferId = null
                         },
                         onSellPerk = { perk ->
@@ -1168,6 +1175,7 @@ internal fun SolitaireRoguelikeScreen(
                                 lastScorePopup = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}" to perkPulseTick
                                 val evalSteps = buildEvalSteps(scoreTrace, breakdown)
                                 if (!instantSkipEval) {
+                                    evalPreSubmitRun = run
                                     evalPlayback = EvalPlaybackSnapshot(
                                         tick = perkPulseTick,
                                         triggeredPerks = breakdown.triggeredPerks,
@@ -1338,6 +1346,7 @@ internal fun SolitaireRoguelikeScreen(
                             lastScorePopup = null
                             scoreStepSequence = null
                             evalPlayback = null
+                            evalPreSubmitRun = null
                             val nextRoute = pendingPhaseRoute
                             if (nextRoute != null) {
                                 showPauseMenu = false
@@ -1369,11 +1378,19 @@ internal fun SolitaireRoguelikeScreen(
                                     route = SolitaireRoute.SHOP
                                 },
                                 onFinishHonor = {
-                                    val (finished, nextMeta) = SolitaireRoguelikeEngine.finishHonorRun(run, meta)
+                                    val prevAch = meta.unlockedAchievements
+                                    val (finished, honorMeta) = SolitaireRoguelikeEngine.finishHonorRun(run, meta)
+                                    val newlyUnlocked = (honorMeta.unlockedAchievements - prevAch).toList()
+                                    val (finalMeta, claimedGoals) = SolitaireRoguelikeEngine.applyDailyGoalRewards(finished, honorMeta)
                                     run = finished
-                                    meta = nextMeta
+                                    meta = finalMeta
                                     persistRun(finished)
-                                    persistMeta(nextMeta)
+                                    persistMeta(finalMeta)
+                                    notifyAchievements(newlyUnlocked)
+                                    if (claimedGoals.isNotEmpty() && newlyUnlocked.isEmpty()) {
+                                        val bonus = claimedGoals.sumOf { it.rewardCoins }
+                                        achievementToastText = "今日目标达成：${claimedGoals.first().title} (+$bonus XP)"
+                                    }
                                     sfxPlayer.play(SolitaireSfx.CLEAR)
                                     route = SolitaireRoute.GAME_OVER
                                 },
@@ -1514,6 +1531,7 @@ internal fun SolitaireRoguelikeScreen(
                             inspectedPerkUnlocked = true
                             inspectedShopOfferId = null
                             inspectedPerkPool = run.allPerks
+                            inspectedPerkIndex = run.allPerks.indexOf(perk).coerceAtLeast(0)
                         },
                         onInspectOfferPerk = { offer ->
                             offer.perk?.let { perk ->
@@ -1522,6 +1540,7 @@ internal fun SolitaireRoguelikeScreen(
                                 inspectedPerkUnlocked = true
                                 inspectedShopOfferId = offer.id
                                 inspectedPerkPool = emptyList()
+                                inspectedPerkIndex = 0
                             }
                         },
                         onNextStage = {
@@ -1617,6 +1636,7 @@ internal fun SolitaireRoguelikeScreen(
                             updateRecentlyDiscovered(recentlyDiscoveredPerks - perk)
                             inspectedShopOfferId = null
                             inspectedPerkPool = pool
+                            inspectedPerkIndex = pool.indexOf(perk).coerceAtLeast(0)
                         },
                         onClearAllNew = { updateRecentlyDiscovered(emptySet()) },
                         onBack = { route = previousRoute }
@@ -1928,7 +1948,7 @@ internal fun SolitaireRoguelikeScreen(
                 var liveDragX by remember { mutableStateOf(0f) }
                 val cardEnterScale = remember { Animatable(if (reducedVfx) 1f else 0.86f) }
                 val cardSlideX = remember { Animatable(0f) }
-                LaunchedEffect(perk, reducedVfx) {
+                LaunchedEffect(perk, inspectedPerkIndex, reducedVfx) {
                     if (reducedVfx) {
                         cardEnterScale.snapTo(1f)
                         cardSlideX.snapTo(0f)
@@ -1973,11 +1993,15 @@ internal fun SolitaireRoguelikeScreen(
                     !inspectedPerkCanSell -> if (inspectedPerkPool.isNotEmpty()) inspectedPerkPool else SolitaireRoguelikeEngine.PerkId.entries
                     else -> emptyList()
                 }
+                val browseIdx = if (swipePool.isNotEmpty()) {
+                    inspectedPerkIndex.takeIf { it in swipePool.indices && swipePool[it] == perk }
+                        ?: swipePool.indexOf(perk).coerceAtLeast(0)
+                } else 0
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color(0xEE14161D))
-                        .pointerInput(perk, swipePool, inspectedPerkCanSell, meta.discoveredPerks, run.allPerks) {
+                        .pointerInput(perk, browseIdx, swipePool, inspectedPerkCanSell, meta.discoveredPerks, run.allPerks) {
                             if (swipePool.size > 1) {
                                 var totalDrag = 0f
                                 detectHorizontalDragGestures(
@@ -1996,9 +2020,9 @@ internal fun SolitaireRoguelikeScreen(
                                     },
                                     onDragEnd = {
                                         liveDragX = 0f
-                                        val idx = swipePool.indexOf(perk)
+                                        val idx = browseIdx
                                         val threshold = 56.dp.toPx()
-                                        if (idx >= 0 && kotlin.math.abs(totalDrag) > threshold) {
+                                        if (idx in swipePool.indices && kotlin.math.abs(totalDrag) > threshold) {
                                             val nextIdx = if (totalDrag < 0f) {
                                                 swipeDirection = 1
                                                 (idx + 1) % swipePool.size
@@ -2008,6 +2032,7 @@ internal fun SolitaireRoguelikeScreen(
                                             }
                                             val nextPerk = swipePool[nextIdx]
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            inspectedPerkIndex = nextIdx
                                             inspectedPerk = nextPerk
                                             inspectedPerkUnlocked = inspectedPerkCanSell || nextPerk in (meta.discoveredPerks + run.allPerks)
                                             if (!inspectedPerkCanSell && nextPerk in recentlyDiscoveredPerks) {
@@ -2178,8 +2203,7 @@ internal fun SolitaireRoguelikeScreen(
 
                     // Prev / Next perk browsing (when browsing owned perks or Solidex)
                     val browsePool = swipePool
-                    val browseIdx = browsePool.indexOf(perk)
-                    if (browsePool.size > 1 && browseIdx >= 0) {
+                    if (browsePool.size > 1 && browseIdx in browsePool.indices) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -2196,7 +2220,9 @@ internal fun SolitaireRoguelikeScreen(
                                     .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                     .clickable {
                                         swipeDirection = -1
-                                        val prev = browsePool[(browseIdx - 1 + browsePool.size) % browsePool.size]
+                                        val prevIdx = (browseIdx - 1 + browsePool.size) % browsePool.size
+                                        val prev = browsePool[prevIdx]
+                                        inspectedPerkIndex = prevIdx
                                         inspectedPerk = prev
                                         inspectedPerkUnlocked = inspectedPerkCanSell || prev in (meta.discoveredPerks + run.allPerks)
                                         if (!inspectedPerkCanSell && prev in recentlyDiscoveredPerks) {
@@ -2222,7 +2248,9 @@ internal fun SolitaireRoguelikeScreen(
                                     .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                     .clickable {
                                         swipeDirection = 1
-                                        val next = browsePool[(browseIdx + 1) % browsePool.size]
+                                        val nextIdx = (browseIdx + 1) % browsePool.size
+                                        val next = browsePool[nextIdx]
+                                        inspectedPerkIndex = nextIdx
                                         inspectedPerk = next
                                         inspectedPerkUnlocked = inspectedPerkCanSell || next in (meta.discoveredPerks + run.allPerks)
                                         if (!inspectedPerkCanSell && next in recentlyDiscoveredPerks) {
@@ -3384,8 +3412,8 @@ internal fun SolitaireRoguelikeScreen(
 
     if (showRules) {
         SolitaireFullScreenOverlay(
-            title = "游戏规则与玩法",
-            subtitle = "核心机制、算分公式与牌桌操作指南",
+            title = if (route == SolitaireRoute.TABLE) "本关规则与术语速查" else "游戏规则与玩法",
+            subtitle = if (route == SolitaireRoute.TABLE) "第 ${run.stage} 关生效限制、祝福与核心机制" else "核心机制、算分公式与牌桌操作指南",
             onDismiss = { showRules = false },
             bottomBar = {
                 SolitaireOverlayPillButton(
@@ -3407,6 +3435,67 @@ internal fun SolitaireRoguelikeScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (route == SolitaireRoute.TABLE) {
+                    val activeChallenges = run.activeChallenges
+                    val blessings = run.crownBlessings
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (activeChallenges.isNotEmpty()) Color(0xFF7F1D1D).copy(alpha = 0.42f)
+                                else Color.White.copy(alpha = 0.08f)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (activeChallenges.isNotEmpty()) Color(0xFFF87171).copy(alpha = 0.50f) else Color.White.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (activeChallenges.isNotEmpty()) "本关生效规则（${activeChallenges.size}）" else "本关生效规则",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (activeChallenges.isNotEmpty()) Color(0xFFFCA5A5) else SolitaireGlowYellow
+                        )
+                        if (activeChallenges.isEmpty()) {
+                            Text(
+                                text = "当前为常规关卡，无额外国王限制。",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.80f),
+                                lineHeight = 18.sp
+                            )
+                        } else {
+                            activeChallenges.forEach { ch ->
+                                Text(
+                                    text = "• ${ch.title}：${ch.desc}",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        }
+                        if (blessings.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "本局王冠祝福（${blessings.size}）",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFDE047)
+                            )
+                            blessings.forEach { bl ->
+                                Text(
+                                    text = "• ${bl.title}：${bl.desc}",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        }
+                    }
+                }
                 val ruleSections = buildList {
                     add("核心玩法与胜负" to "用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店购置技能卡、点数强化卡、道具或 3 选 1 盲盒卡包（也可跳过非国王关直接领 +4~6 金币），每 3 关迎战国王并在击败后领取「王冠祝福 3 选 1」；通过第 12 关可选择「荣誉结算」或继续「无尽模式」冲榜，次数耗尽未达标则结束并累计「皇家经验（XP）」。")
                     add("底分与算分公式" to "逐叠独立结算：总分 = Σ (单叠基础分 × 单叠奖励倍率)（无合法牌链时为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（点数锻造与商店点数强化卡可永久叠加同点数底分或倍率）。\n• 叠牌高度倍率（5 档越线累加）：起手 1x，单列每越过牌桌右侧虚线（4 / 6 / 8 / 10 / 12 张）依次往该列倍率累加 +1.2x / +1.5x / +2x / +4x / +8x（满 12 张累计 17.7x）。\n• 完整接龙与全盘完美：单叠 ≥ 13 张触发「完整接龙（该列倍率 ×1.5）」；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 ×1.25 与 +3 金币）」。\n• 成长连乘与复触：点数成长卡每次触发都会永久提升自身倍率，并在该叠结算时按当前倍率连乘 1 次，是后期爆分核心。\n• 图腾效果：金边 +10 底分/+1 金币，铁盾 +20 底分，玻璃倍率 ×1.35，回响额外复触 1 次；魔术 30% 产道具，复制在链尾复制同点数入牌库，幸运 35% +3 金币并永久强化同点数 +4 底分。")

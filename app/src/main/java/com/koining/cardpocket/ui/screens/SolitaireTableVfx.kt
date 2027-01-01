@@ -42,7 +42,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.offset
@@ -336,6 +338,7 @@ internal fun SolitaireTableEvalController(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val currentFastHeld by rememberUpdatedState(isEvalFastHeld)
 
     LaunchedEffect(evalPlayback?.tick, skippedEvalTick) {
@@ -476,6 +479,11 @@ internal fun SolitaireTableEvalController(
                         pulseMetric(EvalMetricColor.MULT)
                     }
                     onPlaySfx(if (step.isRetrigger) SolitaireSfx.ITEM else SolitaireSfx.STACK, pitch)
+                    if (!currentFastHeld) {
+                        haptic.performHapticFeedback(
+                            if (step.isRetrigger) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                        )
+                    }
                     pulseMetric(EvalMetricColor.CHIPS)
                     fireOrb(snap.cardPositions[step.cardId], cardMetric)
                     delay(beat(if (step.isRetrigger) 440L else 480L))
@@ -496,6 +504,15 @@ internal fun SolitaireTableEvalController(
                         onSetHudBonus(runningBonus)
                     }
                     onPlaySfx(SolitaireSfx.ITEM, pitch)
+                    if (!currentFastHeld) {
+                        haptic.performHapticFeedback(
+                            if (step.metric == EvalMetricColor.XMULT || step.metric == EvalMetricColor.GROWTH) {
+                                HapticFeedbackType.LongPress
+                            } else {
+                                HapticFeedbackType.TextHandleMove
+                            }
+                        )
+                    }
                     pulseMetric(step.metric)
                     fireOrb(snap.cardPositions[step.cardId], step.metric)
                     delay(beat(520L))
@@ -520,6 +537,15 @@ internal fun SolitaireTableEvalController(
                         onSetHudBonus(runningBonus)
                     }
                     onPlaySfx(if (step.metric == EvalMetricColor.GOLD) SolitaireSfx.SELL else SolitaireSfx.ITEM, pitch)
+                    if (!currentFastHeld) {
+                        haptic.performHapticFeedback(
+                            if (step.metric == EvalMetricColor.XMULT || step.metric == EvalMetricColor.GROWTH) {
+                                HapticFeedbackType.LongPress
+                            } else {
+                                HapticFeedbackType.TextHandleMove
+                            }
+                        )
+                    }
                     pulseMetric(step.metric)
                     fireOrb(perkCentersInTable[step.perk], step.metric)
                     delay(beat(560L))
@@ -532,6 +558,7 @@ internal fun SolitaireTableEvalController(
                     runningTotalScore = (runningTotalScore + step.stackScore).coerceAtMost(run.currentScore)
                     onSetHudDisplayedScore(runningTotalScore)
                     onPlaySfx(SolitaireSfx.SCORE, (pitch * 0.95f).coerceIn(1.0f, 1.35f))
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pulseMetric(EvalMetricColor.XMULT)
                     delay(beat(540L))
                 }
@@ -554,6 +581,11 @@ internal fun SolitaireTableEvalController(
                     }
                     onPlaySfx(SolitaireSfx.SCORE, scorePitch)
                     val scoreRatio = if (run.targetScore > 0) step.totalScore / run.targetScore else 0.0
+                    if (postTotalRatio >= 1.0) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    } else if (scoreRatio >= 0.30) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     if (!reduceMotion && scoreRatio >= 0.30) {
                         val ampDp = when {
                             postTotalRatio >= 3.0 -> 9.dp
@@ -1774,8 +1806,8 @@ internal fun SolitaireBossRuleIntroOverlay(
     if (pIntro >= 0.99f && pUnlock >= 0.99f) return
 
     Box(modifier = modifier) {
-        if (pIntro < 0.99f && activeIntroChallenge != null) {
-            val challenge = activeIntroChallenge!!
+        val challenge = activeIntroChallenge
+        if (pIntro < 0.99f && challenge != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height

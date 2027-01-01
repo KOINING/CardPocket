@@ -937,8 +937,9 @@ internal fun SolitaireTableScene(
             handsLeft = run.handsLeft,
             canSubmit = canSubmit,
             previewTotalScore = preview.totalScore,
+            hasActiveChallenges = run.activeChallenges.isNotEmpty(),
             onOpenMenu = onOpenMenu,
-            onOpenStageInfo = onOpenStageInfo,
+            onOpenRules = onOpenRules,
             onSubmit = onSubmit
         )
     }
@@ -2480,8 +2481,9 @@ internal fun SolitaireTableBottomBar(
     handsLeft: Int,
     canSubmit: Boolean,
     previewTotalScore: Double,
+    hasActiveChallenges: Boolean = false,
     onOpenMenu: () -> Unit,
-    onOpenStageInfo: () -> Unit,
+    onOpenRules: () -> Unit,
     onSubmit: () -> Unit
 ) {
     Row(
@@ -2525,13 +2527,34 @@ internal fun SolitaireTableBottomBar(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
-                    .clickable(onClick = onOpenStageInfo),
+                    .clickable(onClick = onOpenRules),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.Info, contentDescription = "信息", tint = Color.White, modifier = Modifier.size(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(
+                            width = 1.1.dp,
+                            color = if (hasActiveChallenges) Color(0xFFFCA5A5).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.30f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Info, contentDescription = "本关规则与术语", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                if (hasActiveChallenges) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 1.dp, y = (-1).dp)
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .border(1.dp, Color(0xFF1F2937), CircleShape)
+                    )
+                }
             }
 
             val isLastHand = handsLeft <= 1
@@ -2991,17 +3014,27 @@ internal fun SolitaireTableTableauArea(
                 burstTierInfo = null
             }
         }
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .zIndex(if (activeDragCol != null || flyingCountByCol.values.any { it > 0 }) 25f else 2f)
                 .onGloballyPositioned { coords ->
                     onTableauBounds(coords.positionInRoot().x, coords.size.width.toFloat())
                 }
         ) {
+            val tierCardH = 74.dp
+            val tierColTopPad = 2.dp
+            val tierIdealStep = if (compactStacks) 17.dp else 24.dp
+            val containerH = maxHeight.coerceAtLeast(1.dp)
+            val resolvedHeightTiers = heightTiers.map { (_, minLen, bonus) ->
+                val targetYDp = (tierColTopPad + tierIdealStep * (minLen - 1) + tierCardH)
+                    .coerceIn(tierCardH, (containerH - 8.dp).coerceAtLeast(tierCardH))
+                val frac = (targetYDp / containerH).coerceIn(0.05f, 0.98f)
+                Triple(frac, minLen, bonus)
+            }
             // Horizontal dashed stack-height bonus lines behind the tableau (glow yellow when reached!)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                heightTiers.forEach { (frac, minLen, _) ->
+                resolvedHeightTiers.forEach { (frac, minLen, _) ->
                     val reached = preview.maxChainLength >= minLen
                     val y = size.height * frac
                     drawLine(
@@ -3017,7 +3050,7 @@ internal fun SolitaireTableTableauArea(
             val activeBurst = burstTierInfo
             val bp = tierBurstProgress.value
             if (activeBurst != null && bp < 0.99f) {
-                val tierTriple = heightTiers.firstOrNull { it.second == activeBurst.first }
+                val tierTriple = resolvedHeightTiers.firstOrNull { it.second == activeBurst.first }
                 if (tierTriple != null) {
                     HeightTierBurstOverlay(
                         bFrac = tierTriple.first,
@@ -3066,7 +3099,7 @@ internal fun SolitaireTableTableauArea(
                 }
             }
             // Right-side bonus tier labels (elastic bounce on milestone reached!)
-            heightTiers.forEach { (frac, minLen, bonus) ->
+            resolvedHeightTiers.forEach { (frac, minLen, bonus) ->
                 val reached = preview.maxChainLength >= minLen
                 val tierPop by animateFloatAsState(
                     targetValue = if (reached) 1.18f else 1f,
@@ -3186,8 +3219,13 @@ internal fun SolitaireTableTableauArea(
                     ) {
                         if (canDropHere) {
                             val movingLen = when {
-                                draggingCard != null && activeDragCol != null && activeDragStartRow != null ->
-                                    (run.tableau[activeDragCol!!].size - activeDragStartRow!!).coerceAtLeast(1)
+                                draggingCard != null && activeDragCol != null && activeDragStartRow != null -> {
+                                    val dCol = activeDragCol
+                                    val dRow = activeDragStartRow
+                                    if (dCol in run.tableau.indices) {
+                                        (run.tableau[dCol].size - dRow).coerceAtLeast(1)
+                                    } else 1
+                                }
                                 draggingCard != null -> 1
                                 selection != null && !selection.fromWaste && selection.colIndex in run.tableau.indices ->
                                     (run.tableau[selection.colIndex].size - selection.startRow).coerceAtLeast(1)
@@ -3237,8 +3275,13 @@ internal fun SolitaireTableTableauArea(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
+                                val emptyLabel = when {
+                                    SolitaireRoguelikeEngine.PerkId.ANY_ON_EMPTY in run.allPerks -> "任意"
+                                    SolitaireRoguelikeEngine.KingChallenge.ASCENDING_ORDER in run.activeChallenges -> "A"
+                                    else -> "K"
+                                }
                                 Text(
-                                    text = if (SolitaireRoguelikeEngine.PerkId.ANY_ON_EMPTY in run.allPerks) "任意" else "K",
+                                    text = emptyLabel,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White.copy(alpha = 0.45f)
@@ -3385,51 +3428,75 @@ internal fun SolitaireTableTableauArea(
                                             .zIndex(25f)
                                     )
                                 }
-                                if (colChainLen >= 2) {
-                                    val liveStackBonus = preview.stacks.firstOrNull { it.colIndex == c }?.stackBonus
-                                        ?: SolitaireRoguelikeEngine.stackBonusForLength(colChainLen, tierScale)
-                                    val bonusLabel = if (colChainLen >= 4 || liveStackBonus > 1.001) {
-                                        "${SolitaireRoguelikeEngine.formatMult(liveStackBonus)}x"
-                                    } else null
-                                    val chainLabelText = if (bonusLabel != null) "${colChainLen}连 $bonusLabel" else "${colChainLen}连"
-                                    val chainStrokePx = with(density) { 2.4.dp.toPx() }
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 2.dp)
-                                            .zIndex(20f),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = chainLabelText,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            style = TextStyle(
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = Color(0xFF1C1406),
-                                                drawStyle = Stroke(width = chainStrokePx, join = StrokeJoin.Round),
-                                                shadow = Shadow(
-                                                    color = Color.Black.copy(alpha = 0.72f),
-                                                    offset = Offset(0f, 2f),
-                                                    blurRadius = 4f
-                                                ),
-                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                            )
-                                        )
-                                        Text(
-                                            text = chainLabelText,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            style = TextStyle(
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = SolitaireGlowYellow,
-                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                            )
-                                        )
-                                    }
-                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Chain multiplier labels rendered in an overlay Row above column borders/cards so text is never occluded
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 2.dp)
+                    .zIndex(50f),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                for (c in 0 until 6) {
+                    val col = run.tableau[c]
+                    val colChainLen = col.count { it.id in scoringCardIds }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        if (colChainLen >= 2 && stageDealProgress >= 0.99f) {
+                            val liveStackBonus = preview.stacks.firstOrNull { it.colIndex == c }?.stackBonus
+                                ?: SolitaireRoguelikeEngine.stackBonusForLength(colChainLen, tierScale)
+                            val bonusLabel = if (colChainLen >= 4 || liveStackBonus > 1.001) {
+                                "${SolitaireRoguelikeEngine.formatMult(liveStackBonus)}x"
+                            } else null
+                            val chainLabelText = if (bonusLabel != null) "${colChainLen}连 $bonusLabel" else "${colChainLen}连"
+                            val labelFontSize = when {
+                                chainLabelText.length >= 9 -> 9.5.sp
+                                chainLabelText.length >= 7 -> 10.2.sp
+                                else -> 11.5.sp
+                            }
+                            val chainStrokePx = with(density) { 2.4.dp.toPx() }
+                            Box(
+                                modifier = Modifier.padding(bottom = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = chainLabelText,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = TextStyle(
+                                        fontSize = labelFontSize,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF1C1406),
+                                        drawStyle = Stroke(width = chainStrokePx, join = StrokeJoin.Round),
+                                        shadow = Shadow(
+                                            color = Color.Black.copy(alpha = 0.72f),
+                                            offset = Offset(0f, 2f),
+                                            blurRadius = 4f
+                                        ),
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
+                                )
+                                Text(
+                                    text = chainLabelText,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = TextStyle(
+                                        fontSize = labelFontSize,
+                                        fontWeight = FontWeight.Black,
+                                        color = SolitaireGlowYellow,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
+                                )
                             }
                         }
                     }

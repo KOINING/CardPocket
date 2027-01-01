@@ -1028,7 +1028,7 @@ internal fun SolitaireShopScene(
             )
         }
 
-        // Crown Blessing 3-pick-1 Full-Screen Cardless Overlay (matching SolitaireFullScreenOverlay & BoosterPackPickerDialog)
+        // Crown Blessing 3-pick-1 Full-Screen Borderless Enhancement Card Showcase (solitaire(ish) style)
         if (run.pendingCrownBlessings.isNotEmpty()) {
             BackHandler(enabled = true) {}
             Box(
@@ -1054,195 +1054,151 @@ internal fun SolitaireShopScene(
                         .fillMaxSize()
                         .stableStatusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                        .padding(horizontal = 18.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Top cardless header
+                    // Frameless top header
                     Column(
-                        modifier = Modifier.padding(top = 18.dp),
+                        modifier = Modifier.padding(top = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(SolitaireGlowYellow.copy(alpha = 0.14f))
-                                .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.36f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Canvas(modifier = Modifier.size(26.dp, 20.dp)) {
-                                val w = size.width
-                                val h = size.height
-                                val crown = Path().apply {
-                                    moveTo(w * 0.10f, h * 0.80f)
-                                    lineTo(w * 0.06f, h * 0.26f)
-                                    lineTo(w * 0.32f, h * 0.52f)
-                                    lineTo(w * 0.50f, h * 0.14f)
-                                    lineTo(w * 0.68f, h * 0.52f)
-                                    lineTo(w * 0.94f, h * 0.26f)
-                                    lineTo(w * 0.90f, h * 0.80f)
-                                    close()
-                                }
-                                drawPath(crown, SolitaireGlowYellow)
-                                drawRoundRect(
-                                    color = Color(0xFFF59E0B),
-                                    topLeft = Offset(w * 0.10f, h * 0.84f),
-                                    size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.14f),
-                                    cornerRadius = CornerRadius(h * 0.07f, h * 0.07f)
-                                )
-                                drawCircle(SolitaireGlowYellow, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.09f))
+                        Canvas(modifier = Modifier.size(38.dp, 30.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val crown = Path().apply {
+                                moveTo(w * 0.10f, h * 0.78f)
+                                lineTo(w * 0.06f, h * 0.24f)
+                                lineTo(w * 0.32f, h * 0.50f)
+                                lineTo(w * 0.50f, h * 0.12f)
+                                lineTo(w * 0.68f, h * 0.50f)
+                                lineTo(w * 0.94f, h * 0.24f)
+                                lineTo(w * 0.90f, h * 0.78f)
+                                close()
                             }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "王冠祝福",
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp,
-                                color = Color.White
+                            drawPath(crown, SolitaireGlowYellow)
+                            drawRoundRect(
+                                color = Color(0xFFF59E0B),
+                                topLeft = Offset(w * 0.10f, h * 0.83f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.14f),
+                                cornerRadius = CornerRadius(h * 0.07f, h * 0.07f)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(SolitaireGlowYellow.copy(alpha = 0.16f))
-                                    .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.42f), CircleShape)
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = "3 选 1",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = SolitaireGlowYellow
-                                )
-                            }
+                            drawCircle(SolitaireGlowYellow, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.08f))
                         }
 
                         Text(
-                            text = "击败国王奖励 · 任选 1 项永久局内强化",
-                            fontSize = 12.5.sp,
+                            text = "王冠祝福",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
+                            color = Color.White
+                        )
+
+                        Text(
+                            text = "击败国王奖励 · 任选 1 项本局永久生效",
+                            fontSize = 13.sp,
                             color = Color.White.copy(alpha = 0.66f)
                         )
                     }
 
-                    // Center 3 blessing choices floating directly on the dark overlay
-                    Column(
+                    // Center 3 upright borderless enhancement cards floating directly on the dark overlay
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         run.pendingCrownBlessings.forEachIndexed { idx, blessing ->
-                            val accent = when (blessing) {
-                                SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HOLD -> Color(0xFF38BDF8)
-                                SolitaireRoguelikeEngine.CrownBlessing.ROYAL_POCKET -> Color(0xFF34D399)
-                                SolitaireRoguelikeEngine.CrownBlessing.EXTRA_DROP -> Color(0xFF60A5FA)
-                                SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HAND -> Color(0xFFC084FC)
-                                SolitaireRoguelikeEngine.CrownBlessing.ROYAL_STIPEND -> SolitaireGlowYellow
-                                SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP -> Color(0xFFFB923C)
-                                SolitaireRoguelikeEngine.CrownBlessing.CROWN_FORGE -> Color(0xFFF472B6)
-                            }
+                            val (accent, bgTop, bgBottom) = crownBlessingVisuals(blessing)
                             val popAnim = remember(blessing, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
                             LaunchedEffect(blessing, reduceMotion) {
                                 if (reduceMotion) {
                                     popAnim.snapTo(1f)
                                 } else {
-                                    delay(idx * if (fastMode) 35L else 65L)
-                                    popAnim.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 420f))
+                                    delay(idx * if (fastMode) 45L else 80L)
+                                    popAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 380f))
                                 }
                             }
                             val cardInteraction = remember(blessing) { MutableInteractionSource() }
                             val isPressed by cardInteraction.collectIsPressedAsState()
                             val pressScale by animateFloatAsState(
-                                targetValue = if (isPressed && !reduceMotion) 0.97f else 1f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 560f),
+                                targetValue = if (isPressed && !reduceMotion) 0.94f else 1f,
+                                animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
                                 label = "crownBlessingScale"
                             )
-                            val cardShape = RoundedCornerShape(18.dp)
-                            Row(
+                            val artShape = RoundedCornerShape(16.dp)
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .weight(1f)
                                     .graphicsLayer {
                                         val p = popAnim.value
                                         alpha = p.coerceIn(0f, 1f)
-                                        val s = (0.90f + 0.10f * p) * pressScale
+                                        val s = (0.86f + 0.14f * p) * pressScale
                                         scaleX = s
                                         scaleY = s
-                                        translationY = (1f - p) * 24f
+                                        translationY = (1f - p) * 32f
                                     }
-                                    .clip(cardShape)
-                                    .background(
-                                        if (isPressed) Color.White.copy(alpha = 0.13f)
-                                        else Color.White.copy(alpha = 0.07f)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isPressed) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
-                                        shape = cardShape
-                                    )
                                     .clickable(
                                         interactionSource = cardInteraction,
                                         indication = null
                                     ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onChooseCrownBlessing(blessing)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                // Borderless illustrated enhancement card
                                 Box(
                                     modifier = Modifier
-                                        .width(58.dp)
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(accent.copy(alpha = 0.16f))
-                                        .border(1.dp, accent.copy(alpha = 0.44f), RoundedCornerShape(12.dp)),
+                                        .fillMaxWidth()
+                                        .aspectRatio(0.72f)
+                                        .shadow(
+                                            elevation = 18.dp,
+                                            shape = artShape,
+                                            ambientColor = accent.copy(alpha = 0.35f),
+                                            spotColor = accent.copy(alpha = 0.45f)
+                                        )
+                                        .clip(artShape)
+                                        .background(
+                                            Brush.verticalGradient(listOf(bgTop, bgBottom))
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = blessing.badge,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = accent
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = blessing.title,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = blessing.desc,
-                                        fontSize = 12.5.sp,
-                                        lineHeight = 17.sp,
-                                        color = Color.White.copy(alpha = 0.70f)
+                                    SolitaireCrownBlessingGlyph(
+                                        blessing = blessing,
+                                        accent = accent,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                                 Text(
-                                    text = "›",
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isPressed) accent else Color.White.copy(alpha = 0.36f)
+                                    text = blessing.title,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = blessing.desc,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.5.sp,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3
                                 )
                             }
                         }
                     }
 
-                    // Subtle bottom hint matching full-screen overlay balance
+                    // Subtle bottom hint
                     Text(
                         text = "轻点任意一项立即生效",
                         fontSize = 11.5.sp,
-                        color = Color.White.copy(alpha = 0.44f),
-                        modifier = Modifier.padding(bottom = 10.dp)
+                        color = Color.White.copy(alpha = 0.46f),
+                        modifier = Modifier.padding(bottom = 12.dp)
                     )
                 }
             }
@@ -1274,11 +1230,14 @@ internal fun SolitaireShopScene(
                 onSkip = {
                     if (packActionHandled) return@BoosterPackPickerDialog
                     packActionHandled = true
-                    if (run.pendingPackChoices.isEmpty()) return@BoosterPackPickerDialog
-                    val skipped = SolitaireRoguelikeEngine.skipBoosterPack(run, openPackType)
+                    val skipped = if (run.pendingPackChoices.isNotEmpty()) {
+                        SolitaireRoguelikeEngine.skipBoosterPack(run, openPackType)
+                    } else null
                     activePackType = null
                     activePackChoices = emptyList()
-                    onApplyPackRun(skipped, SolitaireSfx.SELL)
+                    if (skipped != null) {
+                        onApplyPackRun(skipped, SolitaireSfx.SELL)
+                    }
                 }
             )
         }
@@ -1896,7 +1855,7 @@ private fun SolitaireShopTotemAttachOverlay(
             run.tableau.forEach { addAll(it) }
         }
     }
-    val cardBoundsMap = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    val cardBoundsMap = remember(offer.id, deckCards.size) { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
     var rootOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     var tokenOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var isDraggingToken by remember { mutableStateOf(false) }
@@ -2511,11 +2470,75 @@ private fun SolitaireShopBottomHandPreview(
                                     .background(Color.Black.copy(alpha = 0.24f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                SolitaireActiveCardFaceCanvas(
-                                    item = action,
-                                    enabled = false,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                // Match gameplay table empty switcher slot: uniform subtle white debossed icon
+                                Canvas(modifier = Modifier.size(22.dp, 30.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val debossed = Color.White.copy(alpha = 0.15f)
+                                    when (action) {
+                                        SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
+                                            val top = Path().apply {
+                                                moveTo(w * 0.10f, h * 0.44f)
+                                                lineTo(w * 0.50f, h * 0.08f)
+                                                lineTo(w * 0.90f, h * 0.44f)
+                                                lineTo(w * 0.90f, h * 0.60f)
+                                                lineTo(w * 0.50f, h * 0.25f)
+                                                lineTo(w * 0.10f, h * 0.60f)
+                                                close()
+                                            }
+                                            val bot = Path().apply {
+                                                moveTo(w * 0.10f, h * 0.76f)
+                                                lineTo(w * 0.50f, h * 0.40f)
+                                                lineTo(w * 0.90f, h * 0.76f)
+                                                lineTo(w * 0.90f, h * 0.92f)
+                                                lineTo(w * 0.50f, h * 0.57f)
+                                                lineTo(w * 0.10f, h * 0.92f)
+                                                close()
+                                            }
+                                            drawPath(top, debossed)
+                                            drawPath(bot, debossed)
+                                        }
+                                        SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
+                                            val redHalf = Path().apply {
+                                                moveTo(w * 0.14f, h * 0.10f)
+                                                lineTo(w * 0.86f, h * 0.10f)
+                                                lineTo(w * 0.14f, h * 0.64f)
+                                                close()
+                                            }
+                                            val blackHalf = Path().apply {
+                                                moveTo(w * 0.86f, h * 0.36f)
+                                                lineTo(w * 0.86f, h * 0.90f)
+                                                lineTo(w * 0.14f, h * 0.90f)
+                                                close()
+                                            }
+                                            drawPath(redHalf, debossed)
+                                            drawPath(blackHalf, debossed)
+                                        }
+                                        SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
+                                            val top = Path().apply {
+                                                moveTo(w * 0.10f, h * 0.24f)
+                                                lineTo(w * 0.50f, h * 0.60f)
+                                                lineTo(w * 0.90f, h * 0.24f)
+                                                lineTo(w * 0.90f, h * 0.08f)
+                                                lineTo(w * 0.50f, h * 0.43f)
+                                                lineTo(w * 0.10f, h * 0.08f)
+                                                close()
+                                            }
+                                            val bot = Path().apply {
+                                                moveTo(w * 0.10f, h * 0.56f)
+                                                lineTo(w * 0.50f, h * 0.92f)
+                                                lineTo(w * 0.90f, h * 0.56f)
+                                                lineTo(w * 0.90f, h * 0.40f)
+                                                lineTo(w * 0.50f, h * 0.75f)
+                                                lineTo(w * 0.10f, h * 0.40f)
+                                                close()
+                                            }
+                                            drawPath(top, debossed)
+                                            drawPath(bot, debossed)
+                                        }
+                                        else -> Unit
+                                    }
+                                }
                             }
                         }
                     }
@@ -3138,6 +3161,352 @@ private fun SolitaireShopSpecialInspectOverlay(
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
+        }
+    }
+}
+
+internal fun crownBlessingVisuals(
+    blessing: SolitaireRoguelikeEngine.CrownBlessing
+): Triple<Color, Color, Color> = when (blessing) {
+    SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HOLD ->
+        Triple(Color(0xFF38BDF8), Color(0xFF0369A1), Color(0xFF0C4A6E))
+    SolitaireRoguelikeEngine.CrownBlessing.ROYAL_POCKET ->
+        Triple(Color(0xFF34D399), Color(0xFF047857), Color(0xFF064E3B))
+    SolitaireRoguelikeEngine.CrownBlessing.EXTRA_DROP ->
+        Triple(Color(0xFF60A5FA), Color(0xFF1D4ED8), Color(0xFF1E3A8A))
+    SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HAND ->
+        Triple(Color(0xFFC084FC), Color(0xFF7E22CE), Color(0xFF4C1D95))
+    SolitaireRoguelikeEngine.CrownBlessing.ROYAL_STIPEND ->
+        Triple(SolitaireGlowYellow, Color(0xFFB45309), Color(0xFF78350F))
+    SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP ->
+        Triple(Color(0xFFFB923C), Color(0xFFC2410C), Color(0xFF7C2D12))
+    SolitaireRoguelikeEngine.CrownBlessing.CROWN_FORGE ->
+        Triple(Color(0xFFF472B6), Color(0xFFBE185D), Color(0xFF701A75))
+}
+
+@Composable
+internal fun SolitaireCrownBlessingGlyph(
+    blessing: SolitaireRoguelikeEngine.CrownBlessing,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.49f
+        val u = minOf(w, h)
+
+        // 1. Soft frameless radial spotlight behind the main emblem
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.40f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = u * 0.64f
+            ),
+            radius = u * 0.64f,
+            center = Offset(cx, cy)
+        )
+
+        // 2. Subtle diagonal satin sheen band
+        val sheen = Path().apply {
+            moveTo(0f, h * 0.18f)
+            lineTo(w * 0.48f, 0f)
+            lineTo(w * 0.82f, 0f)
+            lineTo(0f, h * 0.44f)
+            close()
+        }
+        drawPath(sheen, Color.White.copy(alpha = 0.11f))
+
+        // 3. Delicate royal diamond lattice pips in upper-left & lower-right
+        val pipR = u * 0.042f
+        listOf(
+            Offset(w * 0.16f, h * 0.14f),
+            Offset(w * 0.84f, h * 0.14f),
+            Offset(w * 0.16f, h * 0.86f),
+            Offset(w * 0.84f, h * 0.86f)
+        ).forEach { p ->
+            val diamond = Path().apply {
+                moveTo(p.x, p.y - pipR)
+                lineTo(p.x + pipR, p.y)
+                lineTo(p.x, p.y + pipR)
+                lineTo(p.x - pipR, p.y)
+                close()
+            }
+            drawPath(diamond, SolitaireGlowYellow.copy(alpha = 0.36f))
+        }
+
+        // 4. Subtle bottom royal gold glow band & top specular lift (borderless depth)
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, SolitaireGlowYellow.copy(alpha = 0.14f)),
+                startY = h * 0.72f,
+                endY = h
+            ),
+            topLeft = Offset(0f, h * 0.72f),
+            size = androidx.compose.ui.geometry.Size(w, h * 0.28f)
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                startY = 0f,
+                endY = h * 0.07f
+            ),
+            topLeft = Offset.Zero,
+            size = androidx.compose.ui.geometry.Size(w, h * 0.07f)
+        )
+
+        val r = u * 0.30f
+        val sw = (u * 0.056f).coerceAtLeast(2.dp.toPx())
+        val shadowCol = Color.Black.copy(alpha = 0.22f)
+        when (blessing) {
+            SolitaireRoguelikeEngine.CrownBlessing.ROYAL_POCKET -> {
+                // Fanned perk cards + crisp shadow + bold emerald plus
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.38f),
+                    topLeft = Offset(cx - r * 0.96f, cy - r * 0.70f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.32f, r * 1.66f),
+                    cornerRadius = CornerRadius(r * 0.22f, r * 0.22f)
+                )
+                drawRoundRect(
+                    color = shadowCol,
+                    topLeft = Offset(cx - r * 0.46f, cy - r * 0.78f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.38f, r * 1.72f),
+                    cornerRadius = CornerRadius(r * 0.22f, r * 0.22f)
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.97f),
+                    topLeft = Offset(cx - r * 0.52f, cy - r * 0.88f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.38f, r * 1.72f),
+                    cornerRadius = CornerRadius(r * 0.22f, r * 0.22f)
+                )
+                drawLine(
+                    color = Color(0xFF047857),
+                    start = Offset(cx + r * 0.17f, cy - r * 0.38f),
+                    end = Offset(cx + r * 0.17f, cy + r * 0.34f),
+                    strokeWidth = sw * 1.30f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF047857),
+                    start = Offset(cx - r * 0.19f, cy - r * 0.02f),
+                    end = Offset(cx + r * 0.53f, cy - r * 0.02f),
+                    strokeWidth = sw * 1.30f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            }
+            SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HOLD -> {
+                // Golden reserve diamond tray holding a bright radiant gem
+                val tray = Path().apply {
+                    moveTo(cx, cy - r * 1.06f)
+                    lineTo(cx + r * 1.04f, cy)
+                    lineTo(cx, cy + r * 1.06f)
+                    lineTo(cx - r * 1.04f, cy)
+                    close()
+                }
+                drawPath(tray, accent.copy(alpha = 0.36f))
+                val innerShadow = Path().apply {
+                    moveTo(cx, cy - r * 0.56f)
+                    lineTo(cx + r * 0.64f, cy + r * 0.08f)
+                    lineTo(cx, cy + r * 0.72f)
+                    lineTo(cx - r * 0.64f, cy + r * 0.08f)
+                    close()
+                }
+                drawPath(innerShadow, shadowCol)
+                val inner = Path().apply {
+                    moveTo(cx, cy - r * 0.66f)
+                    lineTo(cx + r * 0.64f, cy)
+                    lineTo(cx, cy + r * 0.66f)
+                    lineTo(cx - r * 0.64f, cy)
+                    close()
+                }
+                drawPath(inner, Color.White.copy(alpha = 0.97f))
+                drawCircle(SolitaireGlowYellow, radius = r * 0.25f, center = Offset(cx, cy))
+                drawCircle(Color(0xFFFFFBEB), radius = r * 0.10f, center = Offset(cx - r * 0.07f, cy - r * 0.07f))
+            }
+            SolitaireRoguelikeEngine.CrownBlessing.EXTRA_DROP -> {
+                // Clearly staggered deck cards with drop shadow and crisp downward flip chevron
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.44f),
+                    topLeft = Offset(cx - r * 0.94f, cy - r * 0.96f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.24f, r * 0.98f),
+                    cornerRadius = CornerRadius(r * 0.20f, r * 0.20f)
+                )
+                drawRoundRect(
+                    color = shadowCol,
+                    topLeft = Offset(cx - r * 0.34f, cy - r * 0.06f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.28f, r * 1.04f),
+                    cornerRadius = CornerRadius(r * 0.20f, r * 0.20f)
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.97f),
+                    topLeft = Offset(cx - r * 0.40f, cy - r * 0.16f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.28f, r * 1.04f),
+                    cornerRadius = CornerRadius(r * 0.20f, r * 0.20f)
+                )
+                val arrow = Path().apply {
+                    moveTo(cx + r * 0.24f, cy + r * 0.08f)
+                    lineTo(cx + r * 0.24f, cy + r * 0.58f)
+                }
+                drawPath(
+                    arrow,
+                    Color(0xFF1D4ED8),
+                    style = Stroke(width = sw * 1.22f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+                val tip = Path().apply {
+                    moveTo(cx - r * 0.02f, cy + r * 0.38f)
+                    lineTo(cx + r * 0.24f, cy + r * 0.62f)
+                    lineTo(cx + r * 0.50f, cy + r * 0.38f)
+                }
+                drawPath(
+                    tip,
+                    Color(0xFF1D4ED8),
+                    style = Stroke(
+                        width = sw * 1.22f,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                    )
+                )
+            }
+            SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HAND -> {
+                // Fanned trio of turn/hand cards + golden star spark (unmistakably +1 hand)
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.42f),
+                    topLeft = Offset(cx - r * 0.98f, cy - r * 0.62f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.08f, r * 1.46f),
+                    cornerRadius = CornerRadius(r * 0.18f, r * 0.18f)
+                )
+                drawRoundRect(
+                    color = shadowCol,
+                    topLeft = Offset(cx - r * 0.50f, cy - r * 0.72f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.12f, r * 1.50f),
+                    cornerRadius = CornerRadius(r * 0.18f, r * 0.18f)
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.80f),
+                    topLeft = Offset(cx - r * 0.56f, cy - r * 0.80f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.12f, r * 1.50f),
+                    cornerRadius = CornerRadius(r * 0.18f, r * 0.18f)
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.98f),
+                    topLeft = Offset(cx - r * 0.16f, cy - r * 0.66f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.12f, r * 1.50f),
+                    cornerRadius = CornerRadius(r * 0.18f, r * 0.18f)
+                )
+                // Bright golden "+1" mini star badge burst on front card
+                val sx = cx + r * 0.40f
+                val sy = cy + r * 0.08f
+                val star = Path().apply {
+                    moveTo(sx, sy - r * 0.40f)
+                    lineTo(sx + r * 0.11f, sy - r * 0.11f)
+                    lineTo(sx + r * 0.40f, sy)
+                    lineTo(sx + r * 0.11f, sy + r * 0.11f)
+                    lineTo(sx, sy + r * 0.40f)
+                    lineTo(sx - r * 0.11f, sy + r * 0.11f)
+                    lineTo(sx - r * 0.40f, sy)
+                    lineTo(sx - r * 0.11f, sy - r * 0.11f)
+                    close()
+                }
+                drawPath(star, Color(0xFF7E22CE))
+                drawCircle(SolitaireGlowYellow, radius = r * 0.13f, center = Offset(sx, sy))
+            }
+            SolitaireRoguelikeEngine.CrownBlessing.ROYAL_STIPEND -> {
+                // Layered royal gold coin stack with crisp sheen
+                for (i in 2 downTo 0) {
+                    val yOff = (i - 1) * r * 0.44f
+                    drawOval(
+                        color = shadowCol,
+                        topLeft = Offset(cx - r * 0.80f, cy + yOff - r * 0.24f),
+                        size = androidx.compose.ui.geometry.Size(r * 1.64f, r * 0.68f)
+                    )
+                    drawOval(
+                        color = if (i == 0) SolitaireGlowYellow else Color(0xFFF59E0B),
+                        topLeft = Offset(cx - r * 0.82f, cy + yOff - r * 0.34f),
+                        size = androidx.compose.ui.geometry.Size(r * 1.64f, r * 0.68f)
+                    )
+                    if (i == 0) {
+                        drawOval(
+                            color = Color(0xFFFFFBEB).copy(alpha = 0.85f),
+                            topLeft = Offset(cx - r * 0.54f, cy + yOff - r * 0.20f),
+                            size = androidx.compose.ui.geometry.Size(r * 1.08f, r * 0.40f),
+                            style = Stroke(width = sw * 0.65f)
+                        )
+                    }
+                }
+            }
+            SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP -> {
+                // Sleek tilted discount tag with drop shadow
+                val tagShadow = Path().apply {
+                    moveTo(cx - r * 0.80f, cy - r * 0.18f)
+                    lineTo(cx - r * 0.10f, cy - r * 0.84f)
+                    lineTo(cx + r * 0.92f, cy + r * 0.16f)
+                    lineTo(cx + r * 0.16f, cy + r * 0.94f)
+                    lineTo(cx - r * 0.84f, cy - r * 0.04f)
+                    close()
+                }
+                drawPath(tagShadow, shadowCol)
+                val tag = Path().apply {
+                    moveTo(cx - r * 0.84f, cy - r * 0.28f)
+                    lineTo(cx - r * 0.14f, cy - r * 0.94f)
+                    lineTo(cx + r * 0.88f, cy + r * 0.06f)
+                    lineTo(cx + r * 0.12f, cy + r * 0.84f)
+                    lineTo(cx - r * 0.88f, cy - r * 0.14f)
+                    close()
+                }
+                drawPath(tag, Color.White.copy(alpha = 0.97f))
+                drawCircle(Color(0xFFC2410C), radius = r * 0.14f, center = Offset(cx - r * 0.38f, cy - r * 0.38f))
+                drawLine(
+                    color = accent,
+                    start = Offset(cx - r * 0.06f, cy + r * 0.36f),
+                    end = Offset(cx + r * 0.40f, cy - r * 0.12f),
+                    strokeWidth = sw * 1.18f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                drawCircle(Color(0xFFC2410C), radius = r * 0.11f, center = Offset(cx - r * 0.08f, cy - r * 0.06f))
+                drawCircle(Color(0xFFC2410C), radius = r * 0.11f, center = Offset(cx + r * 0.36f, cy + r * 0.26f))
+            }
+            SolitaireRoguelikeEngine.CrownBlessing.CROWN_FORGE -> {
+                // Stylized royal anvil + golden forge spark (distinct from EXTRA_HOLD diamond)
+                val anvilShadow = Path().apply {
+                    moveTo(cx - r * 0.88f, cy + r * 0.22f)
+                    lineTo(cx + r * 0.94f, cy + r * 0.22f)
+                    lineTo(cx + r * 0.56f, cy + r * 0.56f)
+                    lineTo(cx + r * 0.72f, cy + r * 0.88f)
+                    lineTo(cx - r * 0.66f, cy + r * 0.88f)
+                    lineTo(cx - r * 0.50f, cy + r * 0.56f)
+                    close()
+                }
+                drawPath(anvilShadow, shadowCol)
+                val anvil = Path().apply {
+                    moveTo(cx - r * 0.94f, cy + r * 0.12f)
+                    lineTo(cx + r * 0.90f, cy + r * 0.12f)
+                    lineTo(cx + r * 0.52f, cy + r * 0.46f)
+                    lineTo(cx + r * 0.68f, cy + r * 0.80f)
+                    lineTo(cx - r * 0.72f, cy + r * 0.80f)
+                    lineTo(cx - r * 0.54f, cy + r * 0.46f)
+                    close()
+                }
+                drawPath(anvil, Color.White.copy(alpha = 0.97f))
+                // Rising golden crown-spark burst above the anvil
+                val sy = cy - r * 0.36f
+                val spark = Path().apply {
+                    moveTo(cx, sy - r * 0.54f)
+                    lineTo(cx + r * 0.14f, sy - r * 0.14f)
+                    lineTo(cx + r * 0.54f, sy)
+                    lineTo(cx + r * 0.14f, sy + r * 0.14f)
+                    lineTo(cx, sy + r * 0.54f)
+                    lineTo(cx - r * 0.14f, sy + r * 0.14f)
+                    lineTo(cx - r * 0.54f, sy)
+                    lineTo(cx - r * 0.14f, sy - r * 0.14f)
+                    close()
+                }
+                drawPath(spark, SolitaireGlowYellow)
+                drawCircle(Color(0xFFFFFBEB), radius = r * 0.12f, center = Offset(cx, sy))
+                // Side embers
+                drawCircle(SolitaireGlowYellow.copy(alpha = 0.85f), radius = r * 0.08f, center = Offset(cx - r * 0.64f, sy - r * 0.18f))
+                drawCircle(SolitaireGlowYellow.copy(alpha = 0.85f), radius = r * 0.07f, center = Offset(cx + r * 0.62f, sy + r * 0.16f))
+            }
         }
     }
 }

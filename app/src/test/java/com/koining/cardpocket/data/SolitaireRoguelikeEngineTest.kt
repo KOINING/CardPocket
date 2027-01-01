@@ -891,7 +891,11 @@ class SolitaireRoguelikeEngineTest {
         val state = SolitaireRoguelikeEngine.RunState(
             phase = SolitaireRoguelikeEngine.Phase.SHOP,
             coins = 10,
-            totalCoinsEarned = 10
+            totalCoinsEarned = 10,
+            pendingPackType = SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK,
+            pendingPackChoices = listOf(
+                SolitaireRoguelikeEngine.BoosterChoice("c1", perk = SolitaireRoguelikeEngine.PerkId.RED_BOOST)
+            )
         )
         val skipped = SolitaireRoguelikeEngine.skipBoosterPack(state, SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK)
         assertEquals(10 + SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK.skipRefund, skipped.coins)
@@ -2311,5 +2315,59 @@ class SolitaireRoguelikeEngineTest {
         if (SolitaireRoguelikeEngine.KingChallenge.HIGH_ULTIMATUM in preview90.activeChallenges) {
             assertTrue(preview90.targetScore > stage90Base)
         }
+    }
+
+    @Test
+    fun `CHAIN_GHOST does not wrap past Ace without ACE_WRAP and allows wrap with ACE_WRAP`() {
+        val aceAnchor = SolitaireRoguelikeEngine.Card(1, 1, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val twoAnchor = SolitaireRoguelikeEngine.Card(2, 2, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val base = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.PLAYING,
+            tableau = listOf(listOf(aceAnchor), listOf(twoAnchor), emptyList(), emptyList(), emptyList(), emptyList()),
+            items = mapOf(SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST to 2)
+        )
+        // On Ace without ACE_WRAP -> rejected (null), item not consumed
+        val onAceNoWrap = SolitaireRoguelikeEngine.useItemOnCard(
+            base,
+            SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
+        )
+        assertNull(onAceNoWrap)
+
+        // On 2 without ACE_WRAP -> adds only 1 legal ghost (Ace), stops before illegal wrap to King
+        val onTwoNoWrap = SolitaireRoguelikeEngine.useItemOnCard(
+            base,
+            SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 1, startRow = 0)
+        )
+        assertNotNull(onTwoNoWrap)
+        assertEquals(2, onTwoNoWrap!!.tableau[1].size)
+        assertEquals(1, onTwoNoWrap.tableau[1].last().rank)
+
+        // On Ace with ACE_WRAP -> wraps cleanly to K, Q (2 ghosts)
+        val withWrap = base.copy(powerCards = listOf(SolitaireRoguelikeEngine.PerkId.ACE_WRAP))
+        val onAceWrap = SolitaireRoguelikeEngine.useItemOnCard(
+            withWrap,
+            SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST,
+            SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = 0, startRow = 0)
+        )
+        assertNotNull(onAceWrap)
+        assertEquals(3, onAceWrap!!.tableau[0].size)
+        assertEquals(13, onAceWrap.tableau[0][1].rank)
+        assertEquals(12, onAceWrap.tableau[0][2].rank)
+    }
+
+    @Test
+    fun `skipBoosterPack does not refund coins when no pending pack choices exist`() {
+        val shopState = SolitaireRoguelikeEngine.RunState(
+            phase = SolitaireRoguelikeEngine.Phase.SHOP,
+            coins = 10,
+            pendingPackChoices = emptyList()
+        )
+        val after = SolitaireRoguelikeEngine.skipBoosterPack(
+            shopState,
+            SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK
+        )
+        assertEquals(10, after.coins)
     }
 }
