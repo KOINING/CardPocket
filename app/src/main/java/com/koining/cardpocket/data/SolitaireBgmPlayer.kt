@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.net.Uri
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.exp
@@ -44,6 +45,11 @@ internal class SolitaireBgmPlayer {
     @Volatile
     private var currentTrack = SolitaireBgmTrack.OFF
 
+    private val generation = AtomicInteger(0)
+
+    @Volatile
+    private var mediaPrepared = false
+
     private var currentCustomUri: Uri? = null
     private var workerThread: Thread? = null
     private var track: AudioTrack? = null
@@ -60,6 +66,7 @@ internal class SolitaireBgmPlayer {
     fun setPaused(isPaused: Boolean) {
         paused = isPaused
         val mp = mediaPlayer ?: return
+        if (!mediaPrepared) return
         runCatching {
             if (isPaused && mp.isPlaying) {
                 mp.pause()
@@ -100,12 +107,22 @@ internal class SolitaireBgmPlayer {
                     created.isLooping = true
                     created.setVolume(volume, volume)
                     created.setOnPreparedListener { ready ->
-                        if (mediaPlayer === ready && !paused) {
-                            runCatching { ready.start() }
+                        synchronized(this@SolitaireBgmPlayer) {
+                            if (mediaPlayer === ready) {
+                                mediaPrepared = true
+                                if (!paused) {
+                                    runCatching { ready.start() }
+                                }
+                            }
                         }
                     }
                     created.setOnErrorListener { failed, _, _ ->
-                        if (mediaPlayer === failed) mediaPlayer = null
+                        synchronized(this@SolitaireBgmPlayer) {
+                            if (mediaPlayer === failed) {
+                                mediaPlayer = null
+                                mediaPrepared = false
+                            }
+                        }
                         runCatching { failed.release() }
                         true
                     }
@@ -152,6 +169,7 @@ internal class SolitaireBgmPlayer {
             return
         }
 
+        val myGen = generation.incrementAndGet()
         track = audioTrack
         running = true
 
@@ -161,11 +179,11 @@ internal class SolitaireBgmPlayer {
                 runCatching {
                     val pcm = ShortArray(chunkFrames)
                     val loopBuffer = buildLoopBuffer(selected)
-                    if (!running || loopBuffer.isEmpty()) return@runCatching
+                    if (!running || generation.get() != myGen || loopBuffer.isEmpty()) return@runCatching
                     runCatching { audioTrack.play() }
                     var cursor = 0
                     var trackPaused = false
-                    while (running) {
+                    while (running && generation.get() == myGen) {
                         if (paused || volume <= 0.005f) {
                             if (!trackPaused) {
                                 runCatching { audioTrack.pause() }
@@ -175,7 +193,7 @@ internal class SolitaireBgmPlayer {
                             continue
                         }
                         if (trackPaused) {
-                            if (!running) break
+                            if (!running || generation.get() != myGen) break
                             runCatching { audioTrack.play() }
                             trackPaused = false
                         }
@@ -188,7 +206,7 @@ internal class SolitaireBgmPlayer {
                             cursor++
                             if (cursor >= loopBuffer.size) cursor = 0
                         }
-                        if (!running) break
+                        if (!running || generation.get() != myGen) break
                         runCatching { audioTrack.write(pcm, 0, pcm.size) }
                     }
                 }
@@ -203,14 +221,19 @@ internal class SolitaireBgmPlayer {
 
     @Synchronized
     fun stop() {
+        generation.incrementAndGet()
         running = false
         val t = workerThread
         workerThread = null
         val a = track
         track = null
         val mp = mediaPlayer
+        val wasPrepared = mediaPrepared
         mediaPlayer = null
-        runCatching { mp?.stop() }
+        mediaPrepared = false
+        if (wasPrepared) {
+            runCatching { mp?.stop() }
+        }
         runCatching { mp?.release() }
         runCatching {
             a?.pause()

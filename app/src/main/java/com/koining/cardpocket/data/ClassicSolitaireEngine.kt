@@ -487,29 +487,45 @@ object ClassicSolitaireEngine {
     fun isAutoCompletable(state: State): Boolean {
         if (state.won) return false
         return state.stock.isEmpty() &&
-            state.waste.isEmpty() &&
+            state.waste.size <= 1 &&
             state.tableau.flatten().all { it.faceUp }
     }
 
     fun autoCompleteStep(state: State): State? {
         if (!isAutoCompletable(state)) return null
-        // Move lowest-rank eligible top card to its foundation
+        // Move lowest-rank eligible top card (from waste or tableau) to its foundation
+        var bestFromWaste = false
         var bestCol = -1
         var bestFoundation = -1
         var bestRank = 99
+        state.waste.lastOrNull()?.let { wasteTop ->
+            for (f in 0..3) {
+                if (canMoveToFoundation(wasteTop, f, state.foundations) && wasteTop.rank < bestRank) {
+                    bestRank = wasteTop.rank
+                    bestFromWaste = true
+                    bestCol = -1
+                    bestFoundation = f
+                }
+            }
+        }
         for (c in state.tableau.indices) {
             val top = state.tableau[c].lastOrNull() ?: continue
             for (f in 0..3) {
                 if (canMoveToFoundation(top, f, state.foundations) && top.rank < bestRank) {
                     bestRank = top.rank
+                    bestFromWaste = false
                     bestCol = c
                     bestFoundation = f
                 }
             }
         }
-        if (bestCol == -1) return null
-        val row = state.tableau[bestCol].lastIndex
-        return moveToFoundation(state, Selection(colIndex = bestCol, startRow = row), bestFoundation)
+        if (bestFoundation == -1) return null
+        return if (bestFromWaste) {
+            moveToFoundation(state, Selection(fromWaste = true), bestFoundation)
+        } else {
+            val row = state.tableau[bestCol].lastIndex
+            moveToFoundation(state, Selection(colIndex = bestCol, startRow = row), bestFoundation)
+        }
     }
 
     fun recordWin(stats: Stats, state: State): Stats {

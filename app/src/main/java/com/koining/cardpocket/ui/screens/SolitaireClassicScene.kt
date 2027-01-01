@@ -40,7 +40,11 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,9 +103,23 @@ internal fun SolitaireClassicScene(
     val density = LocalDensity.current
     var globalDragPosInRoot by remember { mutableStateOf<Offset?>(null) }
 
-    // Timer tick while playing (never captures stale board state)
-    LaunchedEffect(state.won, isAutoCompleting) {
-        while (!state.won && !isAutoCompleting) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Timer ticks only after first move, while foregrounded, and not paused by modal confirmation
+    LaunchedEffect(state.won, isAutoCompleting, state.moves > 0, pendingDrawSwitch != null, isResumed) {
+        while (!state.won && !isAutoCompleting && state.moves > 0 && pendingDrawSwitch == null && isResumed) {
             delay(1000L)
             onTickSecond()
         }

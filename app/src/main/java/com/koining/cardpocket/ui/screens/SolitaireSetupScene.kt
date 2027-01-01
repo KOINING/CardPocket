@@ -615,8 +615,9 @@ internal fun SolitaireSetupScene(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.055f))
+                            .verticalScroll(rememberScrollState())
                     ) {
                         challengeRules.forEach { rule ->
                             val thumbOffset by animateFloatAsState(
@@ -624,26 +625,21 @@ internal fun SolitaireSetupScene(
                                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
                                 label = "rule_toggle_${rule.id}"
                             )
+                            val rowInteraction = remember(rule.id) { MutableInteractionSource() }
+                            val rowPressed by rowInteraction.collectIsPressedAsState()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (rule.enabled) Color.White.copy(alpha = 0.09f)
-                                        else Color.White.copy(alpha = 0.04f)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (rule.enabled) SolitaireGlowYellow.copy(alpha = 0.70f)
-                                        else Color.White.copy(alpha = 0.10f),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable {
+                                    .background(if (rowPressed) Color.White.copy(alpha = 0.07f) else Color.Transparent)
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = null
+                                    ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         rule.onToggle()
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(
@@ -652,15 +648,15 @@ internal fun SolitaireSetupScene(
                                 ) {
                                     Text(
                                         text = rule.title,
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (rule.enabled) SolitaireGlowYellow else Color.White
                                     )
                                     Text(
                                         text = rule.desc,
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 16.sp,
-                                        color = Color.White.copy(alpha = 0.72f)
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.5.sp,
+                                        color = Color.White.copy(alpha = 0.58f)
                                     )
                                 }
                                 Box(
@@ -686,23 +682,22 @@ internal fun SolitaireSetupScene(
                                     )
                                 }
                             }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .height(0.6.dp)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                            )
                         }
 
-                        // Seed code input moved cleanly into the sheet
+                        // Seed code input moved cleanly into the grouped borderless sheet
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(
-                                    width = 1.dp,
-                                    color = if (customSeed.isNotEmpty()) SolitaireGlowYellow.copy(alpha = 0.65f)
-                                    else Color.White.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
                                 text = "种子码",

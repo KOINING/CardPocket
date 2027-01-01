@@ -146,13 +146,12 @@ internal fun SolitaireProfileDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Slot Segmented Control: P1 | P2 | P3
+            // Slot Segmented Control: P1 | P2 | P3 (borderless dark-glass capsule)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -199,10 +198,14 @@ internal fun SolitaireProfileDialog(
                 }
             }
 
-            // 3-Column Summary KPIs (cardless frosted pills)
+            // Unified borderless 3-Column Summary KPI strip with hairline dividers
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.055f))
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 ProfileSummaryPill(
                     label = "最高关",
@@ -210,12 +213,14 @@ internal fun SolitaireProfileDialog(
                     valueColor = Color(0xFFFB7185),
                     modifier = Modifier.weight(1f)
                 )
+                Box(modifier = Modifier.width(0.6.dp).height(26.dp).background(Color.White.copy(alpha = 0.10f)))
                 ProfileSummaryPill(
                     label = "皇家等级",
                     value = "Lv.${meta.xpRank}",
                     valueColor = SolitaireGlowYellow,
                     modifier = Modifier.weight(1f)
                 )
+                Box(modifier = Modifier.width(0.6.dp).height(26.dp).background(Color.White.copy(alpha = 0.10f)))
                 ProfileSummaryPill(
                     label = "经典胜局",
                     value = "$classicWins",
@@ -305,12 +310,7 @@ internal fun SolitaireProfileDialog(
                         .height(42.dp)
                         .clip(CircleShape)
                         .background(
-                            if (awaitingConfirm) Color(0xFFDC2626) else Color.White.copy(alpha = 0.08f)
-                        )
-                        .border(
-                            1.dp,
-                            if (awaitingConfirm) Color.Transparent else Color(0xFFF87171).copy(alpha = 0.35f),
-                            CircleShape
+                            if (awaitingConfirm) Color(0xFFDC2626) else Color(0xFFF87171).copy(alpha = 0.12f)
                         )
                         .clickable {
                             if (awaitingConfirm) {
@@ -346,17 +346,8 @@ internal fun SolitaireProfileDialog(
                             when {
                                 allPerksUnlocked -> Color.White.copy(alpha = 0.05f)
                                 awaitingUnlockConfirm -> Color(0xFFD97706)
-                                else -> Color.White.copy(alpha = 0.12f)
+                                else -> SolitaireGlowYellow.copy(alpha = 0.14f)
                             }
-                        )
-                        .border(
-                            1.dp,
-                            when {
-                                allPerksUnlocked -> Color.White.copy(alpha = 0.08f)
-                                awaitingUnlockConfirm -> Color.Transparent
-                                else -> SolitaireGlowYellow.copy(alpha = 0.42f)
-                            },
-                            CircleShape
                         )
                         .clickable(enabled = !allPerksUnlocked) {
                             if (awaitingUnlockConfirm) {
@@ -439,10 +430,7 @@ private fun ProfileSummaryPill(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

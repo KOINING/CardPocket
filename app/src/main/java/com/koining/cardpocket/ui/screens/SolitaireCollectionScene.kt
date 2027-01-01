@@ -1,6 +1,15 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -68,7 +77,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -120,6 +132,80 @@ private data class CollectionDetailItem(
     val coating: CardCoating? = null
 )
 
+private fun collectionDetailItems(category: SolitaireCollectionCategory): List<CollectionDetailItem> = when (category) {
+    SolitaireCollectionCategory.DECKS -> {
+        StarterDeck.entries
+            .sortedBy { SolitaireRoguelikeEngine.requiredRankForDeck(it) }
+            .map { deck ->
+                CollectionDetailItem(
+                    title = deck.title,
+                    badge = "起始牌组",
+                    accent = collectionDeckAccent(deck),
+                    desc = deck.desc
+                )
+            }
+    }
+    SolitaireCollectionCategory.TOTEMS -> {
+        val totems = Totem.entries.map { totem ->
+            CollectionDetailItem(
+                title = "${totem.title}图腾",
+                badge = "牌面图腾 · ${collectionTotemTag(totem)}",
+                accent = collectionTotemColors(totem).first,
+                desc = collectionTotemDesc(totem),
+                extra = "印刻在单张扑克牌上，跨关永久保留",
+                totem = totem
+            )
+        }
+        val coatings = CardCoating.entries.map { coating ->
+            CollectionDetailItem(
+                title = "${coating.title}镀膜",
+                badge = "牌面镀膜 · 与图腾共存",
+                accent = collectionCoatingColors(coating).first,
+                desc = coating.desc,
+                extra = "独立镀层，可与任意图腾叠加生效",
+                coating = coating
+            )
+        }
+        totems + coatings
+    }
+    SolitaireCollectionCategory.ITEMS -> {
+        collectionPureItems.map { item ->
+            CollectionDetailItem(
+                title = item.title,
+                badge = "道具 · ${item.cost} 金币",
+                accent = Color(0xFF2563EB),
+                desc = item.desc,
+                itemType = item
+            )
+        }
+    }
+    SolitaireCollectionCategory.PACKS -> {
+        BoosterPackType.entries.map { pack ->
+            CollectionDetailItem(
+                title = pack.title,
+                badge = "盲盒卡包 · ${pack.cost} 金币",
+                accent = if (pack == BoosterPackType.PERK_PACK) Color(0xFF312E81) else Color(0xFF065F46),
+                desc = pack.subtitle,
+                extra = "跳过未选可返还 +${pack.skipRefund} 金币"
+            )
+        }
+    }
+    SolitaireCollectionCategory.BOSSES -> {
+        KingChallenge.entries.map { boss ->
+            val (rank, accent, quote) = collectionBossMeta(boss)
+            CollectionDetailItem(
+                title = boss.title,
+                badge = if (rank == 13) "国王首领 · K" else "王后首领 · Q",
+                accent = accent,
+                desc = boss.desc,
+                quote = quote,
+                bossRank = rank,
+                bossType = boss
+            )
+        }
+    }
+}
+
 @Composable
 internal fun SolitaireCollectionScene(
     discoveredPerks: Set<PerkId>,
@@ -131,11 +217,11 @@ internal fun SolitaireCollectionScene(
 ) {
     var selectedCategory by remember { mutableStateOf<SolitaireCollectionCategory?>(null) }
     var currentPage by remember { mutableIntStateOf(0) }
-    var detailItem by remember { mutableStateOf<CollectionDetailItem?>(null) }
+    var detailIndex by remember { mutableStateOf<Int?>(null) }
 
     BackHandler {
         when {
-            detailItem != null -> detailItem = null
+            detailIndex != null -> detailIndex = null
             selectedCategory != null -> {
                 selectedCategory = null
                 currentPage = 0
@@ -190,8 +276,8 @@ internal fun SolitaireCollectionScene(
                 val badgeText = when (val cat = selectedCategory) {
                     null -> "总图鉴 ${((unlockedPerkCount + unlockedDeckCount) * 100 / (totalPerkCount + StarterDeck.entries.size).coerceAtLeast(1))}%"
                     SolitaireCollectionCategory.DECKS -> "$unlockedDeckCount/${StarterDeck.entries.size} (${unlockedDeckCount * 100 / StarterDeck.entries.size.coerceAtLeast(1)}%)"
-                    SolitaireCollectionCategory.TOTEMS -> "${Totem.entries.size} 种"
-                    SolitaireCollectionCategory.ITEMS -> "${PowerItemType.entries.size} 种"
+                    SolitaireCollectionCategory.TOTEMS -> "${Totem.entries.size + CardCoating.entries.size} 种"
+                    SolitaireCollectionCategory.ITEMS -> "${collectionPureItems.size} 种"
                     SolitaireCollectionCategory.PACKS -> "${BoosterPackType.entries.size} 种"
                     SolitaireCollectionCategory.BOSSES -> "${KingChallenge.entries.size} 位"
                 }
@@ -239,18 +325,30 @@ internal fun SolitaireCollectionScene(
                     currentPage = currentPage,
                     reduceMotion = reduceMotion,
                     onPageChange = { currentPage = it },
-                    onSelectDetail = { detailItem = it }
+                    onSelectIndex = { detailIndex = it }
                 )
             }
         }
 
     }
 
-    detailItem?.let { item ->
-        CollectionDetailDialog(
-            item = item,
-            onDismiss = { detailItem = null }
-        )
+    val activeCategory = selectedCategory
+    val activeDetailIdx = detailIndex
+    if (activeCategory != null && activeDetailIdx != null) {
+        val detailPool = remember(activeCategory) { collectionDetailItems(activeCategory) }
+        if (detailPool.isNotEmpty()) {
+            val safeIdx = activeDetailIdx.coerceIn(0, detailPool.lastIndex)
+            CollectionDetailDialog(
+                items = detailPool,
+                currentIndex = safeIdx,
+                reduceMotion = reduceMotion,
+                onSelectIndex = { nextIdx ->
+                    detailIndex = nextIdx
+                    currentPage = nextIdx / activeCategory.pageSize
+                },
+                onDismiss = { detailIndex = null }
+            )
+        }
     }
     }
 }
@@ -828,7 +926,7 @@ private fun CollectionCategoryBrowser(
     currentPage: Int,
     reduceMotion: Boolean = false,
     onPageChange: (Int) -> Unit,
-    onSelectDetail: (CollectionDetailItem) -> Unit
+    onSelectIndex: (Int) -> Unit
 ) {
     val totalEntries = when (category) {
         SolitaireCollectionCategory.DECKS -> StarterDeck.entries.size
@@ -906,92 +1004,29 @@ private fun CollectionCategoryBrowser(
                                         when (animCat) {
                                             SolitaireCollectionCategory.DECKS -> {
                                                 val deck = StarterDeck.entries.sortedBy { SolitaireRoguelikeEngine.requiredRankForDeck(it) }[idx]
-                                                CollectionDeckCard(deck) {
-                                                    onSelectDetail(
-                                                        CollectionDetailItem(
-                                                            title = deck.title,
-                                                            badge = "起始牌组",
-                                                            accent = collectionDeckAccent(deck),
-                                                            desc = deck.desc
-                                                        )
-                                                    )
-                                                }
+                                                CollectionDeckCard(deck) { onSelectIndex(idx) }
                                             }
                                             SolitaireCollectionCategory.TOTEMS -> {
                                                 if (idx < Totem.entries.size) {
                                                     val totem = Totem.entries[idx]
-                                                    CollectionTotemCard(totem) {
-                                                        onSelectDetail(
-                                                            CollectionDetailItem(
-                                                                title = "${totem.title}图腾",
-                                                                badge = "牌面图腾 · ${collectionTotemTag(totem)}",
-                                                                accent = collectionTotemColors(totem).first,
-                                                                desc = collectionTotemDesc(totem),
-                                                                extra = "印刻在单张扑克牌上，跨关永久保留",
-                                                                totem = totem
-                                                            )
-                                                        )
-                                                    }
+                                                    CollectionTotemCard(totem) { onSelectIndex(idx) }
                                                 } else {
                                                     val coating = CardCoating.entries[idx - Totem.entries.size]
-                                                    CollectionCoatingCard(coating) {
-                                                        onSelectDetail(
-                                                            CollectionDetailItem(
-                                                                title = "${coating.title}镀膜",
-                                                                badge = "牌面镀膜 · 与图腾共存",
-                                                                accent = collectionCoatingColors(coating).first,
-                                                                desc = coating.desc,
-                                                                extra = "独立镀层，可与任意图腾叠加生效",
-                                                                coating = coating
-                                                            )
-                                                        )
-                                                    }
+                                                    CollectionCoatingCard(coating) { onSelectIndex(idx) }
                                                 }
                                             }
                                             SolitaireCollectionCategory.ITEMS -> {
                                                 val item = collectionPureItems[idx]
-                                                CollectionPowerItemCard(item) {
-                                                    onSelectDetail(
-                                                        CollectionDetailItem(
-                                                            title = item.title,
-                                                            badge = "道具 · ${item.cost} 金币",
-                                                            accent = Color(0xFF2563EB),
-                                                            desc = item.desc,
-                                                            itemType = item
-                                                        )
-                                                    )
-                                                }
+                                                CollectionPowerItemCard(item) { onSelectIndex(idx) }
                                             }
                                             SolitaireCollectionCategory.PACKS -> {
                                                 val pack = BoosterPackType.entries[idx]
-                                                CollectionPackCard(pack) {
-                                                    onSelectDetail(
-                                                        CollectionDetailItem(
-                                                            title = pack.title,
-                                                            badge = "盲盒卡包 · ${pack.cost} 金币",
-                                                            accent = if (pack == BoosterPackType.PERK_PACK) Color(0xFF312E81) else Color(0xFF065F46),
-                                                            desc = pack.subtitle,
-                                                            extra = "跳过未选可返还 +${pack.skipRefund} 金币"
-                                                        )
-                                                    )
-                                                }
+                                                CollectionPackCard(pack) { onSelectIndex(idx) }
                                             }
                                             SolitaireCollectionCategory.BOSSES -> {
                                                 val boss = KingChallenge.entries[idx]
-                                                val (rank, accent, quote) = collectionBossMeta(boss)
-                                                CollectionBossCard(boss, rank, accent) {
-                                                    onSelectDetail(
-                                                        CollectionDetailItem(
-                                                            title = boss.title,
-                                                            badge = if (rank == 13) "国王首领 · K" else "王后首领 · Q",
-                                                            accent = accent,
-                                                            desc = boss.desc,
-                                                            quote = quote,
-                                                            bossRank = rank,
-                                                            bossType = boss
-                                                        )
-                                                    )
-                                                }
+                                                val (rank, accent, _) = collectionBossMeta(boss)
+                                                CollectionBossCard(boss, rank, accent) { onSelectIndex(idx) }
                                             }
                                         }
                                     }
@@ -1216,11 +1251,90 @@ private fun collectionCoatingColors(coating: CardCoating): Pair<Color, Color> = 
     CardCoating.SHIFTER -> Color(0xFF10B981) to Color(0xFF34D399)
 }
 
-private fun collectionCoatingGlyph(coating: CardCoating): String = when (coating) {
-    CardCoating.FOIL -> "✦"
-    CardCoating.HOLO -> "◈"
-    CardCoating.ELECTRIC -> "⚡"
-    CardCoating.SHIFTER -> "⟳"
+@Composable
+private fun CoatingVectorGlyph(
+    coating: CardCoating,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension * 0.44f
+        when (coating) {
+            CardCoating.FOIL -> {
+                // Crisp centered 4-point star
+                val star = Path().apply {
+                    moveTo(cx, cy - r)
+                    quadraticTo(cx + r * 0.16f, cy - r * 0.16f, cx + r, cy)
+                    quadraticTo(cx + r * 0.16f, cy + r * 0.16f, cx, cy + r)
+                    quadraticTo(cx - r * 0.16f, cy + r * 0.16f, cx - r, cy)
+                    quadraticTo(cx - r * 0.16f, cy - r * 0.16f, cx, cy - r)
+                    close()
+                }
+                drawPath(star, color = Color.White)
+            }
+            CardCoating.HOLO -> {
+                // Centered nested prism diamond
+                val outer = Path().apply {
+                    moveTo(cx, cy - r * 0.94f)
+                    lineTo(cx + r * 0.94f, cy)
+                    lineTo(cx, cy + r * 0.94f)
+                    lineTo(cx - r * 0.94f, cy)
+                    close()
+                }
+                val inner = Path().apply {
+                    moveTo(cx, cy - r * 0.40f)
+                    lineTo(cx + r * 0.40f, cy)
+                    lineTo(cx, cy + r * 0.40f)
+                    lineTo(cx - r * 0.40f, cy)
+                    close()
+                }
+                drawPath(
+                    outer,
+                    color = Color.White,
+                    style = Stroke(width = (r * 0.24f).coerceAtLeast(1.6.dp.toPx()), join = StrokeJoin.Miter)
+                )
+                drawPath(inner, color = Color.White)
+            }
+            CardCoating.ELECTRIC -> {
+                // Centered pure-white lightning bolt
+                val bolt = Path().apply {
+                    moveTo(cx + r * 0.12f, cy - r * 0.96f)
+                    lineTo(cx - r * 0.58f, cy + r * 0.08f)
+                    lineTo(cx - r * 0.02f, cy + r * 0.08f)
+                    lineTo(cx - r * 0.16f, cy + r * 0.96f)
+                    lineTo(cx + r * 0.58f, cy - r * 0.12f)
+                    lineTo(cx + r * 0.02f, cy - r * 0.12f)
+                    close()
+                }
+                drawPath(bolt, color = Color.White)
+            }
+            CardCoating.SHIFTER -> {
+                // Centered circular refresh arrow
+                val arcR = r * 0.72f
+                val strokeW = (r * 0.26f).coerceAtLeast(1.8.dp.toPx())
+                drawArc(
+                    color = Color.White,
+                    startAngle = -55f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = Offset(cx - arcR, cy - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+                // Arrowhead at top-right tip of the arc (-55 deg)
+                val tipX = cx + arcR * kotlin.math.cos(Math.toRadians(-55.0)).toFloat()
+                val tipY = cy + arcR * kotlin.math.sin(Math.toRadians(-55.0)).toFloat()
+                val arrow = Path().apply {
+                    moveTo(tipX + r * 0.14f, tipY + r * 0.10f)
+                    lineTo(tipX + r * 0.20f, tipY - r * 0.34f)
+                    lineTo(tipX - r * 0.24f, tipY - r * 0.14f)
+                    close()
+                }
+                drawPath(arrow, color = Color.White)
+            }
+        }
+    }
 }
 
 private fun collectionCoatingTag(coating: CardCoating): String = when (coating) {
@@ -1236,7 +1350,6 @@ private fun CollectionCoatingCard(
     onClick: () -> Unit
 ) {
     val (c1, c2) = collectionCoatingColors(coating)
-    val glyph = collectionCoatingGlyph(coating)
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
@@ -1286,12 +1399,9 @@ private fun CollectionCoatingCard(
                     .background(Brush.linearGradient(listOf(c1, c2))),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = glyph,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                CoatingVectorGlyph(
+                    coating = coating,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -1489,306 +1599,436 @@ private fun CollectionBossCard(
 
 @Composable
 private fun CollectionDetailDialog(
-    item: CollectionDetailItem,
+    items: List<CollectionDetailItem>,
+    currentIndex: Int,
+    reduceMotion: Boolean,
+    onSelectIndex: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val safeIndex = currentIndex.coerceIn(0, items.lastIndex)
+    val item = items[safeIndex]
+    val haptic = LocalHapticFeedback.current
+    val cardEnterScale = remember { Animatable(1f) }
+    val cardSlideX = remember { Animatable(0f) }
+    var swipeDirection by remember { mutableIntStateOf(0) }
+    var liveDragX by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(safeIndex, reduceMotion) {
+        if (reduceMotion) {
+            cardEnterScale.snapTo(1f)
+            cardSlideX.snapTo(0f)
+            swipeDirection = 0
+        } else {
+            val dir = swipeDirection
+            swipeDirection = 0
+            cardEnterScale.snapTo(if (dir == 0) 0.86f else 0.92f)
+            cardSlideX.snapTo(dir * 64f)
+            launch {
+                cardSlideX.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.76f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+            cardEnterScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
     BackHandler(onBack = onDismiss)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(115f)
             .background(Color(0xEE14161D))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                )
-        ) {
-            // Top-left diagonal category ribbon matching Shop full-screen inspect overlay
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-42).dp, y = 34.dp)
-                    .rotate(-38f)
-                    .width(196.dp)
-                    .background(item.accent)
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = item.badge,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    letterSpacing = 0.8.sp,
-                    maxLines = 1
-                )
+            .pointerInput(safeIndex, items.size, reduceMotion) {
+                if (items.size > 1) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            totalDrag = 0f
+                            liveDragX = 0f
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            totalDrag += dragAmount
+                            if (!reduceMotion) {
+                                liveDragX = totalDrag.coerceIn(-90f, 90f)
+                            }
+                        },
+                        onDragCancel = {
+                            liveDragX = 0f
+                        },
+                        onDragEnd = {
+                            liveDragX = 0f
+                            val threshold = 56.dp.toPx()
+                            if (kotlin.math.abs(totalDrag) > threshold) {
+                                val nextIdx = if (totalDrag < 0f) {
+                                    swipeDirection = 1
+                                    (safeIndex + 1) % items.size
+                                } else {
+                                    swipeDirection = -1
+                                    (safeIndex - 1 + items.size) % items.size
+                                }
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectIndex(nextIdx)
+                            }
+                        }
+                    )
+                }
             }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        // Top-left diagonal category ribbon matching Skill Card inspect overlay
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-42).dp, y = 34.dp)
+                .rotate(-38f)
+                .width(196.dp)
+                .background(item.accent)
+                .padding(vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = item.badge,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                letterSpacing = 0.8.sp,
+                maxLines = 1
+            )
+        }
 
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 28.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Centered enlarged card + title + badge + desc + prev/next controls (animated identically to Skill Card overlay)
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .safeDrawingPadding()
-                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .graphicsLayer {
+                        scaleX = cardEnterScale.value
+                        scaleY = cardEnterScale.value
+                        translationX = cardSlideX.value + liveDragX * 0.45f
+                        rotationZ = if (reduceMotion) 0f else (liveDragX / 90f) * 4.5f
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.Center
             ) {
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Centered enlarged card + title + centered 6.dp badge + keyword-highlighted desc
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    when {
-                        item.bossType != null && item.bossRank != null -> {
-                            BossUniquePortrait(
-                                boss = item.bossType,
-                                rank = item.bossRank,
-                                accent = item.accent,
+                when {
+                    item.bossType != null && item.bossRank != null -> {
+                        BossUniquePortrait(
+                            boss = item.bossType,
+                            rank = item.bossRank,
+                            accent = item.accent,
+                            modifier = Modifier
+                                .size(144.dp, 156.dp)
+                                .shadow(16.dp, RoundedCornerShape(18.dp))
+                        )
+                    }
+                    item.itemType != null -> {
+                        SolitairePowerItemArtCard(
+                            item = item.itemType,
+                            cornerRadius = 16.dp,
+                            modifier = Modifier
+                                .size(140.dp, 196.dp)
+                                .shadow(18.dp, RoundedCornerShape(16.dp))
+                        )
+                    }
+                    item.totem != null -> {
+                        val (c1, _) = collectionTotemColors(item.totem)
+                        Box(
+                            modifier = Modifier
+                                .size(134.dp, 184.dp)
+                                .shadow(18.dp, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFFF6EFE0))
+                                .border(2.dp, c1.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .size(144.dp, 156.dp)
-                                    .shadow(16.dp, RoundedCornerShape(18.dp))
-                            )
-                        }
-                        item.itemType != null -> {
-                            SolitairePowerItemArtCard(
-                                item = item.itemType,
-                                cornerRadius = 16.dp,
-                                modifier = Modifier
-                                    .size(140.dp, 196.dp)
-                                    .shadow(18.dp, RoundedCornerShape(16.dp))
-                            )
-                        }
-                        item.totem != null -> {
-                            val (c1, c2) = collectionTotemColors(item.totem)
-                            Box(
-                                modifier = Modifier
-                                    .size(134.dp, 184.dp)
-                                    .shadow(18.dp, RoundedCornerShape(18.dp))
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xFFF6EFE0))
-                                    .border(2.dp, c1.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(start = 12.dp, top = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "A",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = SolitaireDialogInkDark,
-                                        lineHeight = 18.sp
-                                    )
-                                    Text(
-                                        text = "♠",
-                                        fontSize = 16.sp,
-                                        color = SolitaireDialogInkDark,
-                                        lineHeight = 16.sp
-                                    )
-                                }
-                                Canvas(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(10.dp)
-                                        .size(30.dp)
-                                ) {
-                                    drawTotemBadgeGlyph(
-                                        totem = item.totem,
-                                        cx = size.width * 0.5f,
-                                        cy = size.height * 0.5f,
-                                        radius = size.minDimension * 0.48f
-                                    )
-                                }
-                                Canvas(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(top = 14.dp)
-                                        .size(62.dp)
-                                ) {
-                                    drawTotemBadgeGlyph(
-                                        totem = item.totem,
-                                        cx = size.width * 0.5f,
-                                        cy = size.height * 0.5f,
-                                        radius = size.minDimension * 0.48f
-                                    )
-                                }
-                            }
-                        }
-                        item.coating != null -> {
-                            val (c1, c2) = collectionCoatingColors(item.coating)
-                            Box(
-                                modifier = Modifier
-                                    .size(134.dp, 184.dp)
-                                    .shadow(18.dp, RoundedCornerShape(18.dp))
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFFF6EFE0), c2.copy(alpha = 0.30f), Color(0xFFF6EFE0))))
-                                    .border(2.2.dp, Brush.linearGradient(listOf(c1, c2)), RoundedCornerShape(18.dp))
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(start = 12.dp, top = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "A",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = SolitaireDialogInkDark,
-                                        lineHeight = 18.sp
-                                    )
-                                    Text(
-                                        text = "♠",
-                                        fontSize = 16.sp,
-                                        color = SolitaireDialogInkDark,
-                                        lineHeight = 16.sp
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(top = 14.dp)
-                                        .size(56.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(c1, c2))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = collectionCoatingGlyph(item.coating),
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color.White,
-                                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                    )
-                                }
-                            }
-                        }
-                        item.badge.startsWith("盲盒卡包") -> {
-                            SolitaireBoosterPackArtCard(
-                                isPerkPack = item.title.contains("技能"),
-                                modifier = Modifier.size(164.dp, 224.dp)
-                            )
-                        }
-                        item.badge == "起始牌组" -> {
-                            SolitaireBlueCardBack(
-                                modifier = Modifier.size(148.dp, 206.dp),
-                                cornerRadius = 14.dp,
-                                stackLayers = 2,
-                                backColor = item.accent
-                            )
-                        }
-                        else -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(134.dp, 184.dp)
-                                    .shadow(18.dp, RoundedCornerShape(18.dp))
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(item.accent, item.accent.copy(alpha = 0.65f))
-                                        )
-                                    )
-                                    .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
-                                contentAlignment = Alignment.Center
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 12.dp, top = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = item.title.take(1),
-                                    fontSize = 48.sp,
+                                    text = "A",
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = Color.White
+                                    color = SolitaireDialogInkDark,
+                                    lineHeight = 18.sp
+                                )
+                                Text(
+                                    text = "♠",
+                                    fontSize = 16.sp,
+                                    color = SolitaireDialogInkDark,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            Canvas(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .size(30.dp)
+                            ) {
+                                drawTotemBadgeGlyph(
+                                    totem = item.totem,
+                                    cx = size.width * 0.5f,
+                                    cy = size.height * 0.5f,
+                                    radius = size.minDimension * 0.48f
+                                )
+                            }
+                            Canvas(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(top = 14.dp)
+                                    .size(62.dp)
+                            ) {
+                                drawTotemBadgeGlyph(
+                                    totem = item.totem,
+                                    cx = size.width * 0.5f,
+                                    cy = size.height * 0.5f,
+                                    radius = size.minDimension * 0.48f
                                 )
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    Text(
-                        text = item.title,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(item.accent.copy(alpha = 0.88f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = item.badge,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                    item.coating != null -> {
+                        val (c1, c2) = collectionCoatingColors(item.coating)
+                        Box(
+                            modifier = Modifier
+                                .size(134.dp, 184.dp)
+                                .shadow(18.dp, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFFF6EFE0), c2.copy(alpha = 0.30f), Color(0xFFF6EFE0))))
+                                .border(2.2.dp, Brush.linearGradient(listOf(c1, c2)), RoundedCornerShape(18.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 12.dp, top = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "A",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = SolitaireDialogInkDark,
+                                    lineHeight = 18.sp
+                                )
+                                Text(
+                                    text = "♠",
+                                    fontSize = 16.sp,
+                                    color = SolitaireDialogInkDark,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(top = 14.dp)
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(c1, c2))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CoatingVectorGlyph(
+                                    coating = item.coating,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
+                        }
+                    }
+                    item.badge.startsWith("盲盒卡包") -> {
+                        SolitaireBoosterPackArtCard(
+                            isPerkPack = item.title.contains("技能"),
+                            modifier = Modifier.size(164.dp, 224.dp)
                         )
                     }
-
-                    item.quote?.let { quote ->
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "「${quote.trim().removePrefix("「").removeSuffix("」")}」",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SolitaireGlowYellow.copy(alpha = 0.90f),
-                            textAlign = TextAlign.Center,
-                            lineHeight = 19.sp
+                    item.badge == "起始牌组" -> {
+                        SolitaireBlueCardBack(
+                            modifier = Modifier.size(148.dp, 206.dp),
+                            cornerRadius = 14.dp,
+                            stackLayers = 2,
+                            backColor = item.accent
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = buildHighlightedCardDesc(item.desc),
-                        fontSize = 15.sp,
-                        color = Color.White.copy(alpha = 0.92f),
-                        textAlign = TextAlign.Center,
-                        lineHeight = 23.sp
-                    )
-
-                    item.extra?.let { extra ->
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = extra,
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.62f),
-                            textAlign = TextAlign.Center,
-                            lineHeight = 18.sp
-                        )
+                    else -> {
+                        Box(
+                            modifier = Modifier
+                                .size(134.dp, 184.dp)
+                                .shadow(18.dp, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(item.accent, item.accent.copy(alpha = 0.65f))
+                                    )
+                                )
+                                .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = item.title.take(1),
+                                fontSize = 48.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
 
-                // Single centered bottom Close pill
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Text(
+                    text = item.title,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
                 Box(
                     modifier = Modifier
-                        .padding(top = 12.dp, bottom = 6.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 36.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(item.accent.copy(alpha = 0.88f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "关闭",
-                        fontSize = 15.sp,
+                        text = item.badge,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
                 }
+
+                item.quote?.let { quote ->
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "「${quote.trim().removePrefix("「").removeSuffix("」")}」",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SolitaireGlowYellow.copy(alpha = 0.90f),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 19.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = buildHighlightedCardDesc(item.desc),
+                    fontSize = 15.sp,
+                    color = Color.White.copy(alpha = 0.92f),
+                    textAlign = TextAlign.Center,
+                    lineHeight = 23.sp
+                )
+
+                item.extra?.let { extra ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = extra,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.62f),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
+                    )
+                }
+
+                if (items.size > 1) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "‹ 上一张",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                .clickable {
+                                    swipeDirection = -1
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectIndex((safeIndex - 1 + items.size) % items.size)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                        Text(
+                            text = "${safeIndex + 1} / ${items.size}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.62f)
+                        )
+                        Text(
+                            text = "下一张 ›",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                .clickable {
+                                    swipeDirection = 1
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectIndex((safeIndex + 1) % items.size)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            // Single centered bottom Close pill
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 36.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "关闭",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
             }
         }
+    }
 }
 
 private fun collectionDeckAccent(deck: StarterDeck): Color = when (deck) {

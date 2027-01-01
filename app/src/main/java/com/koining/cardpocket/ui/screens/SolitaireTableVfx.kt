@@ -1439,36 +1439,37 @@ internal fun SolitaireSwitcherDecksRow(
 @Composable
 internal fun SolitaireHoldSlotIcon(
     tint: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier.size(24.dp, 32.dp)
 ) {
-    androidx.compose.foundation.Canvas(modifier = modifier.size(18.dp, 26.dp)) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        val strokeWidthPx = (w * 0.105f).coerceIn(1.8.dp.toPx(), 2.6.dp.toPx())
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-            width = 2.dp.toPx(),
+            width = strokeWidthPx,
             cap = androidx.compose.ui.graphics.StrokeCap.Round,
             join = StrokeJoin.Round
         )
-        // Upper down-chevron ∨
+        // Upper down-chevron ∨ (narrower than the center bar, matching solitaire(ish))
         val down = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.20f, h * 0.14f)
-            lineTo(w * 0.50f, h * 0.34f)
-            lineTo(w * 0.80f, h * 0.14f)
+            moveTo(w * 0.24f, h * 0.12f)
+            lineTo(w * 0.50f, h * 0.31f)
+            lineTo(w * 0.76f, h * 0.12f)
         }
         drawPath(down, tint, style = stroke)
-        // Center bar —
+        // Wide center bar — (wider than chevrons with generous vertical breathing room)
         drawLine(
             color = tint,
-            start = Offset(w * 0.22f, h * 0.50f),
-            end = Offset(w * 0.78f, h * 0.50f),
-            strokeWidth = 2.dp.toPx(),
+            start = Offset(w * 0.08f, h * 0.50f),
+            end = Offset(w * 0.92f, h * 0.50f),
+            strokeWidth = strokeWidthPx,
             cap = androidx.compose.ui.graphics.StrokeCap.Round
         )
-        // Lower up-chevron ∧
+        // Lower up-chevron ∧ (vertical mirror of upper chevron)
         val up = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.20f, h * 0.86f)
-            lineTo(w * 0.50f, h * 0.66f)
-            lineTo(w * 0.80f, h * 0.86f)
+            moveTo(w * 0.24f, h * 0.88f)
+            lineTo(w * 0.50f, h * 0.69f)
+            lineTo(w * 0.76f, h * 0.88f)
         }
         drawPath(up, tint, style = stroke)
     }
@@ -1718,6 +1719,7 @@ internal fun SolitaireCardFoilSheenOverlay(
 @Composable
 internal fun SolitaireBossRuleIntroOverlay(
     stage: Int,
+    runSeedCode: String = "",
     kingChallenge: SolitaireRoguelikeEngine.KingChallenge?,
     lockedColumnIndex: Int,
     fastMode: Boolean,
@@ -1733,12 +1735,12 @@ internal fun SolitaireBossRuleIntroOverlay(
     val introProgress = remember { Animatable(1f) }
     var activeIntroChallenge by remember { mutableStateOf<SolitaireRoguelikeEngine.KingChallenge?>(null) }
     var activeIntroLockedCol by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(stage, kingChallenge, shouldPlayIntro) {
+    LaunchedEffect(runSeedCode, stage, kingChallenge) {
         if (kingChallenge != null && shouldPlayIntro) {
-            onIntroPlayed()
             activeIntroChallenge = kingChallenge
             activeIntroLockedCol = lockedColumnIndex
             introProgress.snapTo(0f)
+            onIntroPlayed()
             introProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(if (fastMode) 760 else 1320, easing = LinearEasing)

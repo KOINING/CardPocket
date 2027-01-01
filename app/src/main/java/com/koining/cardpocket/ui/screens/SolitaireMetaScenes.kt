@@ -10,7 +10,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -86,10 +94,10 @@ internal val SolitaireAchievementCatalog = listOf(
     SolitaireAchievementDef("PERKS_10", "初窥门径", "累计发现 10 张技能卡", "收集"),
     SolitaireAchievementDef("PERKS_30", "战术收藏家", "累计发现 30 张技能卡", "收集"),
     SolitaireAchievementDef("RICH_25", "小有积蓄", "单局持有 ≥ 25 金币", "经济"),
-    SolitaireAchievementDef("FULL_LOCK", "精打细算", "同时锁定 ≥ 2 张商店商品", "经济"),
-    SolitaireAchievementDef("SOLITAIRE_13", "完整接龙", "单叠达成 13 张及以上完整接龙（独立 ×1.5）", "连击"),
+    SolitaireAchievementDef("SHOP_BUY_6", "精打细算", "单局累计购买 ≥ 6 件商品", "经济"),
+    SolitaireAchievementDef("SOLITAIRE_13", "完整接龙", "单叠达成 13 张及以上完整接龙（独立 ×1.5）", "连链"),
     SolitaireAchievementDef("PERFECT_BOARD", "全盘清台", "单次结算达成全盘完美匹配（无散牌 ×1.25）", "高分"),
-    SolitaireAchievementDef("VIRTUAL_MASTER", "虚影大师", "单局累计计分 5 张及以上实体虚拟牌", "构筑"),
+    SolitaireAchievementDef("VIRTUAL_MASTER", "虚影大师", "单局累计计分 5 张及以上实体虚拟牌", "收集"),
     SolitaireAchievementDef("POINT_INVESTOR", "点数宗师", "单局在商店购买 2 张及以上点数强化卡", "经济"),
     SolitaireAchievementDef("CLASSIC_FIRST_WIN", "经典首胜", "在经典接龙模式赢得 1 局", "经典"),
     SolitaireAchievementDef("CLASSIC_SPEED_3M", "疾风收牌", "经典接龙 3 分钟内获胜", "经典"),
@@ -107,7 +115,7 @@ internal fun SolitaireSolidexScene(
     recentlyDiscovered: Set<SolitaireRoguelikeEngine.PerkId> = emptySet(),
     reduceMotion: Boolean = false,
     feltTopColor: Color = Color(0xFF0F3D2E),
-    onInspectPerk: (SolitaireRoguelikeEngine.PerkId) -> Unit,
+    onInspectPerk: (SolitaireRoguelikeEngine.PerkId, List<SolitaireRoguelikeEngine.PerkId>) -> Unit,
     onClearAllNew: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
@@ -415,7 +423,7 @@ internal fun SolitaireSolidexScene(
                                                         .border(1.8.dp, SolitaireGlowYellow.copy(alpha = newGlowAlpha), RoundedCornerShape(10.dp))
                                                 } else Modifier
                                             )
-                                            .clickable { onInspectPerk(perk) }
+                                            .clickable { onInspectPerk(perk, filtered) }
                                     ) {
                                         SolitairePerkArtCard(
                                             perk = perk,
@@ -756,8 +764,8 @@ internal fun SolitaireUpgradesScene(
 }
 
 /**
- * Dedicated full-screen Achievements scene with real ProgressiveBlurTopContainer
- * and unlock / category filtering.
+ * Dedicated full-screen Achievements scene with real ProgressiveBlurTopContainer,
+ * unified progress & personal records card, and custom vector trophy medallion cards.
  */
 @Composable
 internal fun SolitaireAchievementsScene(
@@ -773,7 +781,18 @@ internal fun SolitaireAchievementsScene(
     var selectedFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
     var selectedCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("全部") }
 
+    val totalCount = SolitaireAchievementCatalog.size
     val achievedCount = SolitaireAchievementCatalog.count { it.id in meta.unlockedAchievements }
+    val earnedXp = remember(meta.unlockedAchievements) {
+        SolitaireAchievementCatalog
+            .filter { it.id in meta.unlockedAchievements }
+            .sumOf { SolitaireRoguelikeEngine.achievementRewardCoins(it.id) }
+    }
+    val totalXp = remember {
+        SolitaireAchievementCatalog.sumOf { SolitaireRoguelikeEngine.achievementRewardCoins(it.id) }
+    }
+    val completionRatio = (achievedCount.toFloat() / totalCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
     val filtered = remember(selectedFilter, selectedCat, meta.unlockedAchievements) {
         SolitaireAchievementCatalog.filter { ach ->
             val unlocked = ach.id in meta.unlockedAchievements
@@ -802,8 +821,8 @@ internal fun SolitaireAchievementsScene(
                 modifier = Modifier
                     .fillMaxWidth()
                     .stableStatusBarsPadding()
-                    .padding(top = 16.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(top = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -812,7 +831,10 @@ internal fun SolitaireAchievementsScene(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onBack)
                         Text("成就徽章", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
                     }
@@ -823,15 +845,15 @@ internal fun SolitaireAchievementsScene(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "已达成 $achievedCount/${SolitaireAchievementCatalog.size}",
-                            fontSize = 12.sp,
+                            text = "$achievedCount / $totalCount",
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = SolitaireGlowYellow
                         )
                     }
                 }
 
-                // Category filter row
+                // Single-row category filter strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -846,38 +868,12 @@ internal fun SolitaireAchievementsScene(
                                 .clip(CircleShape)
                                 .background(if (active) SolitaireGlowYellow else Color.Black.copy(alpha = 0.24f))
                                 .clickable { selectedCat = cat }
-                                .padding(horizontal = 11.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = cat,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.88f)
-                            )
-                        }
-                    }
-                }
-
-                // Unlock state filter row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    filters.forEach { f ->
-                        val active = selectedFilter == f
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) Color.White else Color.White.copy(alpha = 0.16f))
-                                .clickable { selectedFilter = f }
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = f,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.88f)
                             )
                         }
@@ -891,24 +887,84 @@ internal fun SolitaireAchievementsScene(
                 .fillMaxSize()
                 .verticalScroll(listScroll)
                 .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Spacer(
                 modifier = Modifier
                     .stableStatusBarsPadding()
-                    .height(136.dp)
+                    .height(114.dp)
             )
 
-            // Local personal records card filterable by mode (奇旅 / 每日 / 经典)
+            // Unified overview & personal best records card (borderless translucent dark glass)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color.Black.copy(alpha = 0.24f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Overall achievement completion & XP summary
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "徽章进度",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "${(completionRatio * 100f).toInt()}%",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SolitaireGlowYellow
+                            )
+                        }
+                        Text(
+                            text = "已获 $earnedXp / $totalXp XP",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.68f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(completionRatio)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFFF59E0B), SolitaireGlowYellow)
+                                    )
+                                )
+                        )
+                    }
+                }
+
+                // Subtle hairline divider
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(Color.White.copy(alpha = 0.08f))
+                )
+
+                // Personal best records header + segmented mode pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -916,38 +972,48 @@ internal fun SolitaireAchievementsScene(
                 ) {
                     Text(
                         text = "个人最佳纪录",
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = Color.White.copy(alpha = 0.92f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         recordModes.forEach { mode ->
                             val active = selectedRecordMode == mode
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.12f))
+                                    .background(if (active) SolitaireGlowYellow else Color.Transparent)
                                     .clickable { selectedRecordMode = mode }
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
                             ) {
                                 Text(
                                     text = mode,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.85f)
+                                    color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.78f)
                                 )
                             }
                         }
                     }
                 }
+
+                // Clean 3-column stat strip with vertical hairlines
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     when (selectedRecordMode) {
                         "奇旅" -> {
                             RecordStatTile("最高关卡", "第 ${meta.bestStage} 关", Modifier.weight(1f))
+                            RecordStatDivider()
                             RecordStatTile("单轮最高", SolitaireRoguelikeEngine.formatScore(meta.bestSingleScore), Modifier.weight(1f))
+                            RecordStatDivider()
                             RecordStatTile("最长牌链", "${meta.bestChainLength} 连", Modifier.weight(1f))
                         }
                         "每日" -> {
@@ -957,7 +1023,9 @@ internal fun SolitaireAchievementsScene(
                                 meta.dailyHistory.maxOfOrNull { it.stage } ?: 0
                             )
                             RecordStatTile("最高分", SolitaireRoguelikeEngine.formatScore(meta.dailyBestScore), Modifier.weight(1f))
+                            RecordStatDivider()
                             RecordStatTile("最高关卡", if (dailyBestStage > 0) "第 $dailyBestStage 关" else "—", Modifier.weight(1f))
+                            RecordStatDivider()
                             RecordStatTile("连续打卡", "${meta.dailyStreak} 天", Modifier.weight(1f))
                         }
                         else -> {
@@ -966,8 +1034,62 @@ internal fun SolitaireAchievementsScene(
                             } else "—"
                             val bestMoves = if (classicStats.fewestMoves > 0) "${classicStats.fewestMoves} 步" else "—"
                             RecordStatTile("总胜场", "${classicStats.wins} 胜", Modifier.weight(1f))
+                            RecordStatDivider()
                             RecordStatTile("最短用时", bestTime, Modifier.weight(1f))
+                            RecordStatDivider()
                             RecordStatTile("最少步数", bestMoves, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // Section header + inline unlock-state segmented filter
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (selectedCat == "全部") "徽章列表" else "${selectedCat}徽章",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${filtered.size} 项",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.56f)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    filters.forEach { f ->
+                        val active = selectedFilter == f
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color.White else Color.Transparent)
+                                .clickable { selectedFilter = f }
+                                .padding(horizontal = 10.dp, vertical = 3.5.dp)
+                        ) {
+                            Text(
+                                text = f,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.78f)
+                            )
                         }
                     }
                 }
@@ -977,182 +1099,42 @@ internal fun SolitaireAchievementsScene(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 64.dp),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.18f))
+                        .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (selectedFilter == "已解锁") "该分类暂无已解锁成就" else "该分类成就已全部达成！",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.82f)
+                        color = Color.White.copy(alpha = 0.78f)
                     )
                 }
             } else {
-                filtered.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { ach ->
-                            val unlocked = ach.id in meta.unlockedAchievements
-                            val reward = SolitaireRoguelikeEngine.achievementRewardCoins(ach.id)
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 162.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (unlocked) Color(0xD81B222A) else Color.Black.copy(alpha = 0.24f))
-                                    .border(
-                                        width = if (unlocked) 1.3.dp else 0.8.dp,
-                                        color = if (unlocked) SolitaireGlowYellow.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                // Top emblem + category tag
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(if (unlocked) SolitaireGlowYellow.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.12f))
-                                            .border(
-                                                width = 1.dp,
-                                                color = if (unlocked) SolitaireGlowYellow.copy(alpha = 0.55f) else Color.Transparent,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (unlocked) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(20.dp))
-                                        } else {
-                                            Text(
-                                                text = ach.category.take(1),
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White.copy(alpha = 0.62f)
-                                            )
-                                        }
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .clip(CircleShape)
-                                            .background(if (unlocked) SolitaireGlowYellow.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.12f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = ach.category,
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (unlocked) SolitaireGlowYellow else Color.White.copy(alpha = 0.65f)
-                                        )
-                                    }
-                                }
-
-                                // Title + desc
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = ach.title,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (unlocked) Color.White else Color.White.copy(alpha = 0.84f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = ach.desc,
-                                        fontSize = 10.sp,
-                                        lineHeight = 13.sp,
-                                        color = if (unlocked) Color.White.copy(alpha = 0.74f) else Color.White.copy(alpha = 0.56f),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                // Progress bar for trackable achievements
-                                val progressPair: Pair<Int, Int>? = when (ach.id) {
-                                    "STAGE_5" -> meta.bestStage to 5
-                                    "STAGE_10" -> meta.bestStage to 10
-                                    "CHAIN_6" -> meta.bestChainLength to 6
-                                    "CHAIN_8" -> meta.bestChainLength to 8
-                                    "CHAIN_10" -> meta.bestChainLength to 10
-                                    "SCORE_1000" -> meta.bestSingleScore.toInt() to 1000
-                                    "SCORE_3000" -> meta.bestSingleScore.toInt() to 3000
-                                    "PERKS_10" -> meta.discoveredPerks.size to 10
-                                    "PERKS_30" -> meta.discoveredPerks.size to 30
-                                    "CLASSIC_WIN_5" -> classicStats.wins to 5
-                                    else -> null
-                                }
-                                if (progressPair != null && !unlocked) {
-                                    val cur = progressPair.first.coerceIn(0, progressPair.second)
-                                    val target = progressPair.second.coerceAtLeast(1)
-                                    val frac = (cur.toFloat() / target.toFloat()).coerceIn(0f, 1f)
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(0.86f),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.14f))
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(frac)
-                                                    .height(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(SolitaireGlowYellow.copy(alpha = 0.85f))
-                                            )
-                                        }
-                                        Text(
-                                            text = "$cur / $target",
-                                            fontSize = 8.5.sp,
-                                            color = Color.White.copy(alpha = 0.56f)
-                                        )
-                                    }
-                                }
-
-                                // Bottom status + reward pill
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (unlocked) Color(0xFF10B981).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (unlocked) "已达成" else "未解锁",
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (unlocked) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.56f)
-                                        )
-                                    }
-                                    Text(
-                                        text = "+$reward XP",
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (unlocked) SolitaireGlowYellow else SolitaireGlowYellow.copy(alpha = 0.72f)
-                                    )
-                                }
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    filtered.forEach { ach ->
+                        val unlocked = ach.id in meta.unlockedAchievements
+                        val reward = SolitaireRoguelikeEngine.achievementRewardCoins(ach.id)
+                        val progressPair: Pair<Int, Int>? = when (ach.id) {
+                            "STAGE_5" -> meta.bestStage to 5
+                            "STAGE_10" -> meta.bestStage to 10
+                            "CHAIN_6" -> meta.bestChainLength to 6
+                            "CHAIN_8" -> meta.bestChainLength to 8
+                            "CHAIN_10" -> meta.bestChainLength to 10
+                            "SCORE_1000" -> meta.bestSingleScore.toInt() to 1000
+                            "SCORE_3000" -> meta.bestSingleScore.toInt() to 3000
+                            "PERKS_10" -> meta.discoveredPerks.size to 10
+                            "PERKS_30" -> meta.discoveredPerks.size to 30
+                            "CLASSIC_WIN_5" -> classicStats.wins to 5
+                            else -> null
                         }
-                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        AchievementMedalCard(
+                            ach = ach,
+                            unlocked = unlocked,
+                            rewardXp = reward,
+                            progressPair = progressPair
+                        )
                     }
                 }
             }
@@ -1166,31 +1148,478 @@ internal fun SolitaireAchievementsScene(
     }
 }
 
+private fun achievementCategoryAccent(category: String): Color = when (category) {
+    "闯关" -> Color(0xFFFACC15)
+    "连链" -> Color(0xFF34D399)
+    "高分" -> Color(0xFFFB7185)
+    "收集" -> Color(0xFFA78BFA)
+    "经济" -> Color(0xFFF59E0B)
+    "经典" -> Color(0xFF38BDF8)
+    else -> SolitaireGlowYellow
+}
+
+@Composable
+private fun AchievementMedalCard(
+    ach: SolitaireAchievementDef,
+    unlocked: Boolean,
+    rewardXp: Int,
+    progressPair: Pair<Int, Int>?
+) {
+    val accent = achievementCategoryAccent(ach.category)
+    val cardShape = RoundedCornerShape(18.dp)
+    val backgroundBrush = if (unlocked) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.16f),
+                Color(0xCC121720),
+                Color(0xC0121720)
+            )
+        )
+    } else {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color.Black.copy(alpha = 0.22f),
+                Color.Black.copy(alpha = 0.18f)
+            )
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(backgroundBrush)
+            .then(
+                if (unlocked) {
+                    Modifier.border(
+                        width = 0.8.dp,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.45f),
+                                Color.White.copy(alpha = 0.10f)
+                            )
+                        ),
+                        shape = cardShape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        // Subtle left accent bar for unlocked trophies
+        if (unlocked) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(3.dp)
+                    .height(34.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.92f))
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AchievementMedalEmblem(
+                category = ach.category,
+                accent = accent,
+                unlocked = unlocked
+            )
+
+            // Center title, category label, description, and optional progress bar
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = ach.title,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (unlocked) Color.White else Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = ach.category,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (unlocked) accent.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.42f),
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = ach.desc,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    color = if (unlocked) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.52f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (progressPair != null && !unlocked) {
+                    val cur = progressPair.first.coerceIn(0, progressPair.second)
+                    val target = progressPair.second.coerceAtLeast(1)
+                    val frac = (cur.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.5.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(frac)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.86f))
+                            )
+                        }
+                        Text(
+                            text = "$cur / $target",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.58f)
+                        )
+                    }
+                }
+            }
+
+            // Right reward & status column
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (unlocked) SolitaireGlowYellow.copy(alpha = 0.16f)
+                            else Color.White.copy(alpha = 0.06f)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "+$rewardXp XP",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (unlocked) SolitaireGlowYellow else SolitaireGlowYellow.copy(alpha = 0.58f)
+                    )
+                }
+                Text(
+                    text = if (unlocked) "已达成" else "未解锁",
+                    fontSize = 10.sp,
+                    fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Medium,
+                    color = if (unlocked) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.38f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Custom vector medallion for each achievement category:
+ * metallic double-ring sheen + corner check seal when unlocked;
+ * recessed etched silhouette when locked.
+ */
+@Composable
+private fun AchievementMedalEmblem(
+    category: String,
+    accent: Color,
+    unlocked: Boolean
+) {
+    Box(
+        modifier = Modifier.size(50.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = minOf(w, h) / 2f
+
+            // Outer medallion disc
+            if (unlocked) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.30f),
+                            accent.copy(alpha = 0.09f),
+                            Color(0xFF10151E).copy(alpha = 0.72f)
+                        ),
+                        center = Offset(cx, cy * 0.85f),
+                        radius = r * 1.15f
+                    ),
+                    radius = r - 1.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+                // Metallic outer ring
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.92f),
+                            accent.copy(alpha = 0.32f),
+                            accent.copy(alpha = 0.72f)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h)
+                    ),
+                    radius = r - 1.5.dp.toPx(),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                // Inner delicate ring
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.14f),
+                    radius = r - 5.dp.toPx(),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 0.7.dp.toPx())
+                )
+            } else {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.06f),
+                    radius = r - 1.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.14f),
+                    radius = r - 1.5.dp.toPx(),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+
+            val iconColor = if (unlocked) accent else Color.White.copy(alpha = 0.36f)
+            val strokePx = 1.9.dp.toPx()
+
+            when (category) {
+                "闯关" -> {
+                    // Royal 3-point crown
+                    val crown = Path().apply {
+                        moveTo(cx - r * 0.44f, cy + r * 0.24f)
+                        lineTo(cx - r * 0.50f, cy - r * 0.20f)
+                        lineTo(cx - r * 0.20f, cy + r * 0.02f)
+                        lineTo(cx, cy - r * 0.34f)
+                        lineTo(cx + r * 0.20f, cy + r * 0.02f)
+                        lineTo(cx + r * 0.50f, cy - r * 0.20f)
+                        lineTo(cx + r * 0.44f, cy + r * 0.24f)
+                        close()
+                    }
+                    if (unlocked) {
+                        drawPath(crown, color = iconColor.copy(alpha = 0.24f))
+                    }
+                    drawPath(
+                        crown,
+                        color = iconColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(cx - r * 0.40f, cy + r * 0.38f),
+                        end = Offset(cx + r * 0.40f, cy + r * 0.38f),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+                "连链" -> {
+                    // Interlocking twin diamond links
+                    val leftDiamond = Path().apply {
+                        moveTo(cx - r * 0.16f, cy - r * 0.34f)
+                        lineTo(cx + r * 0.14f, cy)
+                        lineTo(cx - r * 0.16f, cy + r * 0.34f)
+                        lineTo(cx - r * 0.46f, cy)
+                        close()
+                    }
+                    val rightDiamond = Path().apply {
+                        moveTo(cx + r * 0.16f, cy - r * 0.34f)
+                        lineTo(cx + r * 0.46f, cy)
+                        lineTo(cx + r * 0.16f, cy + r * 0.34f)
+                        lineTo(cx - r * 0.14f, cy)
+                        close()
+                    }
+                    if (unlocked) {
+                        drawPath(leftDiamond, color = iconColor.copy(alpha = 0.16f))
+                        drawPath(rightDiamond, color = iconColor.copy(alpha = 0.16f))
+                    }
+                    drawPath(leftDiamond, color = iconColor, style = Stroke(width = strokePx, join = StrokeJoin.Round))
+                    drawPath(rightDiamond, color = iconColor, style = Stroke(width = strokePx, join = StrokeJoin.Round))
+                }
+                "高分" -> {
+                    // Radiant 4-point starburst
+                    val star = Path().apply {
+                        moveTo(cx, cy - r * 0.48f)
+                        quadraticTo(cx + r * 0.08f, cy - r * 0.08f, cx + r * 0.48f, cy)
+                        quadraticTo(cx + r * 0.08f, cy + r * 0.08f, cx, cy + r * 0.48f)
+                        quadraticTo(cx - r * 0.08f, cy + r * 0.08f, cx - r * 0.48f, cy)
+                        quadraticTo(cx - r * 0.08f, cy - r * 0.08f, cx, cy - r * 0.48f)
+                        close()
+                    }
+                    if (unlocked) {
+                        drawPath(star, color = iconColor.copy(alpha = 0.28f))
+                    }
+                    drawPath(star, color = iconColor, style = Stroke(width = strokePx, join = StrokeJoin.Round))
+                }
+                "收集" -> {
+                    // Stacked playing cards emblem
+                    val backCardTopLeft = Offset(cx - r * 0.38f, cy - r * 0.34f)
+                    val frontCardTopLeft = Offset(cx - r * 0.18f, cy - r * 0.22f)
+                    val cardSize = Size(r * 0.56f, r * 0.72f)
+                    val cr = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    drawRoundRect(
+                        color = iconColor.copy(alpha = if (unlocked) 0.55f else 0.28f),
+                        topLeft = backCardTopLeft,
+                        size = cardSize,
+                        cornerRadius = cr,
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+                    if (unlocked) {
+                        drawRoundRect(
+                            color = iconColor.copy(alpha = 0.22f),
+                            topLeft = frontCardTopLeft,
+                            size = cardSize,
+                            cornerRadius = cr
+                        )
+                    }
+                    drawRoundRect(
+                        color = iconColor,
+                        topLeft = frontCardTopLeft,
+                        size = cardSize,
+                        cornerRadius = cr,
+                        style = Stroke(width = strokePx)
+                    )
+                    // Small diamond pip inside front card
+                    val px = frontCardTopLeft.x + cardSize.width / 2f
+                    val py = frontCardTopLeft.y + cardSize.height / 2f
+                    val pip = Path().apply {
+                        moveTo(px, py - r * 0.13f)
+                        lineTo(px + r * 0.10f, py)
+                        lineTo(px, py + r * 0.13f)
+                        lineTo(px - r * 0.10f, py)
+                        close()
+                    }
+                    drawPath(pip, color = iconColor)
+                }
+                "经济" -> {
+                    // Embossed royal coin
+                    drawCircle(
+                        color = if (unlocked) iconColor.copy(alpha = 0.22f) else Color.Transparent,
+                        radius = r * 0.42f,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = iconColor,
+                        radius = r * 0.42f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = strokePx)
+                    )
+                    val innerGem = Path().apply {
+                        moveTo(cx, cy - r * 0.20f)
+                        lineTo(cx + r * 0.16f, cy)
+                        lineTo(cx, cy + r * 0.20f)
+                        lineTo(cx - r * 0.16f, cy)
+                        close()
+                    }
+                    drawPath(innerGem, color = iconColor)
+                }
+                else -> {
+                    // Classic spade crest
+                    val spade = Path().apply {
+                        moveTo(cx, cy - r * 0.44f)
+                        cubicTo(
+                            cx + r * 0.48f, cy - r * 0.04f,
+                            cx + r * 0.42f, cy + r * 0.30f,
+                            cx + r * 0.08f, cy + r * 0.16f
+                        )
+                        lineTo(cx + r * 0.18f, cy + r * 0.42f)
+                        lineTo(cx - r * 0.18f, cy + r * 0.42f)
+                        lineTo(cx - r * 0.08f, cy + r * 0.16f)
+                        cubicTo(
+                            cx - r * 0.42f, cy + r * 0.30f,
+                            cx - r * 0.48f, cy - r * 0.04f,
+                            cx, cy - r * 0.44f
+                        )
+                        close()
+                    }
+                    if (unlocked) {
+                        drawPath(spade, color = iconColor.copy(alpha = 0.28f))
+                    }
+                    drawPath(spade, color = iconColor, style = Stroke(width = strokePx, join = StrokeJoin.Round))
+                }
+            }
+        }
+
+        // Tiny emerald check seal on unlocked medallions
+        if (unlocked) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF10B981))
+                    .border(1.4.dp, Color(0xFF0E131B), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun RecordStatTile(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             text = value,
-            fontSize = 13.sp,
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.Black,
             color = SolitaireGlowYellow,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.72f),
+            color = Color.White.copy(alpha = 0.65f),
             maxLines = 1
         )
     }
+}
+
+@Composable
+private fun RecordStatDivider() {
+    Box(
+        modifier = Modifier
+            .width(0.6.dp)
+            .height(26.dp)
+            .background(Color.White.copy(alpha = 0.10f))
+    )
 }
 
 
@@ -1285,311 +1714,51 @@ internal fun SolitaireDeckViewerDialog(
     run: SolitaireRoguelikeEngine.RunState,
     onDismiss: () -> Unit
 ) {
-    val lockedCardIds = remember(run.tableau, run.lockedColumnIndex, run.kingChallenge, run.extraKingChallenges) {
-        if (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN) &&
-            run.lockedColumnIndex in run.tableau.indices
-        ) {
-            run.tableau[run.lockedColumnIndex].map { it.id }.toSet()
-        } else emptySet()
-    }
-    val allEntries = remember(run.stock, run.waste, run.holdCards, run.tableau, lockedCardIds) {
-        buildList {
-            run.stock.forEach { add(it to "牌库") }
-            run.waste.forEach { add(it to "废牌") }
-            run.holdCards.forEach { add(it to "暂存") }
-            run.tableau.forEachIndexed { colIdx, col ->
-                col.forEach { card ->
-                    add(card to if (card.id in lockedCardIds) "锁${colIdx + 1}" else "列${colIdx + 1}")
-                }
+    val allCards = remember(run.phase, run.masterDeck, run.stock, run.waste, run.holdCards, run.tableau) {
+        if (run.phase == SolitaireRoguelikeEngine.Phase.SHOP) {
+            run.masterDeck
+        } else {
+            buildList {
+                addAll(run.stock)
+                addAll(run.waste)
+                addAll(run.holdCards)
+                run.tableau.forEach { addAll(it) }
             }
         }
     }
-    val redCount = allEntries.count { it.first.isRed }
-    val blackCount = (allEntries.size - redCount).coerceAtLeast(0)
-    val redRatio = if (allEntries.isEmpty()) 0.5f else (redCount.toFloat() / allEntries.size.toFloat()).coerceIn(0f, 1f)
-    val suitCounts = remember(allEntries) {
-        SolitaireRoguelikeEngine.Suit.entries.associateWith { suit -> allEntries.count { it.first.suit == suit } }
-    }
-    val totemCount = allEntries.count { it.first.totem != null }
-    val coatingCount = allEntries.count { it.first.coating != null }
-    val modifiedCount = allEntries.count { it.first.colorFlipped || it.first.wild }
-    val rankCounts = remember(allEntries) {
-        (1..13).associateWith { r -> allEntries.count { it.first.rank == r } }
-    }
-    val hasCardLevelBossRestriction = run.activeChallenges.any {
-        it in setOf(
-            SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT,
-            SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT,
-            SolitaireRoguelikeEngine.KingChallenge.LOCKED_COLUMN,
-            SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE
-        )
-    }
-    val bossRestrictedCount = allEntries.count { (card, _) ->
-        (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT) && card.isRed) ||
-            (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT) && !card.isRed) ||
-            (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.SHADOW_TABLE) && !card.faceUp) ||
-            card.id in lockedCardIds
-    }
-    var deckFilter by remember { mutableStateOf("ALL") }
     var inspectedCardInfo by remember { mutableStateOf<SolitaireRoguelikeEngine.CardInspectionInfo?>(null) }
-    val forgedCount = allEntries.count { (run.rankBonusChips[it.first.rank] ?: 0) > 0 }
-    val suitOrder = listOf(
-        SolitaireRoguelikeEngine.Suit.SPADES,
-        SolitaireRoguelikeEngine.Suit.HEARTS,
-        SolitaireRoguelikeEngine.Suit.CLUBS,
-        SolitaireRoguelikeEngine.Suit.DIAMONDS
-    )
+    val subtitleText = if (run.phase == SolitaireRoguelikeEngine.Phase.SHOP) {
+        "共 ${allCards.size} 张 · 轻点卡牌查看详情"
+    } else {
+        buildString {
+            append("共 ${allCards.size} 张 · 牌库 ${run.stock.size} · 废牌 ${run.waste.size} · 牌桌 ${run.tableau.sumOf { it.size }}")
+            if (run.holdCards.isNotEmpty()) append(" · 暂存 ${run.holdCards.size}")
+        }
+    }
+
     SolitaireFullScreenOverlay(
-        title = "牌组检查器",
-        subtitle = "共 ${allEntries.size} 张 · 牌库 ${run.stock.size} · 废牌 ${run.waste.size} · 牌桌 ${run.tableau.sumOf { it.size }} · 暂存 ${run.holdCards.size}",
+        title = "牌组",
+        subtitle = subtitleText,
         onDismiss = onDismiss,
         bottomBar = {
             SolitaireOverlayPillButton(text = "知道了", primary = false, onClick = onDismiss)
         }
     ) {
-        // 13-rank distribution heat strip (A..K)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            val maxRankCnt = (rankCounts.values.maxOrNull() ?: 4).coerceAtLeast(4)
-            for (r in 1..13) {
-                val cnt = rankCounts[r] ?: 0
-                val rankText = when (r) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> "$r" }
-                val heat = (cnt.toFloat() / maxRankCnt.toFloat()).coerceIn(0f, 1f)
-                val cellBg = when {
-                    cnt == 0 -> Color.White.copy(alpha = 0.03f)
-                    cnt >= 6 -> Color(0xFFF59E0B).copy(alpha = 0.28f + 0.32f * heat)
-                    else -> Color(0xFF14B8A6).copy(alpha = 0.16f + 0.24f * heat)
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(cellBg)
-                        .padding(vertical = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = rankText,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (cnt == 0) Color.White.copy(alpha = 0.32f) else Color.White,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "$cnt",
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (cnt >= 6) SolitaireGlowYellow else if (cnt == 0) Color.White.copy(alpha = 0.28f) else Color(0xFF5EEAD4),
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        if (totemCount > 0 || coatingCount > 0 || modifiedCount > 0 || hasCardLevelBossRestriction) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (totemCount > 0) {
-                    DeckStatBadge(label = "图腾牌", value = "$totemCount", color = Color(0xFFC084FC))
-                }
-                if (coatingCount > 0) {
-                    DeckStatBadge(label = "镀层牌", value = "$coatingCount", color = Color(0xFF38BDF8))
-                }
-                if (modifiedCount > 0) {
-                    DeckStatBadge(label = "改装牌", value = "$modifiedCount", color = Color(0xFF34D399))
-                }
-                if (hasCardLevelBossRestriction) {
-                    DeckStatBadge(label = "Boss受限", value = "$bossRestrictedCount", color = Color(0xFFF87171))
-                }
-            }
-        }
-
-        if (run.rankBonusChips.isNotEmpty()) {
-            val forgedSummary = run.rankBonusChips.entries
-                .sortedBy { it.key }
-                .joinToString(" · ") { (rk, bonus) ->
-                    val lbl = when (rk) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> rk.toString() }
-                    "$lbl+$bonus"
-                }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFF59E0B).copy(alpha = 0.16f))
-                    .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.40f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = "▲ 永久锻造底分：$forgedSummary",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SolitaireGlowYellow
-                )
-            }
-        }
-
-        // Quick filter chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val filterOptions = listOf(
-                "ALL" to "全部",
-                "SPADES" to "♠黑桃",
-                "HEARTS" to "♥红桃",
-                "CLUBS" to "♣梅花",
-                "DIAMONDS" to "♦方块",
-                "TOTEM" to "图腾($totemCount)",
-                "FORGED" to "已锻造($forgedCount)"
-            )
-            filterOptions.forEach { (key, label) ->
-                val active = deckFilter == key
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.10f))
-                        .clickable { deckFilter = key }
-                        .padding(horizontal = 11.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (active) Color(0xFF141824) else Color.White.copy(alpha = 0.88f)
-                    )
-                }
-            }
-        }
-
-        if (run.activeChallenges.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFDC2626).copy(alpha = 0.22f))
-                    .border(1.dp, Color(0xFFF87171).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                run.activeChallenges.forEach { challenge ->
-                    Text(
-                        text = "当前国王限制「${challenge.title}」：${challenge.desc}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFFECACA)
-                    )
-                }
-            }
-        }
-
-        // Scrollable Red/Black Telemetry + Card Grid
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(top = 2.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(top = 6.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "红牌 $redCount · 黑牌 $blackCount",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("♠${suitCounts[SolitaireRoguelikeEngine.Suit.SPADES] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
-                        Text("♥${suitCounts[SolitaireRoguelikeEngine.Suit.HEARTS] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B7A))
-                        Text("♣${suitCounts[SolitaireRoguelikeEngine.Suit.CLUBS] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
-                        Text("♦${suitCounts[SolitaireRoguelikeEngine.Suit.DIAMONDS] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B7A))
-                    }
+            SolitaireDeckStackBrowser(
+                run = run,
+                cards = allCards,
+                onCardClick = { card ->
+                    inspectedCardInfo = SolitaireRoguelikeEngine.inspectCardBreakdown(run, card)
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color.White.copy(alpha = 0.18f))
-                ) {
-                    if (redRatio > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(redRatio)
-                                .fillMaxHeight()
-                                .background(Color(0xFFEF4444))
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .width(1.5.dp)
-                            .fillMaxHeight()
-                            .background(Color.White.copy(alpha = 0.85f))
-                    )
-                }
-            }
-
-            val filteredCards = allEntries
-                .map { it.first }
-                .filter { card ->
-                    when (deckFilter) {
-                        "SPADES" -> card.suit == SolitaireRoguelikeEngine.Suit.SPADES && !card.wild
-                        "HEARTS" -> card.suit == SolitaireRoguelikeEngine.Suit.HEARTS && !card.wild
-                        "CLUBS" -> card.suit == SolitaireRoguelikeEngine.Suit.CLUBS && !card.wild
-                        "DIAMONDS" -> card.suit == SolitaireRoguelikeEngine.Suit.DIAMONDS && !card.wild
-                        "TOTEM" -> card.totem != null
-                        "FORGED" -> (run.rankBonusChips[card.rank] ?: 0) > 0
-                        else -> true
-                    }
-                }
-            if (filteredCards.isEmpty() && deckFilter != "ALL") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "当前筛选条件下暂无卡牌",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.60f)
-                    )
-                }
-            } else {
-                SolitaireDeckStackBrowser(
-                    run = run,
-                    cards = filteredCards,
-                    onCardClick = { card ->
-                        inspectedCardInfo = SolitaireRoguelikeEngine.inspectCardBreakdown(run, card)
-                    }
-                )
-            }
+            )
         }
     }
     inspectedCardInfo?.let { info ->
@@ -1597,22 +1766,6 @@ internal fun SolitaireDeckViewerDialog(
             info = info,
             onDismiss = { inspectedCardInfo = null }
         )
-    }
-}
-
-@Composable
-private fun DeckStatBadge(label: String, value: String, color: Color) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.12f))
-            .border(0.8.dp, color.copy(alpha = 0.35f), CircleShape)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false)
-        Text(value, fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = color, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1653,11 +1806,8 @@ internal fun SolitaireDeckStackBrowser(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0B0F17))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (columns.isNotEmpty()) {
             Row(

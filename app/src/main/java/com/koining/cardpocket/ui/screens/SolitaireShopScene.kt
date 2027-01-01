@@ -143,7 +143,6 @@ internal fun SolitaireShopScene(
 
     val density = LocalDensity.current
     val slotsFull = run.perks.size >= run.maxPerkSlots
-    val nextLockCost = SolitaireRoguelikeEngine.lockCostFor(run)
     val totalHeldItems = run.items.values.sum()
 
     var draggingOffer by remember { mutableStateOf<SolitaireRoguelikeEngine.ShopOffer?>(null) }
@@ -1029,86 +1028,222 @@ internal fun SolitaireShopScene(
             )
         }
 
-        // Booster Pack 3-pick-1 Picker Dialog (restores pending paid pack after process death)
+        // Crown Blessing 3-pick-1 Full-Screen Cardless Overlay (matching SolitaireFullScreenOverlay & BoosterPackPickerDialog)
         if (run.pendingCrownBlessings.isNotEmpty()) {
+            BackHandler(enabled = true) {}
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.68f))
+                    .zIndex(115f)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xF61A1713),
+                                Color(0xFA0D1018)
+                            )
+                        )
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
                     )
-                    .zIndex(90f),
-                contentAlignment = Alignment.Center
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.90f)
-                        .shadow(16.dp, RoundedCornerShape(24.dp))
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFFF8F4EC))
-                        .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
-                        .padding(horizontal = 18.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxSize()
+                        .stableStatusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "♛ 王冠祝福 · 3 选 1",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color(0xFF1F2422)
-                    )
-                    Text(
-                        text = "击败国王奖励：任选 1 项永久局内强化",
-                        fontSize = 12.sp,
-                        color = Color(0xFF6B655D)
-                    )
-                    run.pendingCrownBlessings.forEach { blessing ->
-                        Row(
+                    // Top cardless header
+                    Column(
+                        modifier = Modifier.padding(top = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFFFFFFFF))
-                                .border(1.2.dp, Color(0xFFE5DCCB), RoundedCornerShape(16.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onChooseCrownBlessing(blessing)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(SolitaireGlowYellow.copy(alpha = 0.14f))
+                                .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.36f), CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
+                            Canvas(modifier = Modifier.size(26.dp, 20.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val crown = Path().apply {
+                                    moveTo(w * 0.10f, h * 0.80f)
+                                    lineTo(w * 0.06f, h * 0.26f)
+                                    lineTo(w * 0.32f, h * 0.52f)
+                                    lineTo(w * 0.50f, h * 0.14f)
+                                    lineTo(w * 0.68f, h * 0.52f)
+                                    lineTo(w * 0.94f, h * 0.26f)
+                                    lineTo(w * 0.90f, h * 0.80f)
+                                    close()
+                                }
+                                drawPath(crown, SolitaireGlowYellow)
+                                drawRoundRect(
+                                    color = Color(0xFFF59E0B),
+                                    topLeft = Offset(w * 0.10f, h * 0.84f),
+                                    size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.14f),
+                                    cornerRadius = CornerRadius(h * 0.07f, h * 0.07f)
+                                )
+                                drawCircle(SolitaireGlowYellow, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.09f))
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "王冠祝福",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp,
+                                color = Color.White
+                            )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1F2422))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
+                                    .clip(CircleShape)
+                                    .background(SolitaireGlowYellow.copy(alpha = 0.16f))
+                                    .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.42f), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = blessing.badge,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Black,
+                                    text = "3 选 1",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = SolitaireGlowYellow
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        }
+
+                        Text(
+                            text = "击败国王奖励 · 任选 1 项永久局内强化",
+                            fontSize = 12.5.sp,
+                            color = Color.White.copy(alpha = 0.66f)
+                        )
+                    }
+
+                    // Center 3 blessing choices floating directly on the dark overlay
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        run.pendingCrownBlessings.forEachIndexed { idx, blessing ->
+                            val accent = when (blessing) {
+                                SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HOLD -> Color(0xFF38BDF8)
+                                SolitaireRoguelikeEngine.CrownBlessing.ROYAL_POCKET -> Color(0xFF34D399)
+                                SolitaireRoguelikeEngine.CrownBlessing.EXTRA_DROP -> Color(0xFF60A5FA)
+                                SolitaireRoguelikeEngine.CrownBlessing.EXTRA_HAND -> Color(0xFFC084FC)
+                                SolitaireRoguelikeEngine.CrownBlessing.ROYAL_STIPEND -> SolitaireGlowYellow
+                                SolitaireRoguelikeEngine.CrownBlessing.THRIFT_SHOP -> Color(0xFFFB923C)
+                                SolitaireRoguelikeEngine.CrownBlessing.CROWN_FORGE -> Color(0xFFF472B6)
+                            }
+                            val popAnim = remember(blessing, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
+                            LaunchedEffect(blessing, reduceMotion) {
+                                if (reduceMotion) {
+                                    popAnim.snapTo(1f)
+                                } else {
+                                    delay(idx * if (fastMode) 35L else 65L)
+                                    popAnim.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 420f))
+                                }
+                            }
+                            val cardInteraction = remember(blessing) { MutableInteractionSource() }
+                            val isPressed by cardInteraction.collectIsPressedAsState()
+                            val pressScale by animateFloatAsState(
+                                targetValue = if (isPressed && !reduceMotion) 0.97f else 1f,
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 560f),
+                                label = "crownBlessingScale"
+                            )
+                            val cardShape = RoundedCornerShape(18.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        val p = popAnim.value
+                                        alpha = p.coerceIn(0f, 1f)
+                                        val s = (0.90f + 0.10f * p) * pressScale
+                                        scaleX = s
+                                        scaleY = s
+                                        translationY = (1f - p) * 24f
+                                    }
+                                    .clip(cardShape)
+                                    .background(
+                                        if (isPressed) Color.White.copy(alpha = 0.13f)
+                                        else Color.White.copy(alpha = 0.07f)
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isPressed) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
+                                        shape = cardShape
+                                    )
+                                    .clickable(
+                                        interactionSource = cardInteraction,
+                                        indication = null
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onChooseCrownBlessing(blessing)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(58.dp)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(accent.copy(alpha = 0.16f))
+                                        .border(1.dp, accent.copy(alpha = 0.44f), RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = blessing.badge,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = accent
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = blessing.title,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = blessing.desc,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        color = Color.White.copy(alpha = 0.70f)
+                                    )
+                                }
                                 Text(
-                                    text = blessing.title,
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1F2422)
-                                )
-                                Text(
-                                    text = blessing.desc,
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFF57534E)
+                                    text = "›",
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPressed) accent else Color.White.copy(alpha = 0.36f)
                                 )
                             }
                         }
                     }
+
+                    // Subtle bottom hint matching full-screen overlay balance
+                    Text(
+                        text = "轻点任意一项立即生效",
+                        fontSize = 11.5.sp,
+                        color = Color.White.copy(alpha = 0.44f),
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
                 }
             }
         }
@@ -1126,7 +1261,7 @@ internal fun SolitaireShopScene(
                 reduceMotion = reduceMotion,
                 onPick = { choice ->
                     if (packActionHandled) return@BoosterPackPickerDialog
-                    val claimed = SolitaireRoguelikeEngine.claimBoosterChoice(run, choice)
+                    val claimed = if (run.pendingPackChoices.isNotEmpty()) SolitaireRoguelikeEngine.claimBoosterChoice(run, choice) else null
                     if (claimed != null) {
                         packActionHandled = true
                         activePackType = null
@@ -1139,6 +1274,7 @@ internal fun SolitaireShopScene(
                 onSkip = {
                     if (packActionHandled) return@BoosterPackPickerDialog
                     packActionHandled = true
+                    if (run.pendingPackChoices.isEmpty()) return@BoosterPackPickerDialog
                     val skipped = SolitaireRoguelikeEngine.skipBoosterPack(run, openPackType)
                     activePackType = null
                     activePackChoices = emptyList()
@@ -1780,6 +1916,7 @@ private fun SolitaireShopTotemAttachOverlay(
         return bestId
     }
 
+    BackHandler(onBack = onDismiss)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2140,6 +2277,8 @@ private fun SolitaireShopDropZone(
     val sellRefund = draggingOwnedPerk?.let { (it.cost / 2).coerceAtLeast(2) } ?: 0
     val blockedByExtraSlot = draggingOwnedPerk == SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT &&
         run.perks.size > (run.maxPerkSlots - 1).coerceAtLeast(1)
+    val blockedByExtraHold = draggingOwnedPerk == SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL &&
+        run.holdCards.size > (run.maxHoldSlots - 1).coerceAtLeast(0)
     val specialCost = when (draggingSpecialCell) {
         is ShopGridCell.BoosterPack -> draggingSpecialCell.cost
         is ShopGridCell.PointCard -> draggingSpecialCell.offer.cost
@@ -2153,7 +2292,7 @@ private fun SolitaireShopDropZone(
             slotsFull && SolitaireRoguelikeEngine.PerkId.entries.none { SolitaireRoguelikeEngine.isPowerCard(it) && it !in run.allPerks })
     val blockedNoPerksForDup = draggingSpecialCell is ShopGridCell.Duplicator && run.perks.isEmpty()
     val insufficientCoin = (draggingOffer != null || draggingSpecialCell != null) && run.coins < activeBuyCost
-    val canExecute = if (isSellMode) !blockedByExtraSlot else (!alreadyOwned && !blockedBySlot && !blockedNoPerksForDup && !insufficientCoin)
+    val canExecute = if (isSellMode) (!blockedByExtraSlot && !blockedByExtraHold) else (!alreadyOwned && !blockedBySlot && !blockedNoPerksForDup && !insufficientCoin)
 
     val idleDashColor = remember(themeAccentBase) {
         lerp(themeAccentBase, Color.Black, 0.52f).copy(alpha = 0.85f)
@@ -2176,6 +2315,7 @@ private fun SolitaireShopDropZone(
     val zoneText = when {
         !isDragging -> "拖到此处购买或出售"
         blockedByExtraSlot -> "请先腾出槽位后再出售扩容腰包"
+        blockedByExtraHold -> "请先取出暂存格中的牌后再出售"
         isSellMode -> if (isHoveringDropZone) "松手立即出售 · +$sellRefund 金币" else "拖入此处出售 · +$sellRefund 金币"
         alreadyOwned -> "已拥有该技能卡"
         blockedBySlot -> "技能卡槽已满（${run.perks.size}/${run.maxPerkSlots}）"
@@ -2254,44 +2394,45 @@ private fun SolitaireShopBottomHandPreview(
         SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP,
         SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN
     )
+    val cardShape = RoundedCornerShape(6.dp)
+    val tabShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = Alignment.Top
     ) {
-        // Left: Held active cards & totems (×N preserved for duplicate stacks)
+        // Left: Held active cards & totems (top-aligned with right Switchers)
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.Top
         ) {
             if (heldHandItems.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .size(width = 34.dp, height = 44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.14f))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp)),
+                        .size(width = 36.dp, height = 46.dp)
+                        .clip(cardShape)
+                        .background(Color.Black.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("—", fontSize = 11.sp, color = Color.White.copy(alpha = 0.42f))
+                    Text("—", fontSize = 12.sp, color = Color.White.copy(alpha = 0.24f))
                 }
             } else {
                 heldHandItems.forEach { (item, count) ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 34.dp, height = 44.dp)
-                                .shadow(2.dp, RoundedCornerShape(6.dp))
-                                .clip(RoundedCornerShape(6.dp))
+                                .size(width = 36.dp, height = 46.dp)
+                                .shadow(2.dp, cardShape)
+                                .clip(cardShape)
                                 .background(Color.White)
-                                .border(0.8.dp, Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
+                                .border(0.7.dp, Color.Black.copy(alpha = 0.08f), cardShape)
                         ) {
                             SolitaireActiveCardFaceCanvas(
                                 item = item,
@@ -2299,12 +2440,22 @@ private fun SolitaireShopBottomHandPreview(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        Text(
-                            text = "×$count",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .height(16.dp)
+                                .clip(tabShape)
+                                .background(Color.Black.copy(alpha = 0.30f))
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "×$count",
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White.copy(alpha = 0.90f)
+                            )
+                        }
                     }
                 }
             }
@@ -2315,58 +2466,90 @@ private fun SolitaireShopBottomHandPreview(
         // Right: 3 Switcher mini-decks mirroring gameplay table bottom-right
         Row(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.Top
         ) {
             switchers.forEach { action ->
                 val freeStock = run.items[action] ?: 0
+                val hasFreeCard = freeStock > 0
                 val coinCost = SolitaireRoguelikeEngine.switcherCoinCost(run, action)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     Box(
-                        modifier = Modifier.size(width = 34.dp, height = 46.dp)
+                        modifier = Modifier.size(width = 36.dp, height = 46.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .offset(y = 2.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFE2E8F0))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .shadow(2.dp, RoundedCornerShape(6.dp))
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White)
-                                .border(0.8.dp, Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
-                        ) {
-                            SolitaireActiveCardFaceCanvas(
-                                item = action,
-                                enabled = true,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        if (hasFreeCard) {
+                            if (freeStock > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .offset(y = 2.dp)
+                                        .clip(cardShape)
+                                        .background(Color(0xFFE2E8F0))
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shadow(2.dp, cardShape)
+                                    .clip(cardShape)
+                                    .background(Color.White)
+                                    .border(0.7.dp, Color.Black.copy(alpha = 0.08f), cardShape)
+                            ) {
+                                SolitaireActiveCardFaceCanvas(
+                                    item = action,
+                                    enabled = true,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(cardShape)
+                                    .background(Color.Black.copy(alpha = 0.24f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SolitaireActiveCardFaceCanvas(
+                                    item = action,
+                                    enabled = false,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
-                    if (freeStock > 0) {
-                        Text(
-                            text = "×$freeStock",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF86EFAC)
-                        )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            SolitaireCoinIcon(size = 10.dp)
+                    Row(
+                        modifier = Modifier
+                            .height(16.dp)
+                            .clip(tabShape)
+                            .background(Color.Black.copy(alpha = if (hasFreeCard) 0.36f else 0.28f))
+                            .padding(horizontal = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (hasFreeCard) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF4ADE80))
+                            )
+                            Text(
+                                text = "免$freeStock",
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF86EFAC)
+                            )
+                        } else {
+                            SolitaireCoinIcon(size = 9.5.dp)
                             Text(
                                 text = "$coinCost",
                                 fontSize = 9.sp,
+                                lineHeight = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFFDE047)
+                                color = Color.White.copy(alpha = 0.88f)
                             )
                         }
                     }

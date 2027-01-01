@@ -87,6 +87,7 @@ internal fun SolitaireLobbyScene(
     onDaily: () -> Unit,
     onOpenSolidex: () -> Unit,
     onOpenCollection: () -> Unit = onOpenSolidex,
+    hasUnseenCollection: Boolean = false,
     onOpenUpgrades: () -> Unit,
     onOpenAchievements: () -> Unit,
     onOpenTheme: () -> Unit,
@@ -305,15 +306,13 @@ internal fun SolitaireLobbyScene(
                     )
 
                     // Collection (Solidex + Deck/Item collection)
-                    val totalPerks = SolitaireRoguelikeEngine.PerkId.entries.size
-                    val hasUndiscovered = meta.discoveredPerks.size < totalPerks
                     Box {
                         LobbyDockCircleButton(
                             icon = Icons.AutoMirrored.Filled.MenuBook,
                             desc = "图鉴收藏",
                             onClick = onOpenCollection
                         )
-                        if (hasUndiscovered && meta.discoveredPerks.isNotEmpty()) {
+                        if (hasUnseenCollection) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -451,33 +450,52 @@ internal fun SolitaireLobbyScene(
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
-                    LobbySettingsSheetRow(
-                        icon = if (bgmMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
-                        title = "音乐与音效",
-                        subtitle = if (bgmMuted) "背景音乐已静音 · 点击调整音量与曲目" else "调整背景音乐、音效与对局节奏",
-                        onClick = {
-                            showLobbySettings = false
-                            onOpenMusic()
-                        }
-                    )
-                    LobbySettingsSheetRow(
-                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                        title = "规则说明",
-                        subtitle = "牌链计分、图腾、商店与国王关机制速查",
-                        onClick = {
-                            showLobbySettings = false
-                            onOpenRules()
-                        }
-                    )
-                    LobbySettingsSheetRow(
-                        icon = Icons.Filled.Star,
-                        title = "成就与荣誉",
-                        subtitle = "已解锁 ${meta.unlockedAchievements.size} 项成就 · 领取皇家经验",
-                        onClick = {
-                            showLobbySettings = false
-                            onOpenAchievements()
-                        }
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.055f))
+                    ) {
+                        LobbySettingsSheetRow(
+                            icon = Icons.Filled.Palette,
+                            title = "外观主题",
+                            subtitle = "切换牌桌绒布风格与卡背配色",
+                            onClick = {
+                                showLobbySettings = false
+                                onOpenTheme()
+                            }
+                        )
+                        LobbySettingsSheetDivider()
+                        LobbySettingsSheetRow(
+                            icon = if (bgmMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
+                            title = "音乐与音效",
+                            subtitle = if (bgmMuted) "背景音乐已静音 · 点击调整音量与曲目" else "调整背景音乐、音效与对局节奏",
+                            onClick = {
+                                showLobbySettings = false
+                                onOpenMusic()
+                            }
+                        )
+                        LobbySettingsSheetDivider()
+                        LobbySettingsSheetRow(
+                            icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                            title = "规则说明",
+                            subtitle = "牌链计分、图腾、商店与国王关机制速查",
+                            onClick = {
+                                showLobbySettings = false
+                                onOpenRules()
+                            }
+                        )
+                        LobbySettingsSheetDivider()
+                        LobbySettingsSheetRow(
+                            icon = Icons.Filled.Star,
+                            title = "成就与荣誉",
+                            subtitle = "已解锁 ${meta.unlockedAchievements.size} 项成就 · 领取皇家经验",
+                            onClick = {
+                                showLobbySettings = false
+                                onOpenAchievements()
+                            }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                 }
             }
@@ -532,41 +550,53 @@ private fun LobbyDockCircleButton(
 }
 
 @Composable
+private fun LobbySettingsSheetDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 54.dp, end = 16.dp)
+            .height(0.6.dp)
+            .background(Color.White.copy(alpha = 0.08f))
+    )
+}
+
+@Composable
 private fun LobbySettingsSheetRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .background(if (pressed) Color.White.copy(alpha = 0.07f) else Color.Transparent)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f)),
+            modifier = Modifier.size(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(22.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(subtitle, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.56f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.45f),
-            modifier = Modifier.size(20.dp)
+            tint = Color.White.copy(alpha = 0.34f),
+            modifier = Modifier.size(18.dp)
         )
     }
 }

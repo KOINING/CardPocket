@@ -334,11 +334,8 @@ class SolitaireRoguelikeEngineTest {
             bestChainLength = 10,
             bestSingleHandScore = 3200.0,
             bossesDefeated = 3,
-            perks = SolitaireRoguelikeEngine.PerkId.entries.take(10),
-            shopOffers = listOf(
-                SolitaireRoguelikeEngine.ShopOffer("a", perk = SolitaireRoguelikeEngine.PerkId.RED_BOOST, cost = 4, locked = true),
-                SolitaireRoguelikeEngine.ShopOffer("b", perk = SolitaireRoguelikeEngine.PerkId.BLACK_BOOST, cost = 4, locked = true)
-            )
+            cardsBought = 6,
+            perks = SolitaireRoguelikeEngine.PerkId.entries.take(10)
         )
         val unlocked = SolitaireRoguelikeEngine.evaluateAchievements(highRun, SolitaireRoguelikeEngine.MetaProgress())
         assertTrue("FIRST_STAGE" in unlocked)
@@ -352,7 +349,7 @@ class SolitaireRoguelikeEngineTest {
         assertTrue("BOSS_3" in unlocked)
         assertTrue("PERKS_10" in unlocked)
         assertTrue("RICH_25" in unlocked)
-        assertTrue("FULL_LOCK" in unlocked)
+        assertTrue("SHOP_BUY_6" in unlocked)
 
         // Fair-start baseline: legacy numerical stat levels do not inflate newRun stats,
         // and upgradeMeta is a disabled no-op under Royal XP Rank progression.

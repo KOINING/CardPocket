@@ -34,3 +34,12 @@
 # Keep Biometric APIs
 -keep class androidx.biometric.** { *; }
 
+# Prevent R8 single-caller inlining of large Compose scene helpers into giant methods
+# (avoids R8 8.9 register/SSA optimization emitting invalid Float if-eqz/if-nez on ART).
+-keepclassmembers,allowobfuscation class com.koining.cardpocket.ui.screens.SolitaireTableSceneKt {
+    *** SolitaireTable*(...);
+    *** SolitaireTop*(...);
+}
+-keepclassmembers,allowobfuscation class com.koining.cardpocket.ui.screens.SolitaireShopSceneKt {
+    *** SolitaireShop*(...);
+}

@@ -254,8 +254,8 @@ object SolitaireRoguelikeEngine {
         LUCKY_DRAW("循环巧手", "结算后牌库为空自动回收废牌", 6, "规则"),
         START_FULL_HAND("补给空投", "每通关 1 关额外获 1 件随机道具", 8, "规则"),
         SWEET_TREAT("甜蜜重叠", "允许 A 直接叠在 A 上延长牌链", 8, "规则"),
-        EXTRA_DROP_CELL("翻牌扩容", "左侧 Deck Drop 翻牌落位格 +1（上限 3），同时展示多张翻开牌", 7, "规则"),
-        EXTRA_HOLD_CELL("暂存扩容", "右侧 HOLD 暂存格 +1（上限 3）", 7, "规则"),
+        EXTRA_DROP_CELL("翻牌扩容", "翻牌区落位格 +1（上限 3），同时展示多张翻开牌", 7, "规则"),
+        EXTRA_HOLD_CELL("暂存扩容", "暂存区槽位 +1（上限 3）", 7, "规则"),
         SWITCHER_SUPPLY("改牌补给", "每关开局免费获得 2 张随机改牌卡", 8, "规则"),
         SAME_RANK_STACK("同点叠放", "允许同点数异色牌直接叠放（如红 7 叠黑 7）", 9, "规则"),
         TWO_STEP_BRIDGE("跨阶接龙", "允许异色牌跨 2 点接龙（如黑 9 下可接红 7）", 10, "规则"),
@@ -275,7 +275,7 @@ object SolitaireRoguelikeEngine {
         VIRTUAL_ACE("幻影王牌", "每关开局生成 1 张虚拟 A，且每条计分叠额外视作包含 1 张虚拟 A 触发全部 A 点技能", 9, "复触"),
         VIRTUAL_DEAL("虚影补牌", "每关开局与每轮重发额外生成 2 张本关临时虚拟牌，轻松拉长叠牌高度", 7, "规则"),
         VIRTUAL_AMPLIFIER("虚影增幅", "每张参与计分的实体虚拟牌额外 +18 底分并使当前牌叠倍率 ×1.18", 8, "倍乘"),
-        VIRTUAL_MIRROR("虚影镜像", "每次使用切换牌（变色/+1/-1）后，生成 1 张临时虚拟百搭牌进 HOLD 槽或牌桌", 9, "规则")
+        VIRTUAL_MIRROR("虚影镜像", "每次使用切换牌（变色/+1/-1）后，生成 1 张临时虚拟百搭牌进暂存区或牌桌", 9, "规则")
     }
 
     @Serializable
@@ -337,11 +337,11 @@ object SolitaireRoguelikeEngine {
         val desc: String
     ) {
         ROYAL_POCKET("王室腰包", "槽+1", "永久增加 1 个技能卡槽"),
-        EXTRA_HOLD("黄金暗袋", "存+1", "永久增加 1 个 HOLD 暂存槽"),
-        EXTRA_DROP("翻牌暗格", "落+1", "永久增加 1 个左侧 Deck Drop 翻牌落位格（上限 3）"),
+        EXTRA_HOLD("黄金暗袋", "存+1", "永久增加 1 个暂存卡槽"),
+        EXTRA_DROP("翻牌暗格", "落+1", "永久增加 1 个翻牌落位格"),
         EXTRA_HAND("王者续命", "手+1", "每关结算次数永久 +1"),
         ROYAL_STIPEND("皇家津贴", "+4金", "今后每关过关额外 +4 金币"),
-        THRIFT_SHOP("特许商证", "折-1", "商店刷新起价永久 -1 金（最低 1）"),
+        THRIFT_SHOP("特许商证", "折-1", "商店刷新起价永久 -1 金币，最低 1 金"),
         CROWN_FORGE("宫廷锻造", "全+4", "所有 J / Q / K 永久底分 +4")
     }
 
@@ -479,7 +479,7 @@ object SolitaireRoguelikeEngine {
         val bestChain = maxOf(dailyRun?.bestChainLength ?: 0, if (sameDay) meta.dailyBestChainToday else 0)
         val bestSingle = maxOf(dailyRun?.bestSingleHandScore ?: 0.0, if (sameDay) meta.dailyBestSingleToday else 0.0)
         val stageNow = maxOf(dailyRun?.stage ?: 0, if (sameDay) meta.dailyBestStageToday else 0)
-        val perksNow = maxOf(dailyRun?.perks?.size ?: 0, if (sameDay) meta.dailyBestPerksToday else 0)
+        val perksNow = maxOf(dailyRun?.allPerks?.size ?: 0, if (sameDay) meta.dailyBestPerksToday else 0)
         val bossesNow = maxOf(dailyRun?.bossesDefeated ?: 0, if (sameDay) meta.dailyBossesToday else 0)
         val claimed = if (sameDay) meta.dailyClaimedGoalIds else emptySet()
         val pool = listOf(
@@ -1462,6 +1462,45 @@ object SolitaireRoguelikeEngine {
         }
     }
 
+    fun findAutoTargetForHold(state: RunState, holdIndex: Int): Int? {
+        if (state.phase != Phase.PLAYING) return null
+        val card = state.holdCards.getOrNull(holdIndex) ?: return null
+        // Prefer stacking onto an existing non-empty column before claiming an empty column
+        for (colIdx in state.tableau.indices) {
+            if (colIdx == state.lockedColumnIndex) continue
+            val dest = state.tableau[colIdx]
+            if (dest.isNotEmpty() && canStackOn(card, dest.last(), state.allPerks, state.activeChallenges)) {
+                return colIdx
+            }
+        }
+        for (colIdx in state.tableau.indices) {
+            if (colIdx == state.lockedColumnIndex) continue
+            val dest = state.tableau[colIdx]
+            if (dest.isEmpty() && canStackOn(card, null, state.allPerks, state.activeChallenges)) {
+                return colIdx
+            }
+        }
+        return null
+    }
+
+    fun canDropHoldCard(state: RunState, holdIndex: Int): Boolean {
+        if (state.phase != Phase.PLAYING) return false
+        if (state.dropsUsedThisTurn >= state.maxDropCells) return false
+        return holdIndex in state.holdCards.indices
+    }
+
+    fun dropHoldCard(state: RunState, holdIndex: Int): RunState? {
+        if (!canDropHoldCard(state, holdIndex)) return null
+        val card = state.holdCards[holdIndex]
+        val nextHold = state.holdCards.toMutableList().apply { removeAt(holdIndex) }
+        return state.copy(
+            holdCards = nextHold,
+            stock = if (card.isVirtual) state.stock else listOf(card.copy(faceUp = false)) + state.stock,
+            dropsUsedThisTurn = state.dropsUsedThisTurn + 1,
+            virtualCardsDiscardedTotal = state.virtualCardsDiscardedTotal + if (card.isVirtual) 1 else 0
+        )
+    }
+
     fun useItemOnCard(
         state: RunState,
         item: PowerItemType,
@@ -1512,14 +1551,14 @@ object SolitaireRoguelikeEngine {
         }
 
         if (item == PowerItemType.BURN_CARD) {
-            if (state.masterDeck.isNotEmpty() && state.masterDeck.size <= 6) return null
             return if (selection.fromWaste) {
                 val wIdx = resolveWasteIndex(state, selection) ?: return null
                 val target = state.waste[wIdx]
+                if (!target.isVirtual && state.masterDeck.isNotEmpty() && state.masterDeck.size <= 6) return null
                 val newWaste = state.waste.toMutableList().apply { removeAt(wIdx) }
                 state.copy(
                     waste = newWaste,
-                    masterDeck = state.masterDeck.filterNot { it.id == target.id },
+                    masterDeck = if (target.isVirtual) state.masterDeck else state.masterDeck.filterNot { it.id == target.id },
                     items = nextItems,
                     virtualCardsDiscardedTotal = state.virtualCardsDiscardedTotal + if (target.isVirtual) 1 else 0
                 )
@@ -1529,6 +1568,7 @@ object SolitaireRoguelikeEngine {
                 val list = state.tableau[col]
                 if (selection.startRow !in list.indices || !list[selection.startRow].faceUp) return null
                 val target = list[selection.startRow]
+                if (!target.isVirtual && state.masterDeck.isNotEmpty() && state.masterDeck.size <= 6) return null
                 val nextCol = list.toMutableList().apply { removeAt(selection.startRow) }
                 if (nextCol.isNotEmpty() && !nextCol.last().faceUp) {
                     nextCol[nextCol.lastIndex] = nextCol.last().copy(faceUp = true)
@@ -2234,58 +2274,58 @@ object SolitaireRoguelikeEngine {
                 }
             }
 
-            if (PerkId.EMPTY_COL_CHIPS in state.perks && emptyCols > 0) addStackPoints(PerkId.EMPTY_COL_CHIPS, emptyCols * 25.0)
-            if (PerkId.WASTE_CHIPS in state.perks && state.waste.size >= 5) addStackPoints(PerkId.WASTE_CHIPS, (state.waste.size / 5) * 12.0)
-            if (PerkId.STOCK_CHIPS in state.perks && state.stock.size >= 5) addStackPoints(PerkId.STOCK_CHIPS, (state.stock.size / 5) * 10.0)
-            if (PerkId.HIGH_STACK_CHIPS in state.perks && chain.size >= 5) addStackPoints(PerkId.HIGH_STACK_CHIPS, 50.0)
-            if (PerkId.LOW_RUN_CHIPS in state.perks && chain.all { it.rank <= 6 }) addStackPoints(PerkId.LOW_RUN_CHIPS, 70.0)
-            if (PerkId.HIGH_RUN_CHIPS in state.perks && chain.all { it.rank >= 8 }) addStackPoints(PerkId.HIGH_RUN_CHIPS, 70.0)
-            if (PerkId.KING_ANCHOR in state.perks && chain.first().rank == 13) addStackPoints(PerkId.KING_ANCHOR, 60.0)
+            if (countOf(PerkId.EMPTY_COL_CHIPS) > 0 && emptyCols > 0) addStackPoints(PerkId.EMPTY_COL_CHIPS, emptyCols * 25.0)
+            if (countOf(PerkId.WASTE_CHIPS) > 0 && state.waste.size >= 5) addStackPoints(PerkId.WASTE_CHIPS, (state.waste.size / 5) * 12.0)
+            if (countOf(PerkId.STOCK_CHIPS) > 0 && state.stock.size >= 5) addStackPoints(PerkId.STOCK_CHIPS, (state.stock.size / 5) * 10.0)
+            if (countOf(PerkId.HIGH_STACK_CHIPS) > 0 && chain.size >= 5) addStackPoints(PerkId.HIGH_STACK_CHIPS, 50.0)
+            if (countOf(PerkId.LOW_RUN_CHIPS) > 0 && chain.all { it.rank <= 6 }) addStackPoints(PerkId.LOW_RUN_CHIPS, 70.0)
+            if (countOf(PerkId.HIGH_RUN_CHIPS) > 0 && chain.all { it.rank >= 8 }) addStackPoints(PerkId.HIGH_RUN_CHIPS, 70.0)
+            if (countOf(PerkId.KING_ANCHOR) > 0 && chain.first().rank == 13) addStackPoints(PerkId.KING_ANCHOR, 60.0)
 
-            if (PerkId.FULL_HOUSE_FEEL in state.perks) addStackBonus(PerkId.FULL_HOUSE_FEEL, chainCount * 0.35)
-            if (PerkId.EMPTY_COL_MULT in state.perks && emptyCols > 0) addStackBonus(PerkId.EMPTY_COL_MULT, emptyCols * 0.5)
-            if (PerkId.RICH_MULT in state.perks && state.coins >= 10) addStackBonus(PerkId.RICH_MULT, (state.coins / 10) * 0.3)
-            if (PerkId.PERK_COUNT_MULT in state.perks && state.allPerks.isNotEmpty()) addStackBonus(PerkId.PERK_COUNT_MULT, state.allPerks.size * 0.2)
-            if (PerkId.PAIR_MULTI in state.perks && chain.size >= 2) addStackBonus(PerkId.PAIR_MULTI, 0.4)
-            if (PerkId.SHORT_BURST_MULT in state.perks && chain.size == 2) addStackBonus(PerkId.SHORT_BURST_MULT, 0.9)
-            if (PerkId.THREE_CHAIN_MULT in state.perks && chain.size >= 3) addStackBonus(PerkId.THREE_CHAIN_MULT, 0.6)
-            if (PerkId.LONG_CHAIN_PRO in state.perks && chain.size >= 4) addStackBonus(PerkId.LONG_CHAIN_PRO, 1.4)
-            if (PerkId.KING_CHAIN_MULT in state.perks && chain.any { it.rank == 13 }) addStackBonus(PerkId.KING_CHAIN_MULT, 0.8)
-            if (PerkId.ACE_CHAIN_MULT in state.perks && chain.any { it.rank == 1 }) addStackBonus(PerkId.ACE_CHAIN_MULT, 0.8)
-            if (PerkId.EVEN_CHAIN_MULT in state.perks && chain.count { it.rank % 2 == 0 } >= 2) addStackBonus(PerkId.EVEN_CHAIN_MULT, 0.5)
-            if (PerkId.ODD_CHAIN_MULT in state.perks && chain.count { it.rank % 2 == 1 } >= 2) addStackBonus(PerkId.ODD_CHAIN_MULT, 0.5)
+            if (countOf(PerkId.FULL_HOUSE_FEEL) > 0) addStackBonus(PerkId.FULL_HOUSE_FEEL, chainCount * 0.35)
+            if (countOf(PerkId.EMPTY_COL_MULT) > 0 && emptyCols > 0) addStackBonus(PerkId.EMPTY_COL_MULT, emptyCols * 0.5)
+            if (countOf(PerkId.RICH_MULT) > 0 && state.coins >= 10) addStackBonus(PerkId.RICH_MULT, (state.coins / 10) * 0.3)
+            if (countOf(PerkId.PERK_COUNT_MULT) > 0 && state.allPerks.isNotEmpty()) addStackBonus(PerkId.PERK_COUNT_MULT, state.allPerks.size * 0.2)
+            if (countOf(PerkId.PAIR_MULTI) > 0 && chain.size >= 2) addStackBonus(PerkId.PAIR_MULTI, 0.4)
+            if (countOf(PerkId.SHORT_BURST_MULT) > 0 && chain.size == 2) addStackBonus(PerkId.SHORT_BURST_MULT, 0.9)
+            if (countOf(PerkId.THREE_CHAIN_MULT) > 0 && chain.size >= 3) addStackBonus(PerkId.THREE_CHAIN_MULT, 0.6)
+            if (countOf(PerkId.LONG_CHAIN_PRO) > 0 && chain.size >= 4) addStackBonus(PerkId.LONG_CHAIN_PRO, 1.4)
+            if (countOf(PerkId.KING_CHAIN_MULT) > 0 && chain.any { it.rank == 13 }) addStackBonus(PerkId.KING_CHAIN_MULT, 0.8)
+            if (countOf(PerkId.ACE_CHAIN_MULT) > 0 && chain.any { it.rank == 1 }) addStackBonus(PerkId.ACE_CHAIN_MULT, 0.8)
+            if (countOf(PerkId.EVEN_CHAIN_MULT) > 0 && chain.count { it.rank % 2 == 0 } >= 2) addStackBonus(PerkId.EVEN_CHAIN_MULT, 0.5)
+            if (countOf(PerkId.ODD_CHAIN_MULT) > 0 && chain.count { it.rank % 2 == 1 } >= 2) addStackBonus(PerkId.ODD_CHAIN_MULT, 0.5)
 
             val suitSet = chain.map { it.suit }.toSet()
             val suitCounts = chain.groupingBy { it.suit }.eachCount()
             val ranksSet = chain.map { it.rank }.toSet()
-            if (PerkId.SUIT_MIX_MULT in state.perks && suitSet.size >= 3) addStackBonus(PerkId.SUIT_MIX_MULT, 0.9)
-            if (PerkId.FLUSH_PAIR_MULT in state.perks && suitCounts.values.any { it >= 2 }) addStackBonus(PerkId.FLUSH_PAIR_MULT, 0.6)
+            if (countOf(PerkId.SUIT_MIX_MULT) > 0 && suitSet.size >= 3) addStackBonus(PerkId.SUIT_MIX_MULT, 0.9)
+            if (countOf(PerkId.FLUSH_PAIR_MULT) > 0 && suitCounts.values.any { it >= 2 }) addStackBonus(PerkId.FLUSH_PAIR_MULT, 0.6)
 
             // 3. Stack-level & table-wide multiplicative bonus perks
-            if (PerkId.BIG_TABLE in state.perks && chainCount >= 2) multStackBonus(PerkId.BIG_TABLE, 1.4)
-            if (PerkId.TRIPLE_TABLE in state.perks && chainCount >= 3) multStackBonus(PerkId.TRIPLE_TABLE, 1.65)
-            if (PerkId.CLUTCH_X in state.perks && state.handsLeft == 1) multStackBonus(PerkId.CLUTCH_X, 1.8)
-            if (PerkId.BOSS_POWER_X in state.perks && state.activeChallenges.isNotEmpty()) multStackBonus(PerkId.BOSS_POWER_X, 1.6)
-            if (PerkId.UNDERDOG_X in state.perks && state.currentScore < state.targetScore * 0.5) multStackBonus(PerkId.UNDERDOG_X, 1.4)
-            if (PerkId.OVERKILL_X in state.perks && state.items.count { it.value > 0 } >= 3) multStackBonus(PerkId.OVERKILL_X, 1.3)
+            if (countOf(PerkId.BIG_TABLE) > 0 && chainCount >= 2) multStackBonus(PerkId.BIG_TABLE, 1.4)
+            if (countOf(PerkId.TRIPLE_TABLE) > 0 && chainCount >= 3) multStackBonus(PerkId.TRIPLE_TABLE, 1.65)
+            if (countOf(PerkId.CLUTCH_X) > 0 && state.handsLeft == 1) multStackBonus(PerkId.CLUTCH_X, 1.8)
+            if (countOf(PerkId.BOSS_POWER_X) > 0 && state.activeChallenges.isNotEmpty()) multStackBonus(PerkId.BOSS_POWER_X, 1.6)
+            if (countOf(PerkId.UNDERDOG_X) > 0 && state.currentScore < state.targetScore * 0.5) multStackBonus(PerkId.UNDERDOG_X, 1.4)
+            if (countOf(PerkId.OVERKILL_X) > 0 && state.items.count { it.value > 0 } >= 3) multStackBonus(PerkId.OVERKILL_X, 1.3)
 
-            if (PerkId.FIVE_CHAIN_X in state.perks && chain.size >= 5) multStackBonus(PerkId.FIVE_CHAIN_X, 1.45)
-            if (PerkId.ULTRA_CHAIN in state.perks && chain.size >= 6) multStackBonus(PerkId.ULTRA_CHAIN, 1.8)
-            if (PerkId.SEVEN_CHAIN_X in state.perks && chain.size >= 7) multStackBonus(PerkId.SEVEN_CHAIN_X, 2.1)
-            if (PerkId.EIGHT_CHAIN in state.perks && chain.size >= 8) multStackBonus(PerkId.EIGHT_CHAIN, 2.4)
-            if (PerkId.NINE_CHAIN_X in state.perks && chain.size >= 9) multStackBonus(PerkId.NINE_CHAIN_X, 2.8)
-            if (PerkId.KING_MULT in state.perks && chain.any { it.rank == 13 }) multStackBonus(PerkId.KING_MULT, 1.25)
-            if (PerkId.ACE_MULT in state.perks && (chain.any { it.rank == 1 } || countOf(PerkId.VIRTUAL_ACE) > 0)) multStackBonus(PerkId.ACE_MULT, 1.3)
-            if (PerkId.SEVEN_CROWN in state.perks && (chain.any { it.rank == 7 } || virtualSevenCopies > 0)) multStackBonus(PerkId.SEVEN_CROWN, 1.35)
-            if (PerkId.FOUR_SUITS_X in state.perks && suitSet.size >= 4) multStackBonus(PerkId.FOUR_SUITS_X, 2.0)
-            if (PerkId.HEART_X in state.perks && (suitCounts[Suit.HEARTS] ?: 0) >= 2) multStackBonus(PerkId.HEART_X, 1.35)
-            if (PerkId.SPADE_X in state.perks && (suitCounts[Suit.SPADES] ?: 0) >= 2) multStackBonus(PerkId.SPADE_X, 1.35)
-            if (PerkId.DIAMOND_X in state.perks && (suitCounts[Suit.DIAMONDS] ?: 0) >= 2) multStackBonus(PerkId.DIAMOND_X, 1.35)
-            if (PerkId.CLUB_X in state.perks && (suitCounts[Suit.CLUBS] ?: 0) >= 2) multStackBonus(PerkId.CLUB_X, 1.35)
-            if (PerkId.ROYAL_FAMILY_X in state.perks && 11 in ranksSet && 12 in ranksSet && 13 in ranksSet) multStackBonus(PerkId.ROYAL_FAMILY_X, 2.2)
-            if (PerkId.NO_RED_BONUS in state.perks && chain.all { !it.isRed }) multStackBonus(PerkId.NO_RED_BONUS, 1.5)
-            if (PerkId.NO_BLACK_BONUS in state.perks && chain.all { it.isRed }) multStackBonus(PerkId.NO_BLACK_BONUS, 1.5)
-            if (PerkId.RAINBOW_MULT in state.perks && chain.size >= 3) {
+            if (countOf(PerkId.FIVE_CHAIN_X) > 0 && chain.size >= 5) multStackBonus(PerkId.FIVE_CHAIN_X, 1.45)
+            if (countOf(PerkId.ULTRA_CHAIN) > 0 && chain.size >= 6) multStackBonus(PerkId.ULTRA_CHAIN, 1.8)
+            if (countOf(PerkId.SEVEN_CHAIN_X) > 0 && chain.size >= 7) multStackBonus(PerkId.SEVEN_CHAIN_X, 2.1)
+            if (countOf(PerkId.EIGHT_CHAIN) > 0 && chain.size >= 8) multStackBonus(PerkId.EIGHT_CHAIN, 2.4)
+            if (countOf(PerkId.NINE_CHAIN_X) > 0 && chain.size >= 9) multStackBonus(PerkId.NINE_CHAIN_X, 2.8)
+            if (countOf(PerkId.KING_MULT) > 0 && chain.any { it.rank == 13 }) multStackBonus(PerkId.KING_MULT, 1.25)
+            if (countOf(PerkId.ACE_MULT) > 0 && (chain.any { it.rank == 1 } || countOf(PerkId.VIRTUAL_ACE) > 0)) multStackBonus(PerkId.ACE_MULT, 1.3)
+            if (countOf(PerkId.SEVEN_CROWN) > 0 && (chain.any { it.rank == 7 } || virtualSevenCopies > 0)) multStackBonus(PerkId.SEVEN_CROWN, 1.35)
+            if (countOf(PerkId.FOUR_SUITS_X) > 0 && suitSet.size >= 4) multStackBonus(PerkId.FOUR_SUITS_X, 2.0)
+            if (countOf(PerkId.HEART_X) > 0 && (suitCounts[Suit.HEARTS] ?: 0) >= 2) multStackBonus(PerkId.HEART_X, 1.35)
+            if (countOf(PerkId.SPADE_X) > 0 && (suitCounts[Suit.SPADES] ?: 0) >= 2) multStackBonus(PerkId.SPADE_X, 1.35)
+            if (countOf(PerkId.DIAMOND_X) > 0 && (suitCounts[Suit.DIAMONDS] ?: 0) >= 2) multStackBonus(PerkId.DIAMOND_X, 1.35)
+            if (countOf(PerkId.CLUB_X) > 0 && (suitCounts[Suit.CLUBS] ?: 0) >= 2) multStackBonus(PerkId.CLUB_X, 1.35)
+            if (countOf(PerkId.ROYAL_FAMILY_X) > 0 && 11 in ranksSet && 12 in ranksSet && 13 in ranksSet) multStackBonus(PerkId.ROYAL_FAMILY_X, 2.2)
+            if (countOf(PerkId.NO_RED_BONUS) > 0 && chain.all { !it.isRed }) multStackBonus(PerkId.NO_RED_BONUS, 1.5)
+            if (countOf(PerkId.NO_BLACK_BONUS) > 0 && chain.all { it.isRed }) multStackBonus(PerkId.NO_BLACK_BONUS, 1.5)
+            if (countOf(PerkId.RAINBOW_MULT) > 0 && chain.size >= 3) {
                 val rhythmMatched = if (state.hasChallenge(KingChallenge.SAME_COLOR_OATH)) {
                     (0 until chain.lastIndex).all { chain[it].isRed == chain[it + 1].isRed }
                 } else {
@@ -2322,11 +2362,11 @@ object SolitaireRoguelikeEngine {
                 simGrowth[PerkId.COMBO_GROWER] = nextVal
                 triggered.add(PerkId.COMBO_GROWER)
             }
-            if (PerkId.BOSS_SLAYER in state.perks) {
+            if (countOf(PerkId.BOSS_SLAYER) > 0) {
                 val cur = simGrowth[PerkId.BOSS_SLAYER] ?: growthPerkSpec(PerkId.BOSS_SLAYER)!!.first
                 multStackBonus(PerkId.BOSS_SLAYER, cur)
             }
-            if (PerkId.STAGE_GROWER in state.perks) {
+            if (countOf(PerkId.STAGE_GROWER) > 0) {
                 val cur = simGrowth[PerkId.STAGE_GROWER] ?: growthPerkSpec(PerkId.STAGE_GROWER)!!.first
                 multStackBonus(PerkId.STAGE_GROWER, cur)
             }
@@ -2515,8 +2555,8 @@ object SolitaireRoguelikeEngine {
                 (if (state.hasChallenge(KingChallenge.MISER_TAX)) 6 else 0)
             val paydayCoins = activePerksNow.count { it == PerkId.STAGE_PAYDAY } * 5
             val crownStipendCoins = state.crownBlessings.count { it == CrownBlessing.ROYAL_STIPEND } * 4
-            val bossBounty = if (state.kingChallenge != null) activePerksNow.count { it == PerkId.BOSS_BOUNTY } * 10 else 0
-            if (state.kingChallenge != null && PerkId.BOSS_SLAYER in activePerksNow) {
+            val bossBounty = if (state.activeChallenges.isNotEmpty()) activePerksNow.count { it == PerkId.BOSS_BOUNTY } * 10 else 0
+            if (state.activeChallenges.isNotEmpty() && PerkId.BOSS_SLAYER in activePerksNow) {
                 val spec = growthPerkSpec(PerkId.BOSS_SLAYER)!!
                 nextGrowthMults[PerkId.BOSS_SLAYER] = (nextGrowthMults[PerkId.BOSS_SLAYER] ?: spec.first) + spec.second
             }
@@ -2525,10 +2565,10 @@ object SolitaireRoguelikeEngine {
                 nextGrowthMults[PerkId.STAGE_GROWER] = (nextGrowthMults[PerkId.STAGE_GROWER] ?: spec.first) + spec.second
             }
             val baseClearCoins = 4
-            val bossClearCoins = (if (state.kingChallenge != null) 6 else 0) + bossBounty
+            val bossClearCoins = (if (state.activeChallenges.isNotEmpty()) 6 else 0) + bossBounty
             val extraBonusCoins = preview.bonusCoins + ultimatumBonus + paydayCoins + crownStipendCoins + luckyCoins
             val stageRewardCoins = baseClearCoins + bossClearCoins + thriftCoins + interestCoins + extraBonusCoins
-            val metaGain = 3 + state.stage + (if (state.kingChallenge != null) 5 else 0)
+            val metaGain = 3 + state.stage + (if (state.activeChallenges.isNotEmpty()) 5 else 0)
             val stageReward = StageRewardBreakdown(
                 stage = state.stage,
                 stageScore = newScore,
@@ -2540,7 +2580,7 @@ object SolitaireRoguelikeEngine {
                 bonusCoins = extraBonusCoins,
                 totalCoins = stageRewardCoins,
                 metaGain = metaGain,
-                isBoss = state.kingChallenge != null
+                isBoss = state.activeChallenges.isNotEmpty()
             )
             val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
             val shopOffers = generateShopOffers(state.allPerks, rng, preserved = carriedLocked)
@@ -2552,8 +2592,14 @@ object SolitaireRoguelikeEngine {
             val nextItems = genItems
             val crownRerollDiscount = state.crownBlessings.count { it == CrownBlessing.THRIFT_SHOP }
             val nextRerollCost = (3 - meta.starterRerollDiscount - crownRerollDiscount - if (PerkId.CHEAP_REROLL in state.allPerks) 1 else 0).coerceAtLeast(1)
-            val nextPendingBlessings = if (state.kingChallenge != null) {
-                CrownBlessing.entries.shuffled(rng).take(3)
+            val nextPendingBlessings = if (state.activeChallenges.isNotEmpty()) {
+                CrownBlessing.entries
+                    .filter { b ->
+                        (b != CrownBlessing.EXTRA_HOLD || state.maxHoldSlots < 3) &&
+                            (b != CrownBlessing.EXTRA_DROP || state.maxDropCells < 3)
+                    }
+                    .shuffled(rng)
+                    .take(3)
             } else {
                 emptyList()
             }
@@ -2581,7 +2627,7 @@ object SolitaireRoguelikeEngine {
                 bestSingleHandScore = maxOf(state.bestSingleHandScore, preview.totalScore),
                 bestChainLength = maxOf(state.bestChainLength, preview.maxChainLength),
                 bestStackBonus = nextBestBonus,
-                bossesDefeated = state.bossesDefeated + if (state.kingChallenge != null) 1 else 0,
+                bossesDefeated = state.bossesDefeated + if (state.activeChallenges.isNotEmpty()) 1 else 0,
                 lastStageReward = stageReward,
                 honorCleared18 = state.honorCleared18 || (!state.isEndless && state.stage == HONOR_CLEAR_STAGE),
                 pendingCrownBlessings = nextPendingBlessings,
@@ -2881,7 +2927,7 @@ object SolitaireRoguelikeEngine {
     }
 
     fun claimBoosterChoice(state: RunState, choice: BoosterChoice): RunState? {
-        if (state.phase != Phase.SHOP) return null
+        if (state.phase != Phase.SHOP || (state.pendingPackChoices.isNotEmpty() && choice !in state.pendingPackChoices)) return null
         return when {
             choice.perk != null -> {
                 if (choice.perk in state.allPerks) return null
@@ -3339,7 +3385,7 @@ object SolitaireRoguelikeEngine {
         if (totalDiscovered >= 10) set.add("PERKS_10")
         if (totalDiscovered >= 30) set.add("PERKS_30")
         if (state.coins >= 25) set.add("RICH_25")
-        if (state.shopOffers.count { it.locked && !it.purchased } >= 2) set.add("FULL_LOCK")
+        if (state.cardsBought >= 6) set.add("SHOP_BUY_6")
         if (state.bestChainLength >= 13 || state.maxSolitairesInHand >= 1) set.add("SOLITAIRE_13")
         if (state.perfectBoardsCount >= 1) set.add("PERFECT_BOARD")
         if (state.virtualCardsScoredTotal >= 5) set.add("VIRTUAL_MASTER")
@@ -3349,7 +3395,7 @@ object SolitaireRoguelikeEngine {
 
     fun achievementRewardCoins(id: String): Int = when (id) {
         "FIRST_STAGE", "CLASSIC_FIRST_WIN" -> 3
-        "CHAIN_6", "PERKS_10", "FULL_LOCK", "CLASSIC_DRAW3_WIN" -> 4
+        "CHAIN_6", "PERKS_10", "SHOP_BUY_6", "CLASSIC_DRAW3_WIN" -> 4
         "STAGE_5", "CHAIN_8", "SCORE_1000", "BOSS_1", "RICH_25", "CLASSIC_SPEED_3M" -> 5
         "PERKS_30", "CLASSIC_WIN_5", "VIRTUAL_MASTER", "POINT_INVESTOR" -> 6
         "STAGE_10", "CHAIN_10", "SCORE_3000", "BOSS_3", "SOLITAIRE_13", "PERFECT_BOARD" -> 8
@@ -3370,7 +3416,7 @@ object SolitaireRoguelikeEngine {
         "PERKS_10" -> "初窥门径"
         "PERKS_30" -> "战术收藏家"
         "RICH_25" -> "小有积蓄"
-        "FULL_LOCK" -> "精打细算"
+        "SHOP_BUY_6" -> "精打细算"
         "SOLITAIRE_13" -> "完整接龙"
         "PERFECT_BOARD" -> "全盘清台"
         "VIRTUAL_MASTER" -> "虚影大师"
@@ -3575,9 +3621,10 @@ object SolitaireRoguelikeEngine {
         val nextStock = if (cursor < pool.size) pool.subList(cursor, pool.size) else emptyList()
         val maxExistingId = (pool + state.masterDeck).maxOfOrNull { it.id } ?: 499
         var genNextId = maxOf(state.nextCardId, maxExistingId + 1)
+        val openCols = cols.indices.filter { it != state.lockedColumnIndex }.ifEmpty { cols.indices.toList() }
         val virtualDealCopies = state.allPerks.count { it == PerkId.VIRTUAL_DEAL }
         repeat(virtualDealCopies * 2) { idx ->
-            val colIdx = (idx + rng.nextInt(cols.size)) % cols.size
+            val colIdx = openCols[(idx + rng.nextInt(openCols.size)) % openCols.size]
             cols[colIdx].add(
                 Card(
                     id = genNextId++,
@@ -3595,7 +3642,7 @@ object SolitaireRoguelikeEngine {
             waste = emptyList(),
             holdCards = state.holdCards,
             tableau = cols.map { it.toList() },
-            lockedColumnIndex = -1,
+            lockedColumnIndex = state.lockedColumnIndex,
             nextCardId = genNextId,
             rngCounter = nextCounter
         ) to meta

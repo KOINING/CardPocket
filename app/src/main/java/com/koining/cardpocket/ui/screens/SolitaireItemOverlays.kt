@@ -1053,6 +1053,78 @@ internal fun SolitaireActiveCardFaceCanvas(
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     )
                 }
+                SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
+                    val padX = w * 0.16f
+                    val gw = w - padX * 2f
+                    val padY = h * 0.16f
+                    val gh = h - padY * 2f
+                    val top = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(padX + gw * 0.10f, padY + gh * 0.44f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.08f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.44f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.60f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.25f)
+                        lineTo(padX + gw * 0.10f, padY + gh * 0.60f)
+                        close()
+                    }
+                    val bot = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(padX + gw * 0.10f, padY + gh * 0.76f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.40f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.76f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.92f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.57f)
+                        lineTo(padX + gw * 0.10f, padY + gh * 0.92f)
+                        close()
+                    }
+                    drawPath(top, red)
+                    drawPath(bot, ink)
+                }
+                SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
+                    val padX = w * 0.16f
+                    val gw = w - padX * 2f
+                    val padY = h * 0.16f
+                    val gh = h - padY * 2f
+                    val redHalf = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(padX + gw * 0.14f, padY + gh * 0.10f)
+                        lineTo(padX + gw * 0.86f, padY + gh * 0.10f)
+                        lineTo(padX + gw * 0.14f, padY + gh * 0.64f)
+                        close()
+                    }
+                    val blackHalf = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(padX + gw * 0.86f, padY + gh * 0.36f)
+                        lineTo(padX + gw * 0.86f, padY + gh * 0.90f)
+                        lineTo(padX + gw * 0.14f, padY + gh * 0.90f)
+                        close()
+                    }
+                    drawPath(redHalf, red)
+                    drawPath(blackHalf, ink)
+                }
+                SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
+                    val padX = w * 0.16f
+                    val gw = w - padX * 2f
+                    val padY = h * 0.16f
+                    val gh = h - padY * 2f
+                    val top = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(padX + gw * 0.10f, padY + gh * 0.24f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.60f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.24f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.08f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.43f)
+                        lineTo(padX + gw * 0.10f, padY + gh * 0.08f)
+                        close()
+                    }
+                    val bot = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(padX + gw * 0.10f, padY + gh * 0.56f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.92f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.56f)
+                        lineTo(padX + gw * 0.90f, padY + gh * 0.40f)
+                        lineTo(padX + gw * 0.50f, padY + gh * 0.75f)
+                        lineTo(padX + gw * 0.10f, padY + gh * 0.40f)
+                        close()
+                    }
+                    drawPath(top, ink)
+                    drawPath(bot, red)
+                }
                 else -> {
                     drawCircle(cyan, radius = r * 0.55f, center = Offset(cx, cy))
                 }
