@@ -70,7 +70,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Share
@@ -291,7 +290,7 @@ internal fun SolitaireGameOverScene(
                 SummaryRow("历史最高单轮", SolitaireRoguelikeEngine.formatScore(meta.bestSingleScore))
                 SummaryRow("当前皇家等级", "Lv.${meta.xpRank} · 累计 ${meta.metaCoins} XP", highlight = true)
                 if (run.bestStackBonus > 1.01) {
-                    SummaryRow("最高单叠倍率", "×${SolitaireRoguelikeEngine.formatMult(run.bestStackBonus)}")
+                    SummaryRow("最高单叠倍率", "${SolitaireRoguelikeEngine.formatMult(run.bestStackBonus)}x")
                 }
                 if (run.crownBlessings.isNotEmpty()) {
                     SummaryRow("王冠祝福", run.crownBlessings.joinToString(" · ") { it.title })
@@ -766,7 +765,7 @@ internal fun SolitaireFullScreenOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .stableStatusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 22.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)

@@ -209,7 +209,7 @@ internal fun SolitaireShopScene(
                 .fillMaxSize()
                 .stableStatusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             // solitaire(ish) Shop Top Row: Far-left Deck Card Back + Horizontally Overlapping Owned Perks
@@ -1013,20 +1013,6 @@ internal fun SolitaireShopScene(
             val shownOffer = lastShownOffer ?: return@AnimatedVisibility
             ShopOfferDetailDialog(
                 offer = shownOffer,
-                coins = run.coins,
-                slotsFull = slotsFull,
-                onBuy = {
-                    if (SolitaireRoguelikeEngine.isDirectDeckAttachItem(shownOffer.item)) {
-                        pendingAttachOffer = shownOffer
-                    } else {
-                        shownOffer.perk?.let { p ->
-                            val startPos = offerCentersMap[shownOffer.id] ?: Offset.Zero
-                            triggerPerkFlight(p, startPos)
-                        }
-                        onBuy(shownOffer.id)
-                    }
-                    selectedOfferId = null
-                },
                 onDismiss = { selectedOfferId = null }
             )
         }
@@ -1239,17 +1225,25 @@ private fun BoosterPackTile(
 @Composable
 private fun ShopOfferDetailDialog(
     offer: SolitaireRoguelikeEngine.ShopOffer,
-    coins: Int,
-    slotsFull: Boolean,
-    onBuy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val blockedBySlotFull = offer.perk != null && slotsFull && !SolitaireRoguelikeEngine.isPowerCard(offer.perk)
-    val affordable = !offer.purchased && !blockedBySlotFull && coins >= offer.cost
     val isTotemItem = offer.item?.name?.startsWith("TOTEM_") == true
-    val ribbonText = if (isTotemItem) "★ 图腾" else "★ 道具"
-    val ribbonColor = if (isTotemItem) Color(0xFF7E22CE) else Color(0xFF0F766E)
-    val categoryLabel = if (isTotemItem) "图腾" else "道具"
+    val isCoatingItem = offer.item?.name?.startsWith("COATING_") == true
+    val ribbonText = when {
+        isTotemItem -> "★ 图腾"
+        isCoatingItem -> "★ 镀膜"
+        else -> "★ 道具"
+    }
+    val ribbonColor = when {
+        isTotemItem -> Color(0xFF7E22CE)
+        isCoatingItem -> Color(0xFF2563EB)
+        else -> Color(0xFF0F766E)
+    }
+    val categoryLabel = when {
+        isTotemItem -> "图腾"
+        isCoatingItem -> "镀膜"
+        else -> "道具"
+    }
 
     val cardEnterScale = remember { Animatable(0.86f) }
     LaunchedEffect(Unit) {
@@ -1457,7 +1451,7 @@ private fun BoosterPackPickerDialog(
                     modifier = Modifier.padding(top = 12.dp)
                 ) {
                     Text(
-                        text = "${packType.title} · 3 选 1",
+                        text = "${packType.title} · ${choices.size} 选 1",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White

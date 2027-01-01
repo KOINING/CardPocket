@@ -299,7 +299,7 @@ object SolitaireRoguelikeEngine {
         WILD_CARD("百搭鬼牌", "百搭", "将选中牌变成万能连接牌", 5),
         DUPLICATE_STACK("复制牌叠", "复制", "复制选中牌至该列尾部的序列入牌库", 6),
         RANK_FORGE("点数锻造", "锻造", "永久强化本局所有同点数牌底分 +6", 5),
-        BURN_CARD("焚毁删牌", "焚毁", "永久移除选中牌（移出本局牌库，精简卡组）", 5),
+        BURN_CARD("焚毁删牌", "焚毁", "永久移除选中牌", 5),
         SUIT_STAMP("花色印章", "换花", "将选中牌切换为下一种花色（♠→♥→♣→♦）", 4),
         TOTEM_REFRESHER("刷新图腾", "刷新", "挂载刷新图腾(结算返还 1 次免费重洗并翻 1 张暗牌)", 6),
         TOTEM_MYSTERY("谜题图腾", "谜题", "挂载谜题图腾(结算触发金边/玻璃/铁盾/幸运惊喜效果)", 5),
@@ -537,11 +537,6 @@ object SolitaireRoguelikeEngine {
         val isDaily: Boolean = false
     )
 
-    data class HintMove(
-        val selection: Selection,
-        val targetCol: Int,
-        val fromHoldIndex: Int = -1
-    )
 
     data class RoyalXpMilestone(
         val rank: Int,
@@ -661,7 +656,7 @@ object SolitaireRoguelikeEngine {
         val isEndless: Boolean = false,
         val honorCleared18: Boolean = false,
         val holdCards: List<Card> = emptyList(),
-        val maxHoldSlots: Int = 1,
+        val maxHoldSlots: Int = 0,
         val maxDropCells: Int = 1,
         val dropsUsedThisTurn: Int = 0,
         val switcherUsesThisStage: Map<PowerItemType, Int> = emptyMap(),
@@ -851,16 +846,50 @@ object SolitaireRoguelikeEngine {
     fun currentGrowthMult(state: RunState, perk: PerkId): Double =
         state.perkGrowthMults[perk] ?: growthPerkSpec(perk)?.first ?: 1.0
 
-    fun stackBonusForLength(length: Int): Double = when {
-        length <= 2 -> 1.0
-        length == 3 -> 1.5
-        length == 4 -> 2.5
-        length == 5 -> 4.0
-        length == 6 -> 7.0
-        length == 7 -> 11.0
-        length == 8 -> 16.0
-        length == 9 -> 22.0
-        else -> 30.0 + (length - 10) * 8.0
+    data class HeightBonusTier(
+        val minLength: Int,
+        val baseAddBonus: Double,
+        val yFraction: Float
+    )
+
+    val HEIGHT_BONUS_TIERS: List<HeightBonusTier> = listOf(
+        HeightBonusTier(minLength = 4, baseAddBonus = 1.2, yFraction = 0.28f),
+        HeightBonusTier(minLength = 6, baseAddBonus = 1.5, yFraction = 0.44f),
+        HeightBonusTier(minLength = 8, baseAddBonus = 2.0, yFraction = 0.60f),
+        HeightBonusTier(minLength = 10, baseAddBonus = 4.0, yFraction = 0.75f),
+        HeightBonusTier(minLength = 12, baseAddBonus = 8.0, yFraction = 0.89f)
+    )
+
+    fun heightTierScale(state: RunState): Double = 1.0
+
+    fun stackBonusForLength(length: Int, tierScale: Double = 1.0): Double {
+        var total = 1.0
+        for (tier in HEIGHT_BONUS_TIERS) {
+            if (length >= tier.minLength) {
+                total = safeAdd(total, safeMult(tier.baseAddBonus, tierScale))
+            }
+        }
+        return total
+    }
+
+    private const val BASE_SHOP_REROLL_COST = 3
+
+    fun activeRegularPerks(state: RunState): List<PerkId> {
+        return if (state.hasChallenge(KingChallenge.SEALED_PERK) && state.perks.isNotEmpty()) {
+            state.perks.drop(1)
+        } else {
+            state.perks
+        }
+    }
+
+    private fun applyUltimatumTarget(baseTarget: Double, hasUltimatum: Boolean): Double {
+        if (!hasUltimatum) return baseTarget
+        val raw = safeMult(baseTarget, 1.4)
+        return if (raw > 1.0e15) {
+            floor(raw / 1000.0) * 1000.0
+        } else {
+            (raw / 10.0).roundToLong() * 10.0
+        }.coerceAtMost(MAX_FINITE_SCORE)
     }
 
     fun targetScoreForStage(stage: Int): Double {
@@ -868,9 +897,9 @@ object SolitaireRoguelikeEngine {
         val bossMult = if (safeStage % 3 == 0) 1.15 else 1.0
         val raw = when (safeStage) {
             1 -> 200.0
-            2 -> 450.0
-            3 -> 1000.0
-            else -> 900.0 * Math.pow(1.68, (safeStage - 3).toDouble()) * bossMult
+            2 -> 400.0
+            3 -> 850.0
+            else -> 750.0 * Math.pow(1.60, (safeStage - 3).toDouble()) * bossMult
         }
         if (!raw.isFinite() || raw >= MAX_FINITE_SCORE) {
             return MAX_FINITE_SCORE
@@ -1058,7 +1087,7 @@ object SolitaireRoguelikeEngine {
             else -> 0
         }).coerceAtLeast(2)
         val initialHands = 3 + meta.starterExtraHands + if (deck == StarterDeck.GAMBLER || deck == StarterDeck.FACE_DOWN) 1 else 0
-        val initialRerollCost = (2 - meta.starterRerollDiscount).coerceAtLeast(1)
+        val initialRerollCost = (BASE_SHOP_REROLL_COST - meta.starterRerollDiscount).coerceAtLeast(1)
 
         val (initialDeck, nextId) = buildStandardDeck(100, rng, deck)
         val base = RunState(
@@ -1169,9 +1198,7 @@ object SolitaireRoguelikeEngine {
             )
         }
         val baseTarget = targetScoreForStage(state.stage)
-        val adjustedTarget = if (KingChallenge.HIGH_ULTIMATUM in challenges) {
-            ((baseTarget * 1.4) / 10.0).roundToLong() * 10.0
-        } else baseTarget
+        val adjustedTarget = applyUltimatumTarget(baseTarget, KingChallenge.HIGH_ULTIMATUM in challenges)
         val initialHands = if (KingChallenge.MISER_TAX in challenges) {
             (state.maxHands - 1).coerceAtLeast(2)
         } else state.maxHands
@@ -1395,7 +1422,7 @@ object SolitaireRoguelikeEngine {
         if (state.dropsUsedThisTurn >= state.maxDropCells) return false
         if (selection == null) return false
         return if (selection.fromWaste) {
-            state.waste.isNotEmpty()
+            resolveWasteIndex(state, selection) != null
         } else {
             val col = state.tableau.getOrNull(selection.colIndex) ?: return false
             if (selection.colIndex == state.lockedColumnIndex) return false
@@ -1407,9 +1434,11 @@ object SolitaireRoguelikeEngine {
         if (!canDropCard(state, selection)) return null
         val sel = selection!!
         return if (sel.fromWaste) {
-            val card = state.waste.lastOrNull() ?: return null
+            val wIdx = resolveWasteIndex(state, sel) ?: return null
+            val card = state.waste[wIdx]
+            val nextWaste = state.waste.toMutableList().apply { removeAt(wIdx) }
             state.copy(
-                waste = state.waste.dropLast(1),
+                waste = nextWaste,
                 stock = if (card.isVirtual) state.stock else listOf(card.copy(faceUp = false)) + state.stock,
                 dropsUsedThisTurn = state.dropsUsedThisTurn + 1,
                 virtualCardsDiscardedTotal = state.virtualCardsDiscardedTotal + if (card.isVirtual) 1 else 0
@@ -1759,7 +1788,7 @@ object SolitaireRoguelikeEngine {
         for ((colIdx, chain) in indexedChains) {
             maxLen = maxOf(maxLen, chain.size)
             var stackPoints = 0.0
-            var stackBonus = stackBonusForLength(chain.size)
+            var stackBonus = stackBonusForLength(chain.size, heightTierScale(state))
             val anchorId = chain.last().id
             val stackRankGrowthPerks = LinkedHashSet<PerkId>()
             trace.add(ScoreTraceEvent.StackStart(colIdx, anchorId, chain.size, stackBonus))
@@ -2058,15 +2087,34 @@ object SolitaireRoguelikeEngine {
                 repeat(totalVirtualSevens) {
                     repeat(vRepeats) {
                         var vChips = 9.0 + (state.rankBonusChips[7] ?: 0).toDouble()
+                        val rank7Mult = state.rankMultBonuses[7] ?: 0.0
+                        if (rank7Mult > 0.0) {
+                            stackBonus = safeAdd(stackBonus, rank7Mult)
+                            virtualBonusTotal = safeAdd(virtualBonusTotal, rank7Mult)
+                        }
                         if (countOf(PerkId.RANK_7_CHIPS) > 0) {
                             vChips += 22.0 * countOf(PerkId.RANK_7_CHIPS)
                             triggered.add(PerkId.RANK_7_CHIPS)
+                        }
+                        if (countOf(PerkId.MIDDLE_CORE) > 0) {
+                            vChips += 10.0 * countOf(PerkId.MIDDLE_CORE)
+                            triggered.add(PerkId.MIDDLE_CORE)
+                        }
+                        if (countOf(PerkId.ODD_FLOW) > 0) {
+                            vChips += 7.0 * countOf(PerkId.ODD_FLOW)
+                            triggered.add(PerkId.ODD_FLOW)
                         }
                         if (countOf(PerkId.SEVEN_MULT) > 0) {
                             val addB = 0.5 * countOf(PerkId.SEVEN_MULT)
                             stackBonus = safeAdd(stackBonus, addB)
                             virtualBonusTotal = safeAdd(virtualBonusTotal, addB)
                             triggered.add(PerkId.SEVEN_MULT)
+                        }
+                        if (countOf(PerkId.PRIME_MULT) > 0) {
+                            val addB = 0.15 * countOf(PerkId.PRIME_MULT)
+                            stackBonus = safeAdd(stackBonus, addB)
+                            virtualBonusTotal = safeAdd(virtualBonusTotal, addB)
+                            triggered.add(PerkId.PRIME_MULT)
                         }
                         if (countOf(PerkId.SEVEN_GOLD) > 0) {
                             bonusCoins += countOf(PerkId.SEVEN_GOLD)
@@ -2106,12 +2154,32 @@ object SolitaireRoguelikeEngine {
                 if (countOf(PerkId.ACE_RETRIGGER) > 0) triggered.add(PerkId.ACE_RETRIGGER)
                 val aceSpec = growthPerkSpec(PerkId.ACE_COLLECTOR)
                 var virtualPointsTotal = 0.0
+                var virtualBonusTotal = 0.0
                 repeat(virtualAceCopies) {
                     repeat(vRepeats) {
                         var vChips = 15.0 + (state.rankBonusChips[1] ?: 0).toDouble()
+                        val rank1Mult = state.rankMultBonuses[1] ?: 0.0
+                        if (rank1Mult > 0.0) {
+                            stackBonus = safeAdd(stackBonus, rank1Mult)
+                            virtualBonusTotal = safeAdd(virtualBonusTotal, rank1Mult)
+                        }
                         if (countOf(PerkId.RANK_A_CHIPS) > 0) {
                             vChips += 24.0 * countOf(PerkId.RANK_A_CHIPS)
                             triggered.add(PerkId.RANK_A_CHIPS)
+                        }
+                        if (countOf(PerkId.LOW_CARD_POWER) > 0) {
+                            vChips += 9.0 * countOf(PerkId.LOW_CARD_POWER)
+                            triggered.add(PerkId.LOW_CARD_POWER)
+                        }
+                        if (countOf(PerkId.ODD_FLOW) > 0) {
+                            vChips += 7.0 * countOf(PerkId.ODD_FLOW)
+                            triggered.add(PerkId.ODD_FLOW)
+                        }
+                        if (countOf(PerkId.LOW_MULT) > 0) {
+                            val addB = 0.15 * countOf(PerkId.LOW_MULT)
+                            stackBonus = safeAdd(stackBonus, addB)
+                            virtualBonusTotal = safeAdd(virtualBonusTotal, addB)
+                            triggered.add(PerkId.LOW_MULT)
                         }
                         if (countOf(PerkId.ACE_GOLD) > 0) {
                             bonusCoins += countOf(PerkId.ACE_GOLD)
@@ -2127,12 +2195,18 @@ object SolitaireRoguelikeEngine {
                         }
                     }
                 }
+                val vAceLabel = if (virtualBonusTotal > 0.001) {
+                    "+${virtualAceCopies}张虚拟A (+${formatScore(virtualPointsTotal)} · +${formatMult(virtualBonusTotal)})"
+                } else {
+                    "+${virtualAceCopies}张虚拟A (+${formatScore(virtualPointsTotal)})"
+                }
                 trace.add(
                     ScoreTraceEvent.PerkEffect(
                         perk = PerkId.VIRTUAL_ACE,
-                        label = "+${virtualAceCopies}张虚拟A (+${formatScore(virtualPointsTotal)})",
+                        label = vAceLabel,
                         kind = TraceKind.POINTS,
-                        addPoints = virtualPointsTotal
+                        addPoints = virtualPointsTotal,
+                        addBonus = virtualBonusTotal
                     )
                 )
             }
@@ -2285,7 +2359,12 @@ object SolitaireRoguelikeEngine {
 
         val solitaireCount = stacks.count { it.chainLength >= 13 }
         if (solitaireCount >= 2) {
-            bonusCoins += solitaireCount * 2
+            val multiSolCoins = solitaireCount * 2
+            bonusCoins += multiSolCoins
+            val solAnchorId = indexedChains.lastOrNull()?.second?.lastOrNull()?.id ?: -1
+            if (solAnchorId >= 0) {
+                trace.add(ScoreTraceEvent.CardTotemEffect(solAnchorId, "${solitaireCount}条完整接龙 +$multiSolCoins 金币", TraceKind.GOLD))
+            }
         }
 
         // Perfect Board Bonus: every card on the tableau (no loose or face-down cards) is matched in a scoring chain (>= 8 cards)
@@ -2324,7 +2403,7 @@ object SolitaireRoguelikeEngine {
             trace.add(ScoreTraceEvent.PerkEffect(PerkId.SPADE_GOLD, "+$spadeCoins 金币", TraceKind.GOLD))
         }
 
-        val orderedTriggered = state.perks.filter { it in triggered }
+        val orderedTriggered = activeRegularPerks(state).filter { it in triggered }
         val effectiveBonus = when {
             stacks.size == 1 && !isPerfectBoard -> stacks.first().stackBonus
             totalPointsAll > 0.0 -> (totalScoreAll / totalPointsAll).coerceAtLeast(1.0)
@@ -2400,7 +2479,8 @@ object SolitaireRoguelikeEngine {
             }
         }
         val nextReshufflesUsed = (state.reshufflesUsedThisStage - refresherCount).coerceAtLeast(0)
-        val growthSpurtCount = state.perks.count { it == PerkId.GROWTH_SPURT }
+        val activePerksNow = activeRegularPerks(state)
+        val growthSpurtCount = activePerksNow.count { it == PerkId.GROWTH_SPURT }
         if (growthSpurtCount > 0 && chains.isNotEmpty()) {
             val anchorCard = chains.maxByOrNull { it.size }?.lastOrNull()
             if (anchorCard != null) {
@@ -2428,19 +2508,19 @@ object SolitaireRoguelikeEngine {
         )
 
         if (newScore >= state.targetScore) {
-            val thriftCoins = state.perks.count { it == PerkId.THRIFT_BONUS } * remainingHands * 4
-            val interestCoins = state.perks.count { it == PerkId.RICH_INTEREST } * (state.coins / 10) * 2
+            val thriftCoins = activePerksNow.count { it == PerkId.THRIFT_BONUS } * remainingHands * 4
+            val interestCoins = activePerksNow.count { it == PerkId.RICH_INTEREST } * (state.coins / 10) * 2
             val ultimatumBonus =
                 (if (state.hasChallenge(KingChallenge.HIGH_ULTIMATUM)) 8 else 0) +
                 (if (state.hasChallenge(KingChallenge.MISER_TAX)) 6 else 0)
-            val paydayCoins = state.perks.count { it == PerkId.STAGE_PAYDAY } * 5
+            val paydayCoins = activePerksNow.count { it == PerkId.STAGE_PAYDAY } * 5
             val crownStipendCoins = state.crownBlessings.count { it == CrownBlessing.ROYAL_STIPEND } * 4
-            val bossBounty = if (state.kingChallenge != null) state.perks.count { it == PerkId.BOSS_BOUNTY } * 10 else 0
-            if (state.kingChallenge != null && PerkId.BOSS_SLAYER in state.perks) {
+            val bossBounty = if (state.kingChallenge != null) activePerksNow.count { it == PerkId.BOSS_BOUNTY } * 10 else 0
+            if (state.kingChallenge != null && PerkId.BOSS_SLAYER in activePerksNow) {
                 val spec = growthPerkSpec(PerkId.BOSS_SLAYER)!!
                 nextGrowthMults[PerkId.BOSS_SLAYER] = (nextGrowthMults[PerkId.BOSS_SLAYER] ?: spec.first) + spec.second
             }
-            if (PerkId.STAGE_GROWER in state.perks) {
+            if (PerkId.STAGE_GROWER in activePerksNow) {
                 val spec = growthPerkSpec(PerkId.STAGE_GROWER)!!
                 nextGrowthMults[PerkId.STAGE_GROWER] = (nextGrowthMults[PerkId.STAGE_GROWER] ?: spec.first) + spec.second
             }
@@ -3116,9 +3196,7 @@ object SolitaireRoguelikeEngine {
         val order = if (state.bossOrder.size == KingChallenge.entries.size) state.bossOrder else KingChallenge.entries
         val challenges = kingChallengesForStage(nextStage, order)
         val baseTarget = targetScoreForStage(nextStage)
-        val adjustedTarget = if (KingChallenge.HIGH_ULTIMATUM in challenges) {
-            ((baseTarget * 1.4) / 10.0).roundToLong() * 10.0
-        } else baseTarget
+        val adjustedTarget = applyUltimatumTarget(baseTarget, KingChallenge.HIGH_ULTIMATUM in challenges)
         return NextStagePreview(
             stage = nextStage,
             targetScore = adjustedTarget,
@@ -3231,6 +3309,17 @@ object SolitaireRoguelikeEngine {
                 }
             }
         }
+        // Check if an empty HOLD slot or remaining Drop can uncover a face-down card on the tableau
+        val canHoldOrDrop = state.holdCards.size < state.maxHoldSlots || state.dropsUsedThisTurn < state.maxDropCells
+        if (canHoldOrDrop) {
+            for (c in state.tableau.indices) {
+                if (c == state.lockedColumnIndex) continue
+                val col = state.tableau[c]
+                if (col.size >= 2 && col.last().faceUp && !col[col.lastIndex - 1].faceUp) {
+                    return true
+                }
+            }
+        }
         return false
     }
 
@@ -3256,72 +3345,6 @@ object SolitaireRoguelikeEngine {
         if (state.virtualCardsScoredTotal >= 5) set.add("VIRTUAL_MASTER")
         if (state.pointCardsBought >= 2) set.add("POINT_INVESTOR")
         return set
-    }
-
-    /**
-     * Returns the best legal move hint (prioritizes uncovering face-down cards and building longer chains).
-     */
-    fun findHintMove(state: RunState): HintMove? {
-        var bestHint: HintMove? = null
-        var bestPriority = Int.MIN_VALUE
-
-        // 1. Tableau-to-tableau moves
-        for (srcCol in state.tableau.indices) {
-            if (srcCol == state.lockedColumnIndex) continue
-            val col = state.tableau[srcCol]
-            for (r in col.indices) {
-                if (!isMovableStack(col, r, state.allPerks, state.activeChallenges)) continue
-                val moving = col[r]
-                val exposesFaceDown = r > 0 && !col[r - 1].faceUp
-                val emptiesCol = r == 0
-                for (dstCol in state.tableau.indices) {
-                    if (dstCol == srcCol || dstCol == state.lockedColumnIndex) continue
-                    val dstTop = state.tableau[dstCol].lastOrNull()
-                    if (!canStackOn(moving, dstTop, state.allPerks, state.activeChallenges)) continue
-                    // Skip useless king-to-empty-column shuffling
-                    if (emptiesCol && dstTop == null) continue
-                    val priority = (if (exposesFaceDown) 30 else 0) +
-                        (if (dstTop != null) 15 else 0) +
-                        (col.size - r) * 2 +
-                        state.tableau[dstCol].size
-                    if (priority > bestPriority) {
-                        bestPriority = priority
-                        bestHint = HintMove(Selection(fromWaste = false, colIndex = srcCol, startRow = r), dstCol)
-                    }
-                }
-            }
-        }
-
-        // 2. Deck Drop (waste)-to-tableau moves across all visible Drop cells
-        for (wIdx in visibleDeckDropIndices(state).reversed()) {
-            val wasteCard = state.waste[wIdx]
-            for (dstCol in state.tableau.indices) {
-                if (dstCol == state.lockedColumnIndex) continue
-                val dstTop = state.tableau[dstCol].lastOrNull()
-                if (!canStackOn(wasteCard, dstTop, state.allPerks, state.activeChallenges)) continue
-                val priority = (if (dstTop != null) 22 else 8) + state.tableau[dstCol].size
-                if (priority > bestPriority) {
-                    bestPriority = priority
-                    bestHint = HintMove(Selection(fromWaste = true, wasteIndex = wIdx), dstCol)
-                }
-            }
-        }
-
-        // 3. Hold-to-tableau moves
-        for (hIdx in state.holdCards.indices) {
-            val holdCard = state.holdCards[hIdx]
-            for (dstCol in state.tableau.indices) {
-                if (dstCol == state.lockedColumnIndex) continue
-                val dstTop = state.tableau[dstCol].lastOrNull()
-                if (!canStackOn(holdCard, dstTop, state.allPerks, state.activeChallenges)) continue
-                val priority = (if (dstTop != null) 20 else 7) + state.tableau[dstCol].size
-                if (priority > bestPriority) {
-                    bestPriority = priority
-                    bestHint = HintMove(Selection(), dstCol, fromHoldIndex = hIdx)
-                }
-            }
-        }
-        return bestHint
     }
 
     fun achievementRewardCoins(id: String): Int = when (id) {
@@ -3452,9 +3475,10 @@ object SolitaireRoguelikeEngine {
         val nextMaxHands = if (perk == PerkId.EXTRA_HAND) (state.maxHands - 1).coerceAtLeast(2) else state.maxHands
         val nextMaxDrops = if (perk == PerkId.EXTRA_DROP_CELL) (state.maxDropCells - 1).coerceAtLeast(1) else state.maxDropCells
         val nextMaxHolds = if (perk == PerkId.EXTRA_HOLD_CELL) (state.maxHoldSlots - 1).coerceAtLeast(0) else state.maxHoldSlots
+        if (perk == PerkId.EXTRA_HOLD_CELL && state.holdCards.size > nextMaxHolds) return null
         val crownRerollDiscount = state.crownBlessings.count { it == CrownBlessing.THRIFT_SHOP }
         val totalBaseDiscount = meta.starterRerollDiscount + crownRerollDiscount
-        val baseShopReroll = (3 - totalBaseDiscount).coerceAtLeast(1)
+        val baseShopReroll = (BASE_SHOP_REROLL_COST - totalBaseDiscount).coerceAtLeast(1)
         val nextReroll = if (perk == PerkId.CHEAP_REROLL && state.phase == Phase.SHOP) {
             val remainingCheapReroll = (state.allPerks.count { it == PerkId.CHEAP_REROLL } - 1).coerceAtLeast(0)
             val minReroll = (baseShopReroll - if (remainingCheapReroll > 0) 1 else 0).coerceAtLeast(1)

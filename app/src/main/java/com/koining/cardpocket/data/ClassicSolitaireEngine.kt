@@ -358,7 +358,9 @@ object ClassicSolitaireEngine {
                     if (dst == c) continue
                     val dstTop = state.tableau[dst].lastOrNull()
                     if (dstTop == null && r == 0) continue
-                    if (!revealsHidden && dstTop != null && r > 0 &&
+                    val exposesFoundationMove = r > 0 && col[r - 1].faceUp &&
+                        (0..3).any { f -> canMoveToFoundation(col[r - 1], f, state.foundations) }
+                    if (!revealsHidden && !exposesFoundationMove && dstTop != null && r > 0 &&
                         col[r - 1].rank == dstTop.rank && col[r - 1].isRed == dstTop.isRed
                     ) continue
                     if (canMoveToTableau(card, dstTop) && (revealsHidden || dstTop != null)) {
@@ -416,7 +418,9 @@ object ClassicSolitaireEngine {
                     if (dst == c) continue
                     val dstTop = state.tableau[dst].lastOrNull()
                     if (dstTop == null && r == 0) continue
-                    if (!revealsHidden && dstTop != null && r > 0 &&
+                    val exposesFoundationMove = r > 0 && col[r - 1].faceUp &&
+                        (0..3).any { f -> canMoveToFoundation(col[r - 1], f, state.foundations) }
+                    if (!revealsHidden && !exposesFoundationMove && dstTop != null && r > 0 &&
                         col[r - 1].rank == dstTop.rank && col[r - 1].isRed == dstTop.isRed
                     ) continue
                     if (canMoveToTableau(card, dstTop) && (revealsHidden || dstTop != null)) {
@@ -462,6 +466,19 @@ object ClassicSolitaireEngine {
             }
             for (dst in state.tableau.indices) {
                 if (canMoveToTableau(card, state.tableau[dst].lastOrNull())) return true
+            }
+        }
+        // 4. Foundation top -> Tableau bridge move (if it enables another tableau/waste card to stack onto it)
+        for (f in 0..3) {
+            val fTop = state.foundations[f].lastOrNull() ?: continue
+            if (fTop.rank <= 2) continue
+            for (dst in state.tableau.indices) {
+                if (!canMoveToTableau(fTop, state.tableau[dst].lastOrNull())) continue
+                val unlocksTableau = state.tableau.indices.any { src ->
+                    src != dst && state.tableau[src].any { c -> c.faceUp && canMoveToTableau(c, fTop) }
+                }
+                val unlocksWaste = reachableWasteTops.any { w -> canMoveToTableau(w, fTop) }
+                if (unlocksTableau || unlocksWaste) return true
             }
         }
         return false

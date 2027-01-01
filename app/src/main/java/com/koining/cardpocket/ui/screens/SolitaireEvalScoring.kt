@@ -266,7 +266,7 @@ internal fun buildEvalSteps(
     for (ev in trace) {
         when (ev) {
             is SolitaireRoguelikeEngine.ScoreTraceEvent.StackStart -> {
-                val label = "${ev.chainLen}连 ×${SolitaireRoguelikeEngine.formatMult(ev.startBonus)}"
+                val label = "${ev.chainLen}连 ${SolitaireRoguelikeEngine.formatMult(ev.startBonus)}x"
                 add(EvalStep.StackStart(ev.anchorCardId, ev.chainLen, ev.startBonus, label))
             }
             is SolitaireRoguelikeEngine.ScoreTraceEvent.CardScore -> {
@@ -528,10 +528,10 @@ internal fun SolitaireLiveScoreFormulaRow(
     stackTag: String? = null,
     bonusLabel: String = "倍率"
 ) {
-    val baseHudTextColor = Color.White.copy(alpha = 0.88f)
-    val chipsColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, evalMetricFlashColor(EvalMetricColor.CHIPS), chipsFlash)
+    val baseHudTextColor = Color.White.copy(alpha = 0.84f)
+    val chipsColor = androidx.compose.ui.graphics.lerp(Color(0xFFBAE6FD), evalMetricFlashColor(EvalMetricColor.CHIPS), chipsFlash)
     val bonusFlashTarget = if (superFlash > bonusFlash) evalMetricFlashColor(EvalMetricColor.XMULT) else evalMetricFlashColor(EvalMetricColor.MULT)
-    val bonusColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, bonusFlashTarget, maxOf(bonusFlash, superFlash))
+    val bonusColor = androidx.compose.ui.graphics.lerp(Color(0xFFFDE68A), bonusFlashTarget, maxOf(bonusFlash, superFlash))
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -560,7 +560,7 @@ internal fun SolitaireLiveScoreFormulaRow(
         Text("×", fontSize = 11.sp, fontWeight = FontWeight.Black, color = SolitaireGlowYellow)
         Text(bonusLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
         Text(
-            text = SolitaireRoguelikeEngine.formatMult(bonusMult),
+            text = "${SolitaireRoguelikeEngine.formatMult(bonusMult)}x",
             fontSize = 11.5.sp,
             fontWeight = FontWeight.ExtraBold,
             color = bonusColor,

@@ -148,7 +148,7 @@ internal fun SolitaireSolidexScene(
             .fillMaxSize()
             .stableStatusBarsPadding()
             .navigationBarsPadding()
-            .padding(top = 10.dp, bottom = 14.dp),
+            .padding(top = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header bar (unified dark translucent style matching SolitaireCollectionScene)
@@ -570,7 +570,7 @@ internal fun SolitaireUpgradesScene(
                 modifier = Modifier
                     .fillMaxWidth()
                     .stableStatusBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -669,7 +669,7 @@ internal fun SolitaireUpgradesScene(
                     )
                 }
                 Text(
-                    text = "公平开局制：每局固定 5 技能槽 · 3 出牌 · 6 金币 · 3 种基础切换牌各 1 张。闯关与每日目标自动累计 XP，解锁流派卡组与荣誉头衔。",
+                    text = "公平开局制：标准牌组开局 5 技能槽 · 3 出牌 · 6 金币 · 3 种基础切换牌各 1 张 + 1 张重洗（特殊牌组有专属调整）。闯关与每日目标自动累计 XP，解锁流派卡组与荣誉头衔。",
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                     color = Color.White.copy(alpha = 0.70f)
@@ -802,7 +802,7 @@ internal fun SolitaireAchievementsScene(
                 modifier = Modifier
                     .fillMaxWidth()
                     .stableStatusBarsPadding()
-                    .padding(top = 12.dp, bottom = 10.dp),
+                    .padding(top = 16.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -1200,7 +1200,7 @@ internal fun SolitaireGlossaryDialog(
 ) {
     val entries = listOf(
         Triple("底分（筹码）", Color(0xFF0EA5E9), "单叠内各张牌的基础点数、点数锻造与筹码技能之和。A=15，J/Q/K=12，2~10=点数+2。"),
-        Triple("倍率", Color(0xFFEF4444), "逐叠独立结算：总分 = Σ (单叠底分 × 单叠倍率)。牌链越长起手叠牌倍率越高（4/6/8连达 ×2.5/×7/×16），+倍率类技能直接累加其上。"),
+        Triple("倍率", Color(0xFFEF4444), "逐叠独立结算：总分 = Σ (单叠底分 × 单叠倍率)。起手 1x，单列每越过右侧 5 档虚线（4/6/8/10/12 张）依次累加 +1.2x/+1.5x/+2x/+4x/+8x，+倍率类技能同步累加其上。"),
         Triple("倍乘", Color(0xFF7C3AED), "直接对当前单叠倍率执行乘法放大（×倍率），多张倍乘与成长卡连乘是爆分核心。"),
         Triple("复触", Color(0xFFF59E0B), "让符合条件的牌额外再次结算，不仅重复加底分，还会多次触发单牌图腾与成长卡永久自增。"),
         Triple("金边图腾", Color(0xFFD97706), "挂载在单张牌上的金边图腾：结算该牌时额外 +10 底分并 +1 金币。"),
@@ -1211,12 +1211,12 @@ internal fun SolitaireGlossaryDialog(
         Triple("复制图腾", Color(0xFF0D9488), "衍生图腾：结算该牌 +10 底分；若为本列长链终点，额外复制 1 张背面且无图腾的同点数牌进牌库。"),
         Triple("幸运图腾", Color(0xFFE11D48), "衍生图腾：结算该牌 +6 底分，并有 35% 概率额外 +3 金币且永久强化本局所有同点数牌 +4 底分。"),
         Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行的黄金暂存位（默认 0 格，可通过特定初始牌组、技能卡或王冠祝福解锁，最多 3 格）。可拖入或点击暂存单张顶牌，随时取回破局。"),
-        Triple("爆分（×N）", Color(0xFFD97706), "本关累计或预览得分达到目标分数的 2 倍及以上时在进度条右侧出现的视觉提示，×N 为达到目标分的整数倍（纯爽感反馈，无额外金币奖励）。"),
+        Triple("爆分（Nx）", Color(0xFFD97706), "本关累计或预览得分达到目标分数的 2 倍及以上时在进度条右侧出现的视觉提示，Nx 为达到目标分的整数倍（纯爽感反馈，不参与计分乘法）。"),
         Triple("百搭牌（「百」）", Color(0xFF059669), "经百搭改造并带翡翠绿边框的牌：可叠放在任意牌或空列上，也可承接任意牌，轻松衔接长链。"),
         Triple("改色牌（「换」）", Color(0xFFEC4899), "经「反转红黑」改造后带「换」角标的牌：红黑接龙属性永久反转，但保留原本花色判定。"),
         Triple("弃牌重整", Color(0xFFEA580C), "当前牌面无任何合法计分链（预览 0 分）时，右下角结算按钮变为「弃牌重整」，消耗 1 次出牌机会重洗当前牌桌。"),
         Triple("虚拟牌（「虚」）", Color(0xFF0891B2), "带有青蓝幽灵边框与「虚」角标的本关临时牌：可正常叠牌计分或丢入 DROP 弃置，本关结束后自动消散，不污染永久牌库。"),
-        Triple("完整接龙与全盘完美", Color(0xFFD97706), "单叠链长达到 13 张触发「完整接龙 ×1.5」（多条叠加赏金币）；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美 ×1.25 与 +3 金币」。"),
+        Triple("完整接龙与全盘完美", Color(0xFFD97706), "单叠链长达到 13 张触发「完整接龙（该列倍率 ×1.5）」（多条叠加赏金币）；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 ×1.25 与 +3 金币）」。"),
         Triple("点数强化卡", Color(0xFF0F766E), "商店专属永久成长货位，购买后永久提升指定点数牌的底分或计分倍率，持续整局生效。"),
         Triple("焚毁删牌", Color(0xFFDC2626), "消耗道具将选中牌永久移出本局牌库，精简卡组以提高核心牌上手率（牌库不少于 6 张时可用）。"),
         Triple("王冠祝福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如解锁或扩容暂存/弃置格、商店刷新减价等）。"),

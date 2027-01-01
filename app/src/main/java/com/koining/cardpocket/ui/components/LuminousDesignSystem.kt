@@ -31,6 +31,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -289,7 +293,11 @@ fun Modifier.bleedHorizontal(horizontal: Dp): Modifier = this.layout { measurabl
  */
 @OptIn(ExperimentalLayoutApi::class)
 fun Modifier.stableStatusBarsPadding(): Modifier = composed {
-    this.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+    this.windowInsetsPadding(
+        WindowInsets.statusBarsIgnoringVisibility
+            .union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Top)
+    )
 }
 
 /**

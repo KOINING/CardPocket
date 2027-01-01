@@ -119,6 +119,7 @@ internal fun SolitaireStageClearScene(
 
     val itemizedRows = remember(reward) {
         buildList<Pair<String, Int>> {
+            if (reward.baseCoins > 0) add("基础赏金" to reward.baseCoins)
             if (reward.bossCoins > 0) add("国王赏金" to reward.bossCoins)
             if (reward.thriftCoins > 0) add("剩余结算" to reward.thriftCoins)
             if (reward.interestCoins > 0) add("利息" to reward.interestCoins)

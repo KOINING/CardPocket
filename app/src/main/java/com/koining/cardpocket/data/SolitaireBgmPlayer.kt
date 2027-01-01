@@ -210,10 +210,8 @@ internal class SolitaireBgmPlayer {
         track = null
         val mp = mediaPlayer
         mediaPlayer = null
-        runCatching {
-            mp?.stop()
-            mp?.release()
-        }
+        runCatching { mp?.stop() }
+        runCatching { mp?.release() }
         runCatching {
             a?.pause()
             a?.flush()

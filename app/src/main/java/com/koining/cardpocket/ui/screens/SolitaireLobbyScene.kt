@@ -110,7 +110,7 @@ internal fun SolitaireLobbyScene(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 22.dp, vertical = 16.dp),
+                .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 52.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -205,6 +205,7 @@ internal fun SolitaireLobbyScene(
 
             // 2. Center Hero — frameless King emblem + title + 4 suit icons
             Column(
+                modifier = Modifier.padding(bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

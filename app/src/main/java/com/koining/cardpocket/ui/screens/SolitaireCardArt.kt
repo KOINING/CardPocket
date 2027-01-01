@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,25 +82,36 @@ internal fun SolitaireCoinIcon(
     alpha: Float = 1f,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(size)) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { m ->
+                if (alpha < 0.999f) {
+                    m.graphicsLayer(
+                        alpha = alpha,
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    )
+                } else m
+            }
+    ) {
         val d = this.size.minDimension
         val r = d * 0.5f
         val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
         // Outer golden-orange rim
         drawCircle(
-            color = Color(0xFFEA8C1E).copy(alpha = alpha),
+            color = Color(0xFFEA8C1E),
             radius = r,
             center = center
         )
         // Inner bright yellow coin body
         drawCircle(
-            color = Color(0xFFFACC15).copy(alpha = alpha),
+            color = Color(0xFFFACC15),
             radius = r * 0.80f,
             center = center
         )
         // Subtle inner rim highlight
         drawCircle(
-            color = Color(0xFFFEF08A).copy(alpha = alpha * 0.55f),
+            color = Color(0xFFFEF08A).copy(alpha = 0.55f),
             radius = r * 0.72f,
             center = center,
             style = Stroke(width = (d * 0.055f).coerceAtLeast(0.8f))
@@ -107,7 +120,7 @@ internal fun SolitaireCoinIcon(
         val barW = (d * 0.145f).coerceAtLeast(1.4f)
         val barH = (d * 0.44f).coerceAtLeast(4f)
         drawRoundRect(
-            color = Color(0xFFD97706).copy(alpha = alpha),
+            color = Color(0xFFD97706),
             topLeft = Offset(center.x - barW * 0.5f, center.y - barH * 0.5f),
             size = Size(barW, barH),
             cornerRadius = CornerRadius(barW * 0.5f, barW * 0.5f)
@@ -2330,6 +2343,147 @@ internal fun DrawScope.drawSuitGlyph(
  * Collectible flat-geometric card poster for every PowerItemType so Shop items match
  * the exact vertical card silhouette and craft of SolitairePerkArtCard.
  */
+private fun SolitaireRoguelikeEngine.PowerItemType.toMappedTotemOrNull(): SolitaireRoguelikeEngine.Totem? = when (this) {
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD -> SolitaireRoguelikeEngine.Totem.GOLD
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> SolitaireRoguelikeEngine.Totem.GLASS
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> SolitaireRoguelikeEngine.Totem.ECHO
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> SolitaireRoguelikeEngine.Totem.IRON
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC -> SolitaireRoguelikeEngine.Totem.MAGIC
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> SolitaireRoguelikeEngine.Totem.CLONE
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> SolitaireRoguelikeEngine.Totem.LUCKY
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER -> SolitaireRoguelikeEngine.Totem.REFRESHER
+    SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY -> SolitaireRoguelikeEngine.Totem.MYSTERY
+    else -> null
+}
+
+private fun DrawScope.drawMiniPlayingCard(
+    cx: Float,
+    cy: Float,
+    cardW: Float,
+    cardH: Float,
+    fill: Color,
+    border: Color,
+    alphaMul: Float,
+    angleDeg: Float = 0f,
+    dashed: Boolean = false
+) {
+    rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+        val left = cx - cardW * 0.5f
+        val top = cy - cardH * 0.5f
+        val cr = (cardW * 0.16f).coerceAtLeast(3f)
+        // Soft shadow under mini card
+        if (!dashed) {
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.26f * alphaMul),
+                topLeft = Offset(left + cardW * 0.05f, top + cardH * 0.05f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(cr, cr)
+            )
+        }
+        drawRoundRect(
+            color = fill.copy(alpha = fill.alpha * alphaMul),
+            topLeft = Offset(left, top),
+            size = Size(cardW, cardH),
+            cornerRadius = CornerRadius(cr, cr)
+        )
+        drawRoundRect(
+            color = border.copy(alpha = border.alpha * alphaMul),
+            topLeft = Offset(left, top),
+            size = Size(cardW, cardH),
+            cornerRadius = CornerRadius(cr, cr),
+            style = Stroke(
+                width = (cardW * 0.065f).coerceAtLeast(1.4f),
+                pathEffect = if (dashed) {
+                    androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(cardW * 0.16f, cardW * 0.12f), 0f)
+                } else null
+            )
+        )
+    }
+}
+
+private fun DrawScope.drawSmallDiamond(cx: Float, cy: Float, r: Float, color: Color) {
+    val p = Path().apply {
+        moveTo(cx, cy - r)
+        lineTo(cx + r * 0.78f, cy)
+        lineTo(cx, cy + r)
+        lineTo(cx - r * 0.78f, cy)
+        close()
+    }
+    drawPath(p, color)
+}
+
+private fun DrawScope.drawFourPointStar(cx: Float, cy: Float, outerR: Float, innerR: Float, color: Color) {
+    val p = Path().apply {
+        moveTo(cx, cy - outerR)
+        lineTo(cx + innerR, cy - innerR)
+        lineTo(cx + outerR, cy)
+        lineTo(cx + innerR, cy + innerR)
+        lineTo(cx, cy + outerR)
+        lineTo(cx - innerR, cy + innerR)
+        lineTo(cx - outerR, cy)
+        lineTo(cx - innerR, cy - innerR)
+        close()
+    }
+    drawPath(p, color)
+}
+
+private fun DrawScope.drawCornerPlus(cx: Float, cy: Float, r: Float, color: Color) {
+    val sw = (r * 0.42f).coerceAtLeast(1.3f)
+    drawLine(color, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(cx, cy - r), Offset(cx, cy + r), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawCornerMinus(cx: Float, cy: Float, r: Float, color: Color) {
+    val sw = (r * 0.42f).coerceAtLeast(1.3f)
+    drawLine(color, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawMiniSuitGlyph(suitIdx: Int, cx: Float, cy: Float, r: Float, color: Color) {
+    when (suitIdx) {
+        0 -> { // Spade
+            val p = Path().apply {
+                moveTo(cx, cy - r)
+                cubicTo(cx + r * 0.95f, cy - r * 0.1f, cx + r * 0.85f, cy + r * 0.55f, cx, cy + r * 0.32f)
+                cubicTo(cx - r * 0.85f, cy + r * 0.55f, cx - r * 0.95f, cy - r * 0.1f, cx, cy - r)
+                close()
+            }
+            drawPath(p, color)
+            val stem = Path().apply {
+                moveTo(cx, cy + r * 0.25f)
+                lineTo(cx + r * 0.35f, cy + r * 0.95f)
+                lineTo(cx - r * 0.35f, cy + r * 0.95f)
+                close()
+            }
+            drawPath(stem, color)
+        }
+        1 -> { // Heart
+            val p = Path().apply {
+                moveTo(cx, cy + r * 0.95f)
+                cubicTo(cx - r * 1.1f, cy + r * 0.2f, cx - r * 0.95f, cy - r * 0.85f, cx, cy - r * 0.22f)
+                cubicTo(cx + r * 0.95f, cy - r * 0.85f, cx + r * 1.1f, cy + r * 0.2f, cx, cy + r * 0.95f)
+                close()
+            }
+            drawPath(p, color)
+        }
+        2 -> { // Club
+            val cr = r * 0.42f
+            drawCircle(color, cr, Offset(cx, cy - r * 0.42f))
+            drawCircle(color, cr, Offset(cx - r * 0.45f, cy + r * 0.12f))
+            drawCircle(color, cr, Offset(cx + r * 0.45f, cy + r * 0.12f))
+            val stem = Path().apply {
+                moveTo(cx, cy + r * 0.15f)
+                lineTo(cx + r * 0.32f, cy + r * 0.95f)
+                lineTo(cx - r * 0.32f, cy + r * 0.95f)
+                close()
+            }
+            drawPath(stem, color)
+        }
+        else -> { // Diamond
+            drawSmallDiamond(cx, cy, r * 0.98f, color)
+        }
+    }
+}
+
 @Composable
 internal fun SolitairePowerItemArtCard(
     item: SolitaireRoguelikeEngine.PowerItemType,
@@ -2338,53 +2492,57 @@ internal fun SolitairePowerItemArtCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val mappedTotem = item.toMappedTotemOrNull()
     val (topCol, botCol, accentCol) = when (item) {
+        // Pure table-action items (10)
         SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP ->
-            Triple(Color(0xFFEF3455), Color(0xFF1F2422), Color(0xFFFDE047))
+            Triple(Color(0xFFDC2626), Color(0xFF18181B), Color(0xFFFDE047))
         SolitaireRoguelikeEngine.PowerItemType.RANK_UP ->
-            Triple(Color(0xFF10B981), Color(0xFF047857), Color(0xFFFFFBEB))
+            Triple(Color(0xFF059669), Color(0xFF064E3B), Color(0xFFFEF08A))
         SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN ->
-            Triple(Color(0xFFF97316), Color(0xFFC2410C), Color(0xFFFFFBEB))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD ->
-            Triple(Color(0xFFF59E0B), Color(0xFFB45309), Color(0xFFFEF08A))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS ->
-            Triple(Color(0xFF38BDF8), Color(0xFF0369A1), Color(0xFFE0F2FE))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO ->
-            Triple(Color(0xFFA855F7), Color(0xFF6B21A8), Color(0xFFF3E8FF))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON ->
-            Triple(Color(0xFF64748B), Color(0xFF334155), Color(0xFFE2E8F0))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC ->
-            Triple(Color(0xFFC084FC), Color(0xFF7E22CE), Color(0xFFFAF5FF))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE ->
-            Triple(Color(0xFF2DD4BF), Color(0xFF0F766E), Color(0xFFF0FDFA))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY ->
-            Triple(Color(0xFFFB7185), Color(0xFFBE123C), Color(0xFFFFF1F2))
+            Triple(Color(0xFFEA580C), Color(0xFF7C2D12), Color(0xFFFEF08A))
         SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE ->
-            Triple(Color(0xFF6366F1), Color(0xFF3730A3), Color(0xFFE0E7FF))
+            Triple(Color(0xFF4F46E5), Color(0xFF1E1B4B), Color(0xFFE0E7FF))
         SolitaireRoguelikeEngine.PowerItemType.WILD_CARD ->
-            Triple(Color(0xFFEC4899), Color(0xFF9D174D), Color(0xFFFDE68A))
+            Triple(Color(0xFFDB2777), Color(0xFF581C87), Color(0xFFFDE047))
         SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK ->
-            Triple(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFFCCFBF1))
+            Triple(Color(0xFF0D9488), Color(0xFF134E4A), Color(0xFF99F6E4))
         SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE ->
-            Triple(Color(0xFFEA580C), Color(0xFF9A3412), Color(0xFFFEF08A))
+            Triple(Color(0xFFDC2626), Color(0xFF451A03), Color(0xFFFDE047))
         SolitaireRoguelikeEngine.PowerItemType.BURN_CARD ->
-            Triple(Color(0xFFEF4444), Color(0xFF991B1B), Color(0xFFFDE047))
+            Triple(Color(0xFFB91C1C), Color(0xFF270E11), Color(0xFFFBBF24))
         SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP ->
-            Triple(Color(0xFF0EA5E9), Color(0xFF0369A1), Color(0xFFE0F2FE))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER ->
-            Triple(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFFCCFBF1))
-        SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY ->
-            Triple(Color(0xFF8B5CF6), Color(0xFF5B21B6), Color(0xFFEDE9FE))
-        SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL ->
-            Triple(Color(0xFFF59E0B), Color(0xFFB45309), Color(0xFFFEF3C7))
-        SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO ->
-            Triple(Color(0xFFA855F7), Color(0xFF4F46E5), Color(0xFFF5F3FF))
-        SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC ->
-            Triple(Color(0xFF38BDF8), Color(0xFF0284C7), Color(0xFFFEF08A))
-        SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER ->
-            Triple(Color(0xFF10B981), Color(0xFF047857), Color(0xFFD1FAE5))
+            Triple(Color(0xFF0284C7), Color(0xFF0C4A6E), Color(0xFFE0F2FE))
         SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST ->
-            Triple(Color(0xFF06B6D4), Color(0xFF155E75), Color(0xFFCFFAFE))
+            Triple(Color(0xFF0891B2), Color(0xFF0F2942), Color(0xFF67E8F9))
+        // Totem items (9) — strictly unified with drawTotemBadgeGlyph palettes
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD ->
+            Triple(Color(0xFFD97706), Color(0xFF78350F), Color(0xFFFEF08A))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO ->
+            Triple(Color(0xFF059669), Color(0xFF064E3B), Color(0xFFA7F3D0))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY ->
+            Triple(Color(0xFF16A34A), Color(0xFF14532D), Color(0xFFDCFCE7))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS ->
+            Triple(Color(0xFF0284C7), Color(0xFF0C4A6E), Color(0xFFBAE6FD))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON ->
+            Triple(Color(0xFF475569), Color(0xFF1E293B), Color(0xFFE2E8F0))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC ->
+            Triple(Color(0xFF9333EA), Color(0xFF4C1D95), Color(0xFFE9D5FF))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE ->
+            Triple(Color(0xFF0D9488), Color(0xFF115E59), Color(0xFF99F6E4))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER ->
+            Triple(Color(0xFF0891B2), Color(0xFF164E63), Color(0xFFCFFAFE))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY ->
+            Triple(Color(0xFF334155), Color(0xFF0F172A), Color(0xFFF8FAFC))
+        // Coating items (4) — craft material finishes
+        SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL ->
+            Triple(Color(0xFFD97706), Color(0xFF78350F), Color(0xFFFEF08A))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO ->
+            Triple(Color(0xFF7C3AED), Color(0xFF1E1B4B), Color(0xFFF0ABFC))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC ->
+            Triple(Color(0xFF0284C7), Color(0xFF0F172A), Color(0xFFFDE047))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER ->
+            Triple(Color(0xFF059669), Color(0xFF064E3B), Color(0xFF6EE7B7))
     }
     val alphaMul = if (dimmed) 0.56f else 1f
 
@@ -2404,7 +2562,7 @@ internal fun SolitairePowerItemArtCard(
             )
             .border(
                 width = 1.dp,
-                color = Color.White.copy(alpha = if (dimmed) 0.18f else 0.30f),
+                color = Color.White.copy(alpha = if (dimmed) 0.18f else 0.34f),
                 shape = shape
             )
     ) {
@@ -2413,312 +2571,485 @@ internal fun SolitairePowerItemArtCard(
             val h = size.height
             val cx = w * 0.5f
             val cy = h * 0.5f
-            val r = minOf(w, h) * 0.27f
-            val strokeW = (w * 0.085f).coerceAtLeast(3f)
+            val u = minOf(w, h)
+            val r = u * 0.28f
+            val strokeW = (u * 0.068f).coerceAtLeast(2f)
 
-            when (item) {
-                SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
-                    // Split diagonal red/black card emblem + bright swap ring
-                    val half = Path().apply {
-                        moveTo(w, 0f)
-                        lineTo(w, h)
-                        lineTo(0f, h)
-                        close()
-                    }
-                    drawPath(half, color = Color(0xFF1C1F21).copy(alpha = alphaMul))
-                    drawCircle(
-                        color = accentCol.copy(alpha = alphaMul),
-                        radius = r * 1.15f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = strokeW * 0.85f)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.90f * alphaMul),
-                        radius = r * 0.42f,
-                        center = Offset(cx, cy)
-                    )
-                }
-                SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
-                    // Crisp stacked upward chevrons
-                    for (i in 0..1) {
-                        val yOff = if (i == 0) -r * 0.45f else r * 0.35f
-                        val chev = Path().apply {
-                            moveTo(cx - r * 0.95f, cy + yOff + r * 0.42f)
-                            lineTo(cx, cy + yOff - r * 0.48f)
-                            lineTo(cx + r * 0.95f, cy + yOff + r * 0.42f)
-                        }
-                        drawPath(
-                            chev,
-                            color = accentCol.copy(alpha = (if (i == 0) 0.95f else 0.55f) * alphaMul),
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
-                    }
-                }
-                SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
-                    // Crisp stacked downward chevrons
-                    for (i in 0..1) {
-                        val yOff = if (i == 0) r * 0.45f else -r * 0.35f
-                        val chev = Path().apply {
-                            moveTo(cx - r * 0.95f, cy + yOff - r * 0.42f)
-                            lineTo(cx, cy + yOff + r * 0.48f)
-                            lineTo(cx + r * 0.95f, cy + yOff - r * 0.42f)
-                        }
-                        drawPath(
-                            chev,
-                            color = accentCol.copy(alpha = (if (i == 0) 0.95f else 0.55f) * alphaMul),
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
-                    }
-                }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD -> {
-                    // Golden seal coin with diamond cutout
-                    drawCircle(
-                        color = accentCol.copy(alpha = alphaMul),
-                        radius = r * 1.18f,
-                        center = Offset(cx, cy)
-                    )
-                    drawCircle(
-                        color = Color(0xFFB45309).copy(alpha = 0.55f * alphaMul),
-                        radius = r * 0.85f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 2.2f)
-                    )
-                    val d = Path().apply {
-                        moveTo(cx, cy - r * 0.48f)
-                        lineTo(cx + r * 0.40f, cy)
-                        lineTo(cx, cy + r * 0.48f)
-                        lineTo(cx - r * 0.40f, cy)
-                        close()
-                    }
-                    drawPath(d, color = Color(0xFFB45309).copy(alpha = 0.82f * alphaMul))
-                }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> {
-                    // Faceted translucent glass crystal prism
-                    val crystal = Path().apply {
-                        moveTo(cx, cy - r * 1.32f)
-                        lineTo(cx + r * 0.96f, cy)
-                        lineTo(cx, cy + r * 1.32f)
-                        lineTo(cx - r * 0.96f, cy)
-                        close()
-                    }
-                    drawPath(crystal, color = accentCol.copy(alpha = 0.82f * alphaMul))
-                    drawPath(
-                        crystal,
-                        color = Color.White.copy(alpha = 0.92f * alphaMul),
-                        style = Stroke(width = 2.2f)
-                    )
+            // ── Layer 1: Atmospheric Stage Backdrop ──
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accentCol.copy(alpha = 0.22f * alphaMul),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = u * 0.72f
+                ),
+                radius = u * 0.72f,
+                center = Offset(cx, cy)
+            )
+
+            // ── Layer 2: Tarot-style Fine Inner Frame ──
+            val inset = (u * 0.075f).coerceAtLeast(3f)
+            val innerCr = (u * 0.085f).coerceAtLeast(3f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.22f * alphaMul),
+                topLeft = Offset(inset, inset),
+                size = Size(w - inset * 2f, h - inset * 2f),
+                cornerRadius = CornerRadius(innerCr, innerCr),
+                style = Stroke(width = (u * 0.018f).coerceAtLeast(1f))
+            )
+
+            // ── Layer 3: Family-Specific Foreground Art ──
+            if (mappedTotem != null) {
+                // Totem Relic Card: 8 soft sunbeams + altar rings + exact drawTotemBadgeGlyph
+                for (i in 0 until 8) {
+                    val rad = (i * 45.0) * PI / 180.0
+                    val x1 = cx + cos(rad).toFloat() * (u * 0.20f)
+                    val y1 = cy + sin(rad).toFloat() * (u * 0.20f)
+                    val x2 = cx + cos(rad).toFloat() * (u * 0.44f)
+                    val y2 = cy + sin(rad).toFloat() * (u * 0.44f)
                     drawLine(
-                        color = Color.White.copy(alpha = 0.72f * alphaMul),
-                        start = Offset(cx - r * 0.48f, cy - r * 0.48f),
-                        end = Offset(cx + r * 0.25f, cy - r * 0.05f),
-                        strokeWidth = 2.5f,
+                        color = accentCol.copy(alpha = 0.22f * alphaMul),
+                        start = Offset(x1, y1),
+                        end = Offset(x2, y2),
+                        strokeWidth = (u * 0.025f).coerceAtLeast(1.2f),
                         cap = StrokeCap.Round
                     )
                 }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> {
-                    // Concentric echo ripple rings
-                    drawCircle(
-                        color = accentCol.copy(alpha = 0.34f * alphaMul),
-                        radius = r * 1.36f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = strokeW * 0.55f)
+                drawCircle(
+                    color = accentCol.copy(alpha = 0.28f * alphaMul),
+                    radius = u * 0.37f,
+                    center = Offset(cx, cy),
+                    style = Stroke(
+                        width = (u * 0.018f).coerceAtLeast(1f),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                            floatArrayOf(u * 0.06f, u * 0.05f),
+                            0f
+                        )
                     )
-                    drawCircle(
-                        color = accentCol.copy(alpha = 0.65f * alphaMul),
-                        radius = r * 0.88f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = strokeW * 0.68f)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.92f * alphaMul),
-                        radius = r * 0.36f,
-                        center = Offset(cx, cy)
-                    )
-                }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC -> {
-                    val star = Path().apply {
-                        moveTo(cx, cy - h * 0.24f)
-                        lineTo(cx + w * 0.08f, cy - h * 0.06f)
-                        lineTo(cx + w * 0.26f, cy)
-                        lineTo(cx + w * 0.08f, cy + h * 0.06f)
-                        lineTo(cx, cy + h * 0.24f)
-                        lineTo(cx - w * 0.08f, cy + h * 0.06f)
-                        lineTo(cx - w * 0.26f, cy)
-                        lineTo(cx - w * 0.08f, cy - h * 0.06f)
-                        close()
+                )
+                // Grounding shadow under badge
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.30f * alphaMul),
+                    radius = u * 0.31f,
+                    center = Offset(cx, cy + u * 0.03f)
+                )
+                // Exact same vector totem glyph as playing card top-right corner
+                drawTotemBadgeGlyph(
+                    totem = mappedTotem,
+                    cx = cx,
+                    cy = cy,
+                    radius = u * 0.30f
+                )
+                // Subtle floating pedestal arc underneath
+                drawArc(
+                    color = accentCol.copy(alpha = 0.55f * alphaMul),
+                    startAngle = 25f,
+                    sweepAngle = 130f,
+                    useCenter = false,
+                    topLeft = Offset(cx - u * 0.26f, cy + u * 0.14f),
+                    size = Size(u * 0.52f, u * 0.28f),
+                    style = Stroke(width = (u * 0.022f).coerceAtLeast(1.1f), cap = StrokeCap.Round)
+                )
+            } else {
+                when (item) {
+                    // ── Coating Material Cards (4) ──
+                    SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL -> {
+                        // Diagonal brushed gold sheen bands
+                        val band1 = Path().apply {
+                            moveTo(w * 0.10f, 0f); lineTo(w * 0.38f, 0f)
+                            lineTo(0f, h * 0.42f); lineTo(0f, h * 0.18f); close()
+                        }
+                        val band2 = Path().apply {
+                            moveTo(w * 0.72f, 0f); lineTo(w, 0f)
+                            lineTo(w * 0.28f, h); lineTo(0f, h); close()
+                        }
+                        drawPath(band1, accentCol.copy(alpha = 0.20f * alphaMul))
+                        drawPath(band2, accentCol.copy(alpha = 0.18f * alphaMul))
+                        val cw = u * 0.48f
+                        val ch = cw * 1.38f
+                        drawMiniPlayingCard(cx, cy, cw, ch, Color(0xFFFFFBEB), Color(0xFFF59E0B), alphaMul, angleDeg = -6f)
+                        // Gold foil diagonal streak across the mini card
+                        rotate(-6f, Offset(cx, cy)) {
+                            val foilBar = Path().apply {
+                                moveTo(cx - cw * 0.45f, cy + ch * 0.05f)
+                                lineTo(cx + cw * 0.18f, cy - ch * 0.45f)
+                                lineTo(cx + cw * 0.46f, cy - ch * 0.45f)
+                                lineTo(cx - cw * 0.45f, cy + ch * 0.32f)
+                                close()
+                            }
+                            drawPath(foilBar, Color(0xFFF59E0B).copy(alpha = 0.42f * alphaMul))
+                        }
+                        drawFourPointStar(cx + cw * 0.42f, cy - ch * 0.36f, u * 0.10f, u * 0.032f, Color(0xFFFEF08A).copy(alpha = 0.95f * alphaMul))
+                        drawFourPointStar(cx - cw * 0.40f, cy + ch * 0.34f, u * 0.07f, u * 0.022f, Color.White.copy(alpha = 0.85f * alphaMul))
                     }
-                    drawPath(star, Color.White.copy(alpha = alphaMul))
-                }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> {
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.72f * alphaMul),
-                        topLeft = Offset(cx - w * 0.20f, cy - h * 0.18f),
-                        size = Size(w * 0.28f, h * 0.30f),
-                        cornerRadius = CornerRadius(4f, 4f)
-                    )
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = alphaMul),
-                        topLeft = Offset(cx - w * 0.06f, cy - h * 0.10f),
-                        size = Size(w * 0.28f, h * 0.30f),
-                        cornerRadius = CornerRadius(4f, 4f)
-                    )
-                }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> {
-                    drawCircle(color = Color.White.copy(alpha = alphaMul), radius = minOf(w, h) * 0.22f, center = Offset(cx, cy))
-                    drawCircle(color = Color(0xFFBE123C).copy(alpha = alphaMul), radius = minOf(w, h) * 0.10f, center = Offset(cx, cy))
-                }
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> {
-                    // Bold geometric shield emblem
-                    val shield = Path().apply {
-                        moveTo(cx, cy - r * 1.18f)
-                        lineTo(cx + r * 0.98f, cy - r * 0.72f)
-                        lineTo(cx + r * 0.86f, cy + r * 0.28f)
-                        lineTo(cx, cy + r * 1.24f)
-                        lineTo(cx - r * 0.86f, cy + r * 0.28f)
-                        lineTo(cx - r * 0.98f, cy - r * 0.72f)
-                        close()
+
+                    SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO -> {
+                        // Prismatic rainbow diagonal strips
+                        val prismColors = listOf(
+                            Color(0xFF38BDF8),
+                            Color(0xFFF472B6),
+                            Color(0xFFFDE047),
+                            Color(0xFF34D399)
+                        )
+                        prismColors.forEachIndexed { idx, col ->
+                            val shift = (idx - 1.5f) * w * 0.22f
+                            val strip = Path().apply {
+                                moveTo(w * 0.55f + shift, 0f)
+                                lineTo(w * 0.72f + shift, 0f)
+                                lineTo(w * 0.18f + shift, h)
+                                lineTo(w * 0.01f + shift, h)
+                                close()
+                            }
+                            drawPath(strip, col.copy(alpha = 0.20f * alphaMul))
+                        }
+                        val cw = u * 0.48f
+                        val ch = cw * 1.38f
+                        drawMiniPlayingCard(cx, cy, cw, ch, Color(0xFFF8FAFC), Color(0xFFE879F9), alphaMul, angleDeg = 6f)
+                        // Center holographic prism diamond inside mini card
+                        drawSmallDiamond(cx, cy, cw * 0.30f, Color(0xFF38BDF8).copy(alpha = 0.55f * alphaMul))
+                        drawSmallDiamond(cx + cw * 0.06f, cy - cw * 0.04f, cw * 0.20f, Color(0xFFF472B6).copy(alpha = 0.75f * alphaMul))
+                        drawFourPointStar(cx - cw * 0.38f, cy - ch * 0.32f, u * 0.085f, u * 0.026f, Color(0xFFFEF08A).copy(alpha = 0.92f * alphaMul))
                     }
-                    drawPath(shield, color = accentCol.copy(alpha = 0.88f * alphaMul))
-                    drawPath(
-                        shield,
-                        color = Color.White.copy(alpha = 0.92f * alphaMul),
-                        style = Stroke(width = 2.2f, join = StrokeJoin.Round)
-                    )
-                    drawLine(
-                        color = Color(0xFF334155).copy(alpha = 0.45f * alphaMul),
-                        start = Offset(cx, cy - r * 0.72f),
-                        end = Offset(cx, cy + r * 0.82f),
-                        strokeWidth = 2.5f
-                    )
-                }
-                SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> {
-                    // Clean twin recycle arcs
-                    drawArc(
-                        color = accentCol.copy(alpha = 0.92f * alphaMul),
-                        startAngle = -55f,
-                        sweepAngle = 145f,
-                        useCenter = false,
-                        topLeft = Offset(cx - r, cy - r),
-                        size = Size(r * 2f, r * 2f),
-                        style = Stroke(width = strokeW * 0.82f, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = accentCol.copy(alpha = 0.65f * alphaMul),
-                        startAngle = 125f,
-                        sweepAngle = 145f,
-                        useCenter = false,
-                        topLeft = Offset(cx - r, cy - r),
-                        size = Size(r * 2f, r * 2f),
-                        style = Stroke(width = strokeW * 0.82f, cap = StrokeCap.Round)
-                    )
-                }
-                SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> {
-                    // Sparkling diamond star
-                    val star = Path().apply {
-                        moveTo(cx, cy - r * 1.15f)
-                        lineTo(cx + r * 0.36f, cy - r * 0.36f)
-                        lineTo(cx + r * 1.15f, cy)
-                        lineTo(cx + r * 0.36f, cy + r * 0.36f)
-                        lineTo(cx, cy + r * 1.15f)
-                        lineTo(cx - r * 0.36f, cy + r * 0.36f)
-                        lineTo(cx - r * 1.15f, cy)
-                        lineTo(cx - r * 0.36f, cy - r * 0.36f)
-                        close()
+
+                    SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC -> {
+                        // Tech grid lines in background
+                        for (i in 1..3) {
+                            val y = h * (i / 4f)
+                            drawLine(Color(0xFF38BDF8).copy(alpha = 0.16f * alphaMul), Offset(inset, y), Offset(w - inset, y), strokeWidth = 1f)
+                        }
+                        val cw = u * 0.46f
+                        val ch = cw * 1.38f
+                        drawMiniPlayingCard(cx, cy, cw, ch, Color(0xFFE0F2FE), Color(0xFF38BDF8), alphaMul, angleDeg = -4f)
+                        // Bold electric lightning bolt striking across the card
+                        val bolt = Path().apply {
+                            moveTo(cx + u * 0.08f, cy - u * 0.36f)
+                            lineTo(cx - u * 0.14f, cy + u * 0.02f)
+                            lineTo(cx + u * 0.02f, cy + u * 0.02f)
+                            lineTo(cx - u * 0.09f, cy + u * 0.36f)
+                            lineTo(cx + u * 0.16f, cy - u * 0.04f)
+                            lineTo(cx - u * 0.01f, cy - u * 0.04f)
+                            close()
+                        }
+                        drawPath(bolt, Color(0xFFFDE047).copy(alpha = 0.96f * alphaMul))
+                        drawPath(bolt, Color.White.copy(alpha = 0.80f * alphaMul), style = Stroke(width = 1.4f, join = StrokeJoin.Round))
                     }
-                    drawPath(star, color = accentCol.copy(alpha = 0.94f * alphaMul))
-                }
-                SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> {
-                    // Twin stacked card silhouettes
-                    drawRoundRect(
-                        color = accentCol.copy(alpha = 0.55f * alphaMul),
-                        topLeft = Offset(cx - r * 0.92f, cy - r * 0.92f),
-                        size = Size(r * 1.25f, r * 1.55f),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
-                    )
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.92f * alphaMul),
-                        topLeft = Offset(cx - r * 0.36f, cy - r * 0.56f),
-                        size = Size(r * 1.25f, r * 1.55f),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
-                    )
-                }
-                SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> {
-                    // Forging anvil + rising spark arrow
-                    val anvil = Path().apply {
-                        moveTo(cx - r * 0.95f, cy + r * 0.10f)
-                        lineTo(cx + r * 0.95f, cy + r * 0.10f)
-                        lineTo(cx + r * 0.60f, cy + r * 0.85f)
-                        lineTo(cx - r * 0.60f, cy + r * 0.85f)
-                        close()
+
+                    SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER -> {
+                        // Dual orbital evolution arcs
+                        drawArc(
+                            color = accentCol.copy(alpha = 0.55f * alphaMul),
+                            startAngle = -145f,
+                            sweepAngle = 115f,
+                            useCenter = false,
+                            topLeft = Offset(cx - u * 0.38f, cy - u * 0.38f),
+                            size = Size(u * 0.76f, u * 0.76f),
+                            style = Stroke(width = strokeW * 0.55f, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = accentCol.copy(alpha = 0.55f * alphaMul),
+                            startAngle = 35f,
+                            sweepAngle = 115f,
+                            useCenter = false,
+                            topLeft = Offset(cx - u * 0.38f, cy - u * 0.38f),
+                            size = Size(u * 0.76f, u * 0.76f),
+                            style = Stroke(width = strokeW * 0.55f, cap = StrokeCap.Round)
+                        )
+                        val cw = u * 0.44f
+                        val ch = cw * 1.38f
+                        drawMiniPlayingCard(cx, cy, cw, ch, Color(0xFFECFDF5), Color(0xFF34D399), alphaMul, angleDeg = 0f)
+                        // Upward evolution chevron inside mini card
+                        val evo = Path().apply {
+                            moveTo(cx - cw * 0.28f, cy + ch * 0.12f)
+                            lineTo(cx, cy - ch * 0.18f)
+                            lineTo(cx + cw * 0.28f, cy + ch * 0.12f)
+                        }
+                        drawPath(evo, Color(0xFF059669).copy(alpha = 0.95f * alphaMul), style = Stroke(width = strokeW * 0.78f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawCircle(Color(0xFF10B981).copy(alpha = 0.85f * alphaMul), radius = cw * 0.10f, center = Offset(cx, cy + ch * 0.22f))
                     }
-                    drawPath(anvil, color = Color.White.copy(alpha = 0.92f * alphaMul))
-                    val spark = Path().apply {
-                        moveTo(cx, cy - r * 1.05f)
-                        lineTo(cx + r * 0.34f, cy - r * 0.36f)
-                        lineTo(cx, cy - r * 0.12f)
-                        lineTo(cx - r * 0.34f, cy - r * 0.36f)
-                        close()
+
+                    // ── Pure Table-Action Cards (10) — Mini-Card Action Scenes ──
+                    SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
+                        // Diagonal crimson/obsidian split stage
+                        val darkHalf = Path().apply {
+                            moveTo(w, 0f); lineTo(w, h); lineTo(0f, h); close()
+                        }
+                        drawPath(darkHalf, Color(0xFF111315).copy(alpha = 0.82f * alphaMul))
+                        // Split red/black mini card in center
+                        val cw = u * 0.46f
+                        val ch = cw * 1.36f
+                        drawMiniPlayingCard(cx, cy, cw, ch, SolitaireCardRed, Color.White, alphaMul, angleDeg = 0f)
+                        val cardDarkHalf = Path().apply {
+                            moveTo(cx + cw * 0.5f, cy - ch * 0.5f)
+                            lineTo(cx + cw * 0.5f, cy + ch * 0.5f)
+                            lineTo(cx - cw * 0.5f, cy + ch * 0.5f)
+                            close()
+                        }
+                        drawPath(cardDarkHalf, Color(0xFF1C1F21).copy(alpha = alphaMul))
+                        drawMiniSuitGlyph(1, cx - cw * 0.18f, cy - ch * 0.18f, cw * 0.18f, Color.White.copy(alpha = 0.95f * alphaMul))
+                        drawMiniSuitGlyph(0, cx + cw * 0.18f, cy + ch * 0.18f, cw * 0.18f, Color.White.copy(alpha = 0.95f * alphaMul))
+                        // Golden swap ring arcs
+                        drawArc(
+                            color = accentCol.copy(alpha = 0.92f * alphaMul),
+                            startAngle = -155f,
+                            sweepAngle = 95f,
+                            useCenter = false,
+                            topLeft = Offset(cx - u * 0.38f, cy - u * 0.38f),
+                            size = Size(u * 0.76f, u * 0.76f),
+                            style = Stroke(width = strokeW * 0.55f, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = accentCol.copy(alpha = 0.92f * alphaMul),
+                            startAngle = 25f,
+                            sweepAngle = 95f,
+                            useCenter = false,
+                            topLeft = Offset(cx - u * 0.38f, cy - u * 0.38f),
+                            size = Size(u * 0.76f, u * 0.76f),
+                            style = Stroke(width = strokeW * 0.55f, cap = StrokeCap.Round)
+                        )
                     }
-                    drawPath(spark, color = accentCol.copy(alpha = 0.96f * alphaMul))
+
+                    SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
+                        // Ascending step bands in background
+                        val step = Path().apply {
+                            moveTo(inset, h * 0.72f); lineTo(w * 0.45f, h * 0.72f)
+                            lineTo(w * 0.45f, h * 0.50f); lineTo(w - inset, h * 0.50f)
+                            lineTo(w - inset, h - inset); lineTo(inset, h - inset); close()
+                        }
+                        drawPath(step, Color.White.copy(alpha = 0.10f * alphaMul))
+                        val cw = u * 0.44f
+                        val ch = cw * 1.36f
+                        drawMiniPlayingCard(cx - u * 0.06f, cy + u * 0.05f, cw, ch, Color(0xFFECFDF5), Color.White, alphaMul, angleDeg = -8f)
+                        // Bold rising double chevron over card
+                        for (i in 0..1) {
+                            val yOff = if (i == 0) -u * 0.12f else u * 0.09f
+                            val chev = Path().apply {
+                                moveTo(cx - u * 0.22f, cy + yOff + u * 0.10f)
+                                lineTo(cx + u * 0.04f, cy + yOff - u * 0.14f)
+                                lineTo(cx + u * 0.26f, cy + yOff + u * 0.10f)
+                            }
+                            drawPath(
+                                chev,
+                                color = (if (i == 0) accentCol else Color(0xFF10B981)).copy(alpha = 0.96f * alphaMul),
+                                style = Stroke(width = strokeW * 0.95f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        }
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
+                        // Descending step bands in background
+                        val step = Path().apply {
+                            moveTo(inset, h * 0.50f); lineTo(w * 0.55f, h * 0.50f)
+                            lineTo(w * 0.55f, h * 0.72f); lineTo(w - inset, h * 0.72f)
+                            lineTo(w - inset, h - inset); lineTo(inset, h - inset); close()
+                        }
+                        drawPath(step, Color.White.copy(alpha = 0.10f * alphaMul))
+                        val cw = u * 0.44f
+                        val ch = cw * 1.36f
+                        drawMiniPlayingCard(cx + u * 0.06f, cy - u * 0.05f, cw, ch, Color(0xFFFFF7ED), Color.White, alphaMul, angleDeg = 8f)
+                        // Bold descending double chevron
+                        for (i in 0..1) {
+                            val yOff = if (i == 0) u * 0.12f else -u * 0.09f
+                            val chev = Path().apply {
+                                moveTo(cx - u * 0.26f, cy + yOff - u * 0.10f)
+                                lineTo(cx - u * 0.04f, cy + yOff + u * 0.14f)
+                                lineTo(cx + u * 0.22f, cy + yOff - u * 0.10f)
+                            }
+                            drawPath(
+                                chev,
+                                color = (if (i == 0) accentCol else Color(0xFFFB923C)).copy(alpha = 0.96f * alphaMul),
+                                style = Stroke(width = strokeW * 0.95f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        }
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> {
+                        val cw = u * 0.34f
+                        val ch = cw * 1.36f
+                        // Two tumbling mini cards inside recycle vortex
+                        drawMiniPlayingCard(cx - u * 0.10f, cy - u * 0.05f, cw, ch, Color(0xFFC7D2FE), Color.White, alphaMul, angleDeg = -16f)
+                        drawMiniPlayingCard(cx + u * 0.10f, cy + u * 0.05f, cw, ch, Color.White, Color(0xFF818CF8), alphaMul, angleDeg = 14f)
+                        // Twin bold recycle arcs + arrowheads
+                        drawArc(
+                            color = accentCol.copy(alpha = 0.95f * alphaMul),
+                            startAngle = -65f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(cx - u * 0.36f, cy - u * 0.36f),
+                            size = Size(u * 0.72f, u * 0.72f),
+                            style = Stroke(width = strokeW * 0.72f, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = Color(0xFFA5B4FC).copy(alpha = 0.85f * alphaMul),
+                            startAngle = 115f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(cx - u * 0.36f, cy - u * 0.36f),
+                            size = Size(u * 0.72f, u * 0.72f),
+                            style = Stroke(width = strokeW * 0.72f, cap = StrokeCap.Round)
+                        )
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> {
+                        // Radiant star burst rays
+                        for (i in 0 until 8) {
+                            val rad = (i * 45.0) * PI / 180.0
+                            drawLine(
+                                color = accentCol.copy(alpha = 0.24f * alphaMul),
+                                start = Offset(cx, cy),
+                                end = Offset(cx + cos(rad).toFloat() * u * 0.44f, cy + sin(rad).toFloat() * u * 0.44f),
+                                strokeWidth = (u * 0.025f).coerceAtLeast(1.2f)
+                            )
+                        }
+                        val cw = u * 0.48f
+                        val ch = cw * 1.38f
+                        drawMiniPlayingCard(cx, cy, cw, ch, Color(0xFFFFFBEB), accentCol, alphaMul, angleDeg = 0f)
+                        // 8-point wild star inside mini card (4 long gold + 4 diagonal magenta)
+                        drawFourPointStar(cx, cy, cw * 0.36f, cw * 0.12f, Color(0xFFF59E0B).copy(alpha = 0.96f * alphaMul))
+                        rotate(45f, Offset(cx, cy)) {
+                            drawFourPointStar(cx, cy, cw * 0.26f, cw * 0.09f, Color(0xFFEC4899).copy(alpha = 0.90f * alphaMul))
+                        }
+                        drawCircle(Color.White.copy(alpha = 0.95f * alphaMul), radius = cw * 0.08f, center = Offset(cx, cy))
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> {
+                        val cw = u * 0.38f
+                        val ch = cw * 1.36f
+                        // Fan of 3 stacked cards duplicating outward
+                        drawMiniPlayingCard(cx - u * 0.14f, cy - u * 0.08f, cw, ch, Color(0xFF5EEAD4).copy(alpha = 0.50f), Color.White.copy(alpha = 0.65f), alphaMul, angleDeg = -14f)
+                        drawMiniPlayingCard(cx, cy, cw, ch, Color(0xFFCCFBF1).copy(alpha = 0.82f), Color.White.copy(alpha = 0.85f), alphaMul, angleDeg = -2f)
+                        drawMiniPlayingCard(cx + u * 0.14f, cy + u * 0.08f, cw, ch, Color.White, Color(0xFF14B8A6), alphaMul, angleDeg = 10f)
+                        drawCornerPlus(cx + u * 0.14f, cy + u * 0.08f, cw * 0.22f, Color(0xFF0F766E).copy(alpha = 0.95f * alphaMul))
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> {
+                        // Molten glow at bottom
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFF97316).copy(alpha = 0.45f * alphaMul), Color.Transparent),
+                                center = Offset(cx, cy + u * 0.24f),
+                                radius = u * 0.48f
+                            ),
+                            radius = u * 0.48f,
+                            center = Offset(cx, cy + u * 0.24f)
+                        )
+                        // Mini glowing card resting on dark iron anvil
+                        val cw = u * 0.38f
+                        val ch = cw * 1.24f
+                        drawMiniPlayingCard(cx, cy - u * 0.08f, cw, ch, Color(0xFFFFFBEB), accentCol, alphaMul, angleDeg = 0f)
+                        // Anvil silhouette below
+                        val anvil = Path().apply {
+                            moveTo(cx - u * 0.34f, cy + u * 0.14f)
+                            lineTo(cx + u * 0.34f, cy + u * 0.14f)
+                            lineTo(cx + u * 0.22f, cy + u * 0.34f)
+                            lineTo(cx - u * 0.22f, cy + u * 0.34f)
+                            close()
+                        }
+                        drawPath(anvil, Color(0xFF1E293B).copy(alpha = 0.95f * alphaMul))
+                        drawPath(anvil, Color.White.copy(alpha = 0.45f * alphaMul), style = Stroke(width = 1.3f))
+                        // Golden hammer sparks flying upward
+                        drawFourPointStar(cx, cy - u * 0.12f, u * 0.11f, u * 0.036f, Color(0xFFF59E0B).copy(alpha = 0.98f * alphaMul))
+                        drawCircle(accentCol.copy(alpha = 0.90f * alphaMul), u * 0.032f, Offset(cx - u * 0.24f, cy - u * 0.24f))
+                        drawCircle(accentCol.copy(alpha = 0.85f * alphaMul), u * 0.026f, Offset(cx + u * 0.25f, cy - u * 0.18f))
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> {
+                        // Tilted mini card being consumed by layered flames
+                        val cw = u * 0.42f
+                        val ch = cw * 1.34f
+                        drawMiniPlayingCard(cx, cy - u * 0.04f, cw, ch, Color(0xFFFEF2F2), Color(0xFFFCA5A5), alphaMul, angleDeg = -7f)
+                        // Outer crimson-orange flame
+                        val outerFlame = Path().apply {
+                            moveTo(cx, cy - u * 0.22f)
+                            quadraticTo(cx + u * 0.34f, cy + u * 0.08f, cx + u * 0.22f, cy + u * 0.32f)
+                            quadraticTo(cx, cy + u * 0.42f, cx - u * 0.22f, cy + u * 0.32f)
+                            quadraticTo(cx - u * 0.34f, cy + u * 0.08f, cx, cy - u * 0.22f)
+                            close()
+                        }
+                        drawPath(outerFlame, Color(0xFFF97316).copy(alpha = 0.94f * alphaMul))
+                        // Inner bright yellow flame core
+                        val innerFlame = Path().apply {
+                            moveTo(cx, cy - u * 0.02f)
+                            quadraticTo(cx + u * 0.17f, cy + u * 0.14f, cx + u * 0.10f, cy + u * 0.28f)
+                            quadraticTo(cx, cy + u * 0.34f, cx - u * 0.10f, cy + u * 0.28f)
+                            quadraticTo(cx - u * 0.17f, cy + u * 0.14f, cx, cy - u * 0.02f)
+                            close()
+                        }
+                        drawPath(innerFlame, Color(0xFFFEF08A).copy(alpha = 0.96f * alphaMul))
+                        // Rising embers
+                        drawCircle(Color(0xFFFDE047).copy(alpha = 0.90f * alphaMul), u * 0.028f, Offset(cx + u * 0.22f, cy - u * 0.28f))
+                        drawCircle(Color(0xFFFB923C).copy(alpha = 0.85f * alphaMul), u * 0.022f, Offset(cx - u * 0.20f, cy - u * 0.32f))
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP -> {
+                        // Circular stamp ring connecting all 4 suits
+                        drawCircle(
+                            color = accentCol.copy(alpha = 0.36f * alphaMul),
+                            radius = u * 0.32f,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = (u * 0.026f).coerceAtLeast(1.3f))
+                        )
+                        val orbit = u * 0.21f
+                        val sr = u * 0.115f
+                        drawMiniSuitGlyph(0, cx, cy - orbit, sr, Color(0xFF0F172A).copy(alpha = 0.95f * alphaMul))
+                        drawMiniSuitGlyph(1, cx + orbit, cy, sr, Color(0xFFEF4444).copy(alpha = 0.96f * alphaMul))
+                        drawMiniSuitGlyph(2, cx, cy + orbit, sr, Color(0xFF0F172A).copy(alpha = 0.95f * alphaMul))
+                        drawMiniSuitGlyph(3, cx - orbit, cy, sr, Color(0xFFEF4444).copy(alpha = 0.96f * alphaMul))
+                        drawCircle(Color.White.copy(alpha = 0.90f * alphaMul), radius = u * 0.055f, center = Offset(cx, cy))
+                    }
+
+                    SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST -> {
+                        // Vertical ghostly cascade: 1 solid top card + 2 dashed translucent ghost cards chained below
+                        val cw = u * 0.42f
+                        val ch = cw * 0.82f
+                        drawLine(
+                            color = accentCol.copy(alpha = 0.55f * alphaMul),
+                            start = Offset(cx, cy - u * 0.24f),
+                            end = Offset(cx, cy + u * 0.32f),
+                            strokeWidth = (u * 0.03f).coerceAtLeast(1.4f),
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(u * 0.06f, u * 0.05f), 0f)
+                        )
+                        drawMiniPlayingCard(cx, cy + u * 0.22f, cw, ch, Color(0xFF67E8F9).copy(alpha = 0.22f), Color(0xFF67E8F9).copy(alpha = 0.72f), alphaMul, dashed = true)
+                        drawMiniPlayingCard(cx, cy + u * 0.04f, cw, ch, Color(0xFFA5F3FC).copy(alpha = 0.42f), Color(0xFFCFFAFE).copy(alpha = 0.86f), alphaMul, dashed = true)
+                        drawMiniPlayingCard(cx, cy - u * 0.16f, cw, ch, Color.White, Color(0xFF22D3EE), alphaMul, dashed = false)
+                        drawSmallDiamond(cx, cy - u * 0.16f, cw * 0.16f, Color(0xFF0891B2).copy(alpha = 0.92f * alphaMul))
+                    }
+
+                    else -> Unit
                 }
+            }
+
+            // ── Layer 4: Diagonal Semantic Corner Micro-Marks (Top-Start & Bottom-End) ──
+            val cPad = inset + u * 0.095f
+            val cR = (u * 0.052f).coerceAtLeast(2.2f)
+            val markCol = Color.White.copy(alpha = 0.84f * alphaMul)
+            when (item) {
+                SolitaireRoguelikeEngine.PowerItemType.RANK_UP,
+                SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK,
+                SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST -> {
+                    drawCornerPlus(cPad, cPad, cR, markCol)
+                    drawCornerPlus(w - cPad, h - cPad, cR, markCol)
+                }
+                SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN,
                 SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> {
-                    // Crimson flame silhouette for permanent deck-thinning burn
-                    val flame = Path().apply {
-                        moveTo(cx, cy - r * 1.05f)
-                        quadraticTo(cx + r * 0.85f, cy - r * 0.15f, cx + r * 0.55f, cy + r * 0.72f)
-                        quadraticTo(cx, cy + r * 1.02f, cx - r * 0.55f, cy + r * 0.72f)
-                        quadraticTo(cx - r * 0.85f, cy - r * 0.15f, cx, cy - r * 1.05f)
-                        close()
-                    }
-                    drawPath(flame, color = Color.White.copy(alpha = 0.92f * alphaMul))
-                    drawCircle(
-                        color = accentCol.copy(alpha = 0.95f * alphaMul),
-                        radius = r * 0.34f,
-                        center = Offset(cx, cy + r * 0.30f)
-                    )
+                    drawCornerMinus(cPad, cPad, cR, markCol)
+                    drawCornerMinus(w - cPad, h - cPad, cR, markCol)
                 }
-                SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP,
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER,
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY,
                 SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL,
                 SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO,
                 SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC,
                 SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER,
-                SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST -> {
-                    val diamond = Path().apply {
-                        moveTo(cx, cy - r * 0.95f)
-                        lineTo(cx + r * 0.82f, cy)
-                        lineTo(cx, cy + r * 0.95f)
-                        lineTo(cx - r * 0.82f, cy)
-                        close()
-                    }
-                    drawPath(diamond, color = Color.White.copy(alpha = 0.90f * alphaMul))
-                    drawCircle(
-                        color = accentCol.copy(alpha = 0.95f * alphaMul),
-                        radius = r * 0.36f,
-                        center = Offset(cx, cy)
-                    )
+                SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> {
+                    drawFourPointStar(cPad, cPad, cR * 1.15f, cR * 0.38f, accentCol.copy(alpha = 0.90f * alphaMul))
+                    drawFourPointStar(w - cPad, h - cPad, cR * 1.15f, cR * 0.38f, accentCol.copy(alpha = 0.90f * alphaMul))
+                }
+                else -> {
+                    drawSmallDiamond(cPad, cPad, cR, markCol)
+                    drawSmallDiamond(w - cPad, h - cPad, cR, markCol)
                 }
             }
         }
-
-        // Tiny top corner dot markers matching SolitairePerkArtCard
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(4.dp)
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.72f * alphaMul))
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.72f * alphaMul))
-        )
     }
 }
 

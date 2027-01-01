@@ -69,7 +69,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
@@ -554,21 +553,28 @@ internal fun ConsumableItemMiniCard(
     onDragStart: (Offset) -> Unit,
     onDragMove: (Offset) -> Unit,
     onDragFinish: (Offset, Offset) -> Unit,
-    onDragCancel: (Offset, Offset) -> Unit
+    onDragCancel: (Offset, Offset) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val itemAccent = powerItemAccent(item)
     val itemGlyph = powerItemGlyph(item)
-    var slotCenterInRoot by remember(item) { mutableStateOf(Offset.Zero) }
-    var dragAccum by remember(item) { mutableStateOf(Offset.Zero) }
-    val cardShape = RoundedCornerShape(7.dp)
+    var slotCenterInRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragAccum by remember { mutableStateOf(Offset.Zero) }
+    val curEnabled by rememberUpdatedState(enabled)
+    val curOnDragStart by rememberUpdatedState(onDragStart)
+    val curOnDragMove by rememberUpdatedState(onDragMove)
+    val curOnDragFinish by rememberUpdatedState(onDragFinish)
+    val curOnDragCancel by rememberUpdatedState(onDragCancel)
+    val cardShape = RoundedCornerShape(6.dp)
 
     Column(
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(width = 38.dp, height = 48.dp)
+                .size(width = 38.dp, height = 50.dp)
                 .onGloballyPositioned { coords ->
                     val p = coords.positionInRoot()
                     slotCenterInRoot = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
@@ -595,29 +601,39 @@ internal fun ConsumableItemMiniCard(
                     onClick = onTap,
                     onLongClick = onLongPress
                 )
-                .pointerInput(item, enabled) {
-                    if (!enabled) return@pointerInput
+                .pointerInput(item) {
+                    var dragActive = false
                     detectDragGestures(
                         onDragStart = {
+                            if (!curEnabled) {
+                                dragActive = false
+                                return@detectDragGestures
+                            }
+                            dragActive = true
                             dragAccum = Offset.Zero
-                            onDragStart(slotCenterInRoot)
+                            curOnDragStart(slotCenterInRoot)
                         },
                         onDrag = { change, dragAmount ->
+                            if (!dragActive) return@detectDragGestures
                             change.consume()
                             dragAccum += dragAmount
-                            onDragMove(slotCenterInRoot + dragAccum)
+                            curOnDragMove(slotCenterInRoot + dragAccum)
                         },
                         onDragEnd = {
+                            if (!dragActive) return@detectDragGestures
+                            dragActive = false
                             val start = slotCenterInRoot
                             val end = slotCenterInRoot + dragAccum
                             dragAccum = Offset.Zero
-                            onDragFinish(start, end)
+                            curOnDragFinish(start, end)
                         },
                         onDragCancel = {
+                            if (!dragActive) return@detectDragGestures
+                            dragActive = false
                             val start = slotCenterInRoot
                             val end = slotCenterInRoot + dragAccum
                             dragAccum = Offset.Zero
-                            onDragCancel(start, end)
+                            curOnDragCancel(start, end)
                         }
                     )
                 }
@@ -629,26 +645,27 @@ internal fun ConsumableItemMiniCard(
             )
         }
 
-        // 16.dp bottom alignment slot (matches Switcher coin pill height so left & right cards share one baseline)
+        // 17.dp flush bottom alignment slot (matches ? slot & Switcher attached price tab height)
         if (count > 1) {
             Box(
                 modifier = Modifier
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = if (enabled) 0.34f else 0.18f))
+                    .widthIn(min = 30.dp)
+                    .height(17.dp)
+                    .clip(RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 5.dp, bottomEnd = 5.dp))
+                    .background(Color.Black.copy(alpha = if (enabled) 0.36f else 0.20f))
                     .padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "×$count",
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     lineHeight = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (enabled) Color.White else Color.White.copy(alpha = 0.40f)
+                    fontWeight = FontWeight.Black,
+                    color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f)
                 )
             }
         } else {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(17.dp))
         }
     }
 }
@@ -1053,60 +1070,66 @@ internal fun SolitaireActiveCardFaceCanvas(
 internal fun SolitaireMysteryDrawCardSlot(
     cost: Int,
     canDraw: Boolean,
+    isOccupied: Boolean = false,
     onDraw: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(7.dp)
+    val cardShape = RoundedCornerShape(6.dp)
+    val tabShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
+    val coinActive = !isOccupied && canDraw
     Column(
+        modifier = modifier.then(
+            if (!isOccupied) {
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .combinedClickable(
+                        onClick = { if (canDraw) onDraw() else onLongPress() },
+                        onLongClick = onLongPress
+                    )
+            } else Modifier
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 38.dp, height = 48.dp)
-                .clip(cardShape)
-                .background(
-                    if (canDraw) Color(0xFF065F46).copy(alpha = 0.68f)
-                    else Color.Black.copy(alpha = 0.24f)
+        if (!isOccupied) {
+            Box(
+                modifier = Modifier
+                    .size(width = 38.dp, height = 50.dp)
+                    .clip(cardShape)
+                    .background(Color.Black.copy(alpha = if (canDraw) 0.28f else 0.20f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "?",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White.copy(alpha = if (canDraw) 0.16f else 0.09f)
                 )
-                .border(
-                    width = if (canDraw) 1.dp else 0.8.dp,
-                    color = if (canDraw) Color(0xFF34D399).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f),
-                    shape = cardShape
-                )
-                .combinedClickable(
-                    enabled = canDraw,
-                    onClick = onDraw,
-                    onLongClick = onLongPress
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "?",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Black,
-                color = if (canDraw) Color(0xFFD1FAE5) else Color.White.copy(alpha = 0.30f)
-            )
+            }
+        } else {
+            Spacer(modifier = Modifier.size(width = 38.dp, height = 50.dp))
         }
         Row(
             modifier = Modifier
-                .height(16.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.Black.copy(alpha = if (canDraw) 0.34f else 0.18f))
+                .widthIn(min = 30.dp)
+                .height(17.dp)
+                .clip(tabShape)
+                .background(Color.Black.copy(alpha = if (coinActive) 0.36f else 0.20f))
                 .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
         ) {
             SolitaireCoinIcon(
                 size = 11.dp,
-                alpha = if (canDraw) 1f else 0.34f
+                alpha = if (coinActive) 1f else 0.32f
             )
             Text(
                 text = "$cost",
-                fontSize = 9.sp,
-                lineHeight = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (canDraw) Color(0xFFFEF08A) else Color.White.copy(alpha = 0.36f)
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Black,
+                color = if (coinActive) Color.White else Color.White.copy(alpha = 0.34f)
             )
         }
     }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 import androidx.compose.runtime.remember
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
@@ -66,7 +67,7 @@ internal fun SolitaireConfirmDialog(
                 indication = null,
                 onClick = onDismiss
             )
-            .statusBarsPadding()
+            .stableStatusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
     ) {

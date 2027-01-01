@@ -87,6 +87,7 @@ import com.koining.cardpocket.data.SolitaireRoguelikeEngine.PerkId
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine.PowerItemType
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine.StarterDeck
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine.Totem
+import com.koining.cardpocket.data.SolitaireRoguelikeEngine.CardCoating
 
 internal enum class SolitaireCollectionCategory(
     val title: String,
@@ -95,10 +96,14 @@ internal enum class SolitaireCollectionCategory(
     val accent: Color
 ) {
     DECKS("牌组", "起始构筑风格", 6, Color(0xFF0F766E)),
-    TOTEMS("图腾", "卡牌附加强化", 9, Color(0xFFB45309)),
-    ITEMS("道具", "单次局内干预", 9, Color(0xFF2563EB)),
-    PACKS("盲盒卡包", "商店 3 选 1 盲包", 6, Color(0xFF312E81)),
+    TOTEMS("卡牌强化", "图腾与镀膜", 9, Color(0xFFB45309)),
+    ITEMS("道具", "单次牌桌干预", 9, Color(0xFF2563EB)),
+    PACKS("盲盒卡包", "商店 3 选 1 补给", 6, Color(0xFF312E81)),
     BOSSES("国王挑战", "首领关特殊规则", 6, Color(0xFFBE123C))
+}
+
+private val collectionPureItems: List<PowerItemType> = PowerItemType.entries.filterNot {
+    it.name.startsWith("TOTEM_") || it.name.startsWith("COATING_")
 }
 
 private data class CollectionDetailItem(
@@ -111,7 +116,8 @@ private data class CollectionDetailItem(
     val bossRank: Int? = null,
     val bossType: KingChallenge? = null,
     val itemType: PowerItemType? = null,
-    val totem: Totem? = null
+    val totem: Totem? = null,
+    val coating: CardCoating? = null
 )
 
 @Composable
@@ -334,9 +340,9 @@ private fun CollectionHubGrid(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CollectionHubTile(
-                    title = "图腾",
-                    countLabel = "${Totem.entries.size} / ${Totem.entries.size}",
-                    subtitle = "数值与衍生",
+                    title = "卡牌强化",
+                    countLabel = "${Totem.entries.size + CardCoating.entries.size} / ${Totem.entries.size + CardCoating.entries.size}",
+                    subtitle = "图腾与镀膜",
                     artKind = CollectionHubArtKind.TOTEMS,
                     accent = Color(0xFFF59E0B),
                     cardBg = Color(0xCC151B22),
@@ -349,7 +355,7 @@ private fun CollectionHubGrid(
                 )
                 CollectionHubTile(
                     title = "道具",
-                    countLabel = "${PowerItemType.entries.size} / ${PowerItemType.entries.size}",
+                    countLabel = "${collectionPureItems.size} / ${collectionPureItems.size}",
                     subtitle = "单次牌桌干预",
                     artKind = CollectionHubArtKind.ITEMS,
                     accent = Color(0xFF3B82F6),
@@ -826,8 +832,8 @@ private fun CollectionCategoryBrowser(
 ) {
     val totalEntries = when (category) {
         SolitaireCollectionCategory.DECKS -> StarterDeck.entries.size
-        SolitaireCollectionCategory.TOTEMS -> Totem.entries.size
-        SolitaireCollectionCategory.ITEMS -> PowerItemType.entries.size
+        SolitaireCollectionCategory.TOTEMS -> Totem.entries.size + CardCoating.entries.size
+        SolitaireCollectionCategory.ITEMS -> collectionPureItems.size
         SolitaireCollectionCategory.PACKS -> BoosterPackType.entries.size
         SolitaireCollectionCategory.BOSSES -> KingChallenge.entries.size
     }
@@ -870,8 +876,8 @@ private fun CollectionCategoryBrowser(
                 val endIdx = (startIdx + animCat.pageSize).coerceAtMost(
                     when (animCat) {
                         SolitaireCollectionCategory.DECKS -> StarterDeck.entries.size
-                        SolitaireCollectionCategory.TOTEMS -> Totem.entries.size
-                        SolitaireCollectionCategory.ITEMS -> PowerItemType.entries.size
+                        SolitaireCollectionCategory.TOTEMS -> Totem.entries.size + CardCoating.entries.size
+                        SolitaireCollectionCategory.ITEMS -> collectionPureItems.size
                         SolitaireCollectionCategory.PACKS -> BoosterPackType.entries.size
                         SolitaireCollectionCategory.BOSSES -> KingChallenge.entries.size
                     }
@@ -912,22 +918,38 @@ private fun CollectionCategoryBrowser(
                                                 }
                                             }
                                             SolitaireCollectionCategory.TOTEMS -> {
-                                                val totem = Totem.entries[idx]
-                                                CollectionTotemCard(totem) {
-                                                    onSelectDetail(
-                                                        CollectionDetailItem(
-                                                            title = "${totem.title}图腾",
-                                                            badge = "徽标：${totem.badge}",
-                                                            accent = collectionTotemColors(totem).first,
-                                                            desc = collectionTotemDesc(totem),
-                                                            extra = collectionTotemTag(totem),
-                                                            totem = totem
+                                                if (idx < Totem.entries.size) {
+                                                    val totem = Totem.entries[idx]
+                                                    CollectionTotemCard(totem) {
+                                                        onSelectDetail(
+                                                            CollectionDetailItem(
+                                                                title = "${totem.title}图腾",
+                                                                badge = "牌面图腾 · ${collectionTotemTag(totem)}",
+                                                                accent = collectionTotemColors(totem).first,
+                                                                desc = collectionTotemDesc(totem),
+                                                                extra = "印刻在单张扑克牌上，跨关永久保留",
+                                                                totem = totem
+                                                            )
                                                         )
-                                                    )
+                                                    }
+                                                } else {
+                                                    val coating = CardCoating.entries[idx - Totem.entries.size]
+                                                    CollectionCoatingCard(coating) {
+                                                        onSelectDetail(
+                                                            CollectionDetailItem(
+                                                                title = "${coating.title}镀膜",
+                                                                badge = "牌面镀膜 · 与图腾共存",
+                                                                accent = collectionCoatingColors(coating).first,
+                                                                desc = coating.desc,
+                                                                extra = "独立镀层，可与任意图腾叠加生效",
+                                                                coating = coating
+                                                            )
+                                                        )
+                                                    }
                                                 }
                                             }
                                             SolitaireCollectionCategory.ITEMS -> {
-                                                val item = PowerItemType.entries[idx]
+                                                val item = collectionPureItems[idx]
                                                 CollectionPowerItemCard(item) {
                                                     onSelectDetail(
                                                         CollectionDetailItem(
@@ -1139,48 +1161,32 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
                     lineHeight = 10.sp
                 )
             }
-            // Corner Totem Badge — pixel-centered CJK glyph, borderless
-            Box(
+            // Corner Totem Badge — unified vector Canvas emblem matching gameplay cards
+            Canvas(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
                     .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(c1, c2))),
-                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = totem.badge,
-                    fontSize = 10.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    )
+                drawTotemBadgeGlyph(
+                    totem = totem,
+                    cx = size.width * 0.5f,
+                    cy = size.height * 0.5f,
+                    radius = size.minDimension * 0.48f
                 )
             }
-            // Borderless center emblem
-            Box(
+            // Center enlarged vector emblem preview
+            Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(top = 8.dp)
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Brush.verticalGradient(listOf(c1, c2))),
-                contentAlignment = Alignment.Center
+                    .size(34.dp)
             ) {
-                Text(
-                    text = totem.badge,
-                    fontSize = 15.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    )
+                drawTotemBadgeGlyph(
+                    totem = totem,
+                    cx = size.width * 0.5f,
+                    cy = size.height * 0.5f,
+                    radius = size.minDimension * 0.48f
                 )
             }
         }
@@ -1197,6 +1203,111 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             color = SolitaireGlowYellow,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun collectionCoatingColors(coating: CardCoating): Pair<Color, Color> = when (coating) {
+    CardCoating.FOIL -> Color(0xFFF59E0B) to Color(0xFFFEF08A)
+    CardCoating.HOLO -> Color(0xFF8B5CF6) to Color(0xFFEC4899)
+    CardCoating.ELECTRIC -> Color(0xFF0EA5E9) to Color(0xFF38BDF8)
+    CardCoating.SHIFTER -> Color(0xFF10B981) to Color(0xFF34D399)
+}
+
+private fun collectionCoatingGlyph(coating: CardCoating): String = when (coating) {
+    CardCoating.FOIL -> "✦"
+    CardCoating.HOLO -> "◈"
+    CardCoating.ELECTRIC -> "⚡"
+    CardCoating.SHIFTER -> "⟳"
+}
+
+private fun collectionCoatingTag(coating: CardCoating): String = when (coating) {
+    CardCoating.FOIL -> "+15底分"
+    CardCoating.HOLO -> "+0.35倍率"
+    CardCoating.ELECTRIC -> "邻牌+12"
+    CardCoating.SHIFTER -> "点数+1"
+}
+
+@Composable
+private fun CollectionCoatingCard(
+    coating: CardCoating,
+    onClick: () -> Unit
+) {
+    val (c1, c2) = collectionCoatingColors(coating)
+    val glyph = collectionCoatingGlyph(coating)
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.24f))
+            .border(1.dp, c1.copy(alpha = 0.45f), shape)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.78f)
+                .aspectRatio(0.74f)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFFF6EFE0), c2.copy(alpha = 0.28f), Color(0xFFF6EFE0))))
+                .border(1.4.dp, Brush.linearGradient(listOf(c1, c2)), RoundedCornerShape(9.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 5.dp, top = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "A",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    color = SolitaireDialogInkDark,
+                    lineHeight = 11.sp
+                )
+                Text(
+                    text = "♠",
+                    fontSize = 10.sp,
+                    color = SolitaireDialogInkDark,
+                    lineHeight = 10.sp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 8.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(c1, c2))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = glyph,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+            }
+        }
+        Text(
+            text = "${coating.title}镀膜",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = collectionCoatingTag(coating),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = c2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1311,19 +1422,19 @@ private fun CollectionBossCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(156.dp)
+            .height(196.dp)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .clickable(onClick = onClick)
-            .padding(9.dp),
+            .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(82.dp)
+                .height(116.dp)
         ) {
             BossUniquePortrait(
                 boss = boss,
@@ -1483,25 +1594,62 @@ private fun CollectionDetailDialog(
                                         lineHeight = 16.sp
                                     )
                                 }
-                                Box(
+                                Canvas(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(10.dp)
                                         .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.verticalGradient(listOf(c1, c2))),
-                                    contentAlignment = Alignment.Center
+                                ) {
+                                    drawTotemBadgeGlyph(
+                                        totem = item.totem,
+                                        cx = size.width * 0.5f,
+                                        cy = size.height * 0.5f,
+                                        radius = size.minDimension * 0.48f
+                                    )
+                                }
+                                Canvas(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(top = 14.dp)
+                                        .size(62.dp)
+                                ) {
+                                    drawTotemBadgeGlyph(
+                                        totem = item.totem,
+                                        cx = size.width * 0.5f,
+                                        cy = size.height * 0.5f,
+                                        radius = size.minDimension * 0.48f
+                                    )
+                                }
+                            }
+                        }
+                        item.coating != null -> {
+                            val (c1, c2) = collectionCoatingColors(item.coating)
+                            Box(
+                                modifier = Modifier
+                                    .size(134.dp, 184.dp)
+                                    .shadow(18.dp, RoundedCornerShape(18.dp))
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFFF6EFE0), c2.copy(alpha = 0.30f), Color(0xFFF6EFE0))))
+                                    .border(2.2.dp, Brush.linearGradient(listOf(c1, c2)), RoundedCornerShape(18.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(start = 12.dp, top = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        text = item.totem.badge,
-                                        fontSize = 15.sp,
-                                        lineHeight = 15.sp,
+                                        text = "A",
+                                        fontSize = 18.sp,
                                         fontWeight = FontWeight.Black,
-                                        color = Color.White,
-                                        textAlign = TextAlign.Center,
-                                        style = TextStyle(
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                        )
+                                        color = SolitaireDialogInkDark,
+                                        lineHeight = 18.sp
+                                    )
+                                    Text(
+                                        text = "♠",
+                                        fontSize = 16.sp,
+                                        color = SolitaireDialogInkDark,
+                                        lineHeight = 16.sp
                                     )
                                 }
                                 Box(
@@ -1509,20 +1657,16 @@ private fun CollectionDetailDialog(
                                         .align(Alignment.Center)
                                         .padding(top = 14.dp)
                                         .size(56.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Brush.verticalGradient(listOf(c1, c2))),
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(c1, c2))),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = item.totem.badge,
+                                        text = collectionCoatingGlyph(item.coating),
                                         fontSize = 28.sp,
-                                        lineHeight = 28.sp,
                                         fontWeight = FontWeight.Black,
                                         color = Color.White,
-                                        textAlign = TextAlign.Center,
-                                        style = TextStyle(
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                        )
+                                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                                     )
                                 }
                             }
@@ -1661,13 +1805,13 @@ private fun collectionDeckAccent(deck: StarterDeck): Color = when (deck) {
 private fun collectionTotemColors(totem: Totem): Pair<Color, Color> = when (totem) {
     Totem.GOLD -> Color(0xFFD97706) to Color(0xFF92400E)
     Totem.GLASS -> Color(0xFF0284C7) to Color(0xFF0369A1)
-    Totem.ECHO -> Color(0xFF7E22CE) to Color(0xFF581C87)
+    Totem.ECHO -> Color(0xFF059669) to Color(0xFF065F46)
     Totem.IRON -> Color(0xFF475569) to Color(0xFF1E293B)
     Totem.MAGIC -> Color(0xFF9333EA) to Color(0xFF6B21A8)
     Totem.CLONE -> Color(0xFF0D9488) to Color(0xFF115E59)
-    Totem.LUCKY -> Color(0xFFE11D48) to Color(0xFF9F1239)
-    Totem.REFRESHER -> Color(0xFF0D9488) to Color(0xFF115E59)
-    Totem.MYSTERY -> Color(0xFF7C3AED) to Color(0xFF4C1D95)
+    Totem.LUCKY -> Color(0xFF16A34A) to Color(0xFF166534)
+    Totem.REFRESHER -> Color(0xFF0891B2) to Color(0xFF155E75)
+    Totem.MYSTERY -> Color(0xFF334155) to Color(0xFF0F172A)
 }
 
 private fun collectionTotemTag(totem: Totem): String = when (totem) {

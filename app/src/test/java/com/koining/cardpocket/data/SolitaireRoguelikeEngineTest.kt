@@ -105,7 +105,8 @@ class SolitaireRoguelikeEngineTest {
                 listOf(
                     SolitaireRoguelikeEngine.Card(1, 13, SolitaireRoguelikeEngine.Suit.SPADES),
                     SolitaireRoguelikeEngine.Card(2, 12, SolitaireRoguelikeEngine.Suit.HEARTS),
-                    SolitaireRoguelikeEngine.Card(3, 11, SolitaireRoguelikeEngine.Suit.CLUBS)
+                    SolitaireRoguelikeEngine.Card(3, 11, SolitaireRoguelikeEngine.Suit.CLUBS),
+                    SolitaireRoguelikeEngine.Card(4, 10, SolitaireRoguelikeEngine.Suit.DIAMONDS)
                 ),
                 emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
             )
@@ -367,7 +368,7 @@ class SolitaireRoguelikeEngineTest {
         val fairRun = SolitaireRoguelikeEngine.newRun(meta = legacyMeta, random = Random(7))
         assertEquals(5, fairRun.maxPerkSlots)
         assertEquals(3, fairRun.maxHands)
-        assertEquals(2, fairRun.rerollCost)
+        assertEquals(3, fairRun.rerollCost)
         assertEquals(6, fairRun.coins)
         assertEquals(1, fairRun.items[SolitaireRoguelikeEngine.PowerItemType.RANK_UP])
         assertEquals(5, legacyMeta.xpRank)
@@ -376,7 +377,6 @@ class SolitaireRoguelikeEngineTest {
 
     @Test
     fun hintRewardsStreakAndHistory_workCorrectly() {
-        // Smart hint prefers valid move
         val state = SolitaireRoguelikeEngine.RunState(
             tableau = listOf(
                 listOf(SolitaireRoguelikeEngine.Card(1, 8, SolitaireRoguelikeEngine.Suit.HEARTS)),
@@ -386,10 +386,6 @@ class SolitaireRoguelikeEngineTest {
             stock = emptyList(),
             waste = emptyList()
         )
-        val hint = SolitaireRoguelikeEngine.findHintMove(state)
-        assertNotNull(hint)
-        assertEquals(1, hint!!.selection.colIndex)
-        assertEquals(0, hint.targetCol)
 
         // Achievement reward grants meta coins once
         val baseMeta = SolitaireRoguelikeEngine.MetaProgress(metaCoins = 0)
@@ -677,6 +673,7 @@ class SolitaireRoguelikeEngineTest {
         val base = SolitaireRoguelikeEngine.RunState(
             phase = SolitaireRoguelikeEngine.Phase.PLAYING,
             handsLeft = 2,
+            maxHoldSlots = 1,
             tableau = listOf(listOf(hidden, top), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
             stock = listOf(SolitaireRoguelikeEngine.Card(id = 12, rank = 3, suit = SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = false))
         )
@@ -1049,15 +1046,15 @@ class SolitaireRoguelikeEngineTest {
         )
         val breakdown = SolitaireRoguelikeEngine.calculateScorePreview(state)
         assertEquals(2, breakdown.stacks.size)
-        // 4-card chain: base chips = 12 + 11 + 10 + 9 = 42, stackBonus = 2.5 -> 105
+        // 4-card chain: base chips = 12 + 11 + 10 + 9 = 42, stackBonus = 1.0 + 1.2 = 2.2 -> floor(92.4) = 92
         assertEquals(42.0, breakdown.stacks[0].stackPoints, 1e-6)
-        assertEquals(2.5, breakdown.stacks[0].stackBonus, 1e-6)
-        assertEquals(105.0, breakdown.stacks[0].stackScore, 1e-6)
+        assertEquals(2.2, breakdown.stacks[0].stackBonus, 1e-6)
+        assertEquals(92.0, breakdown.stacks[0].stackScore, 1e-6)
         // 2-card chain: base chips = 7 + 6 = 13, stackBonus = 1.0 -> 13
         assertEquals(13.0, breakdown.stacks[1].stackPoints, 1e-6)
         assertEquals(1.0, breakdown.stacks[1].stackBonus, 1e-6)
         assertEquals(13.0, breakdown.stacks[1].stackScore, 1e-6)
-        assertEquals(118.0, breakdown.totalScore, 1e-6)
+        assertEquals(105.0, breakdown.totalScore, 1e-6)
     }
 
     @Test
@@ -1681,12 +1678,20 @@ class SolitaireRoguelikeEngineTest {
 
         // 3. Rebalanced stage target curve with Boss bump
         assertEquals(200.0, SolitaireRoguelikeEngine.targetScoreForStage(1), 1e-6)
-        assertEquals(450.0, SolitaireRoguelikeEngine.targetScoreForStage(2), 1e-6)
-        assertEquals(1000.0, SolitaireRoguelikeEngine.targetScoreForStage(3), 1e-6)
+        assertEquals(400.0, SolitaireRoguelikeEngine.targetScoreForStage(2), 1e-6)
+        assertEquals(850.0, SolitaireRoguelikeEngine.targetScoreForStage(3), 1e-6)
         val s5 = SolitaireRoguelikeEngine.targetScoreForStage(5)
         val s6 = SolitaireRoguelikeEngine.targetScoreForStage(6)
-        assertTrue(s6 >= 4500.0)
-        assertTrue(s6 / s5 > 1.85) // Boss stage 6 has 1.15x boss bump over 1.68 base ratio
+        assertTrue(s6 >= 3400.0)
+        assertTrue(s6 / s5 > 1.78) // Boss stage 6 has 1.15x boss bump over 1.60 base ratio
+        // 4. Five-tier additive height bonus curve (+1.2/+1.5/+2/+4/+8)
+        assertEquals(1.0, SolitaireRoguelikeEngine.stackBonusForLength(3), 1e-6)
+        assertEquals(2.2, SolitaireRoguelikeEngine.stackBonusForLength(4), 1e-6)
+        assertEquals(3.7, SolitaireRoguelikeEngine.stackBonusForLength(6), 1e-6)
+        assertEquals(5.7, SolitaireRoguelikeEngine.stackBonusForLength(8), 1e-6)
+        assertEquals(9.7, SolitaireRoguelikeEngine.stackBonusForLength(10), 1e-6)
+        assertEquals(17.7, SolitaireRoguelikeEngine.stackBonusForLength(12), 1e-6)
+        assertEquals(1.0 + 16.7 * 2.0, SolitaireRoguelikeEngine.stackBonusForLength(12, tierScale = 2.0), 1e-6)
     }
 
     @Test
@@ -1708,8 +1713,8 @@ class SolitaireRoguelikeEngineTest {
         )
         val comboPreview = SolitaireRoguelikeEngine.calculateScorePreview(comboState)
         assertEquals(2.15, comboPreview.updatedGrowthMults[SolitaireRoguelikeEngine.PerkId.COMBO_GROWER] ?: 0.0, 1e-6)
-        // 4-chain base bonus 2.5 * 2.0 * 2.0 = 10.0
-        assertEquals(10.0, comboPreview.stacks.first().stackBonus, 1e-4)
+        // 4-chain base bonus 2.2 * 2.0 * 2.0 = 8.8
+        assertEquals(8.8, comboPreview.stacks.first().stackBonus, 1e-4)
 
         // 2. Selling SHOP_DISCOUNT in SHOP restores unpurchased offer & point card costs by +1
         val discountOffer = SolitaireRoguelikeEngine.ShopOffer(
@@ -1760,20 +1765,6 @@ class SolitaireRoguelikeEngineTest {
         assertTrue(perfectTrace.any { it is SolitaireRoguelikeEngine.ScoreTraceEvent.CardTotemEffect && it.label.contains("全盘完美") })
         assertTrue(perfectTrace.any { it is SolitaireRoguelikeEngine.ScoreTraceEvent.PerkEffect && it.perk == SolitaireRoguelikeEngine.PerkId.DIAMOND_SHINE && it.kind == SolitaireRoguelikeEngine.TraceKind.GOLD })
 
-        // 4. findHintMove finds valid move from HOLD slot when tableau & waste have no moves
-        val holdHintState = SolitaireRoguelikeEngine.RunState(
-            tableau = listOf(
-                listOf(SolitaireRoguelikeEngine.Card(201, 8, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)),
-                listOf(SolitaireRoguelikeEngine.Card(202, 4, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)),
-                emptyList(), emptyList(), emptyList(), emptyList()
-            ),
-            waste = emptyList(),
-            holdCards = listOf(SolitaireRoguelikeEngine.Card(203, 7, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true))
-        )
-        val holdHint = SolitaireRoguelikeEngine.findHintMove(holdHintState)
-        assertNotNull(holdHint)
-        assertEquals(0, holdHint!!.fromHoldIndex)
-        assertEquals(0, holdHint.targetCol)
     }
 
     @Test
@@ -2256,5 +2247,72 @@ class SolitaireRoguelikeEngineTest {
         assertTrue(SolitaireRoguelikeEngine.PerkId.ACE_COLLECTOR in preview.triggeredPerks)
         assertTrue(SolitaireRoguelikeEngine.PerkId.ACE_RETRIGGER in preview.triggeredPerks)
         assertTrue(preview.totalScore > 0.0)
+    }
+
+    @Test
+    fun auditPassFixes_sealedPerk_dropWasteIndex_holdSellGuard_andUltimatumHighStage() {
+        // 1. SEALED_PERK must block slot-0 perks during submitScoreHand (payday, growth, boss slayer)
+        val sealedRun = SolitaireRoguelikeEngine.RunState(
+            stage = 3,
+            targetScore = 10.0,
+            coins = 20,
+            handsLeft = 3,
+            kingChallenge = SolitaireRoguelikeEngine.KingChallenge.SEALED_PERK,
+            perks = listOf(
+                SolitaireRoguelikeEngine.PerkId.STAGE_GROWER,
+                SolitaireRoguelikeEngine.PerkId.STAGE_PAYDAY
+            ),
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 9, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+                    SolitaireRoguelikeEngine.Card(2, 8, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            stock = emptyList(),
+            waste = emptyList()
+        )
+        val (clearedSealed, _) = SolitaireRoguelikeEngine.submitScoreHand(sealedRun, SolitaireRoguelikeEngine.MetaProgress())
+        assertNull(clearedSealed.perkGrowthMults[SolitaireRoguelikeEngine.PerkId.STAGE_GROWER])
+        assertTrue((clearedSealed.lastStageReward?.bonusCoins ?: 0) >= 5)
+
+        // 2. dropCard must drop the specific visible wasteIndex selected when maxDropCells >= 2
+        val w0 = SolitaireRoguelikeEngine.Card(10, 4, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)
+        val w1 = SolitaireRoguelikeEngine.Card(11, 9, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+        val multiDropState = SolitaireRoguelikeEngine.RunState(
+            maxDropCells = 2,
+            waste = listOf(w0, w1),
+            stock = emptyList(),
+            tableau = List(6) { emptyList() }
+        )
+        val droppedFirst = SolitaireRoguelikeEngine.dropCard(
+            multiDropState,
+            SolitaireRoguelikeEngine.Selection(fromWaste = true, wasteIndex = 0)
+        )
+        assertNotNull(droppedFirst)
+        assertEquals(listOf(w1), droppedFirst!!.waste)
+        assertEquals(1, droppedFirst.stock.size)
+        assertEquals(w0.id, droppedFirst.stock.first().id)
+
+        // 3. sellPerk must block selling EXTRA_HOLD_CELL when holdCards would exceed nextMaxHolds
+        val holdFullState = SolitaireRoguelikeEngine.RunState(
+            maxHoldSlots = 1,
+            holdCards = listOf(w0),
+            perks = listOf(SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL)
+        )
+        assertNull(SolitaireRoguelikeEngine.sellPerk(holdFullState, SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL))
+
+        // 4. HIGH_ULTIMATUM at stage 90 must stay strictly greater than baseTarget (no Long.MAX_VALUE clamp inversion)
+        val stage90Base = SolitaireRoguelikeEngine.targetScoreForStage(90)
+        val preview90 = SolitaireRoguelikeEngine.previewNextStage(
+            SolitaireRoguelikeEngine.RunState(
+                stage = 89,
+                bossOrder = listOf(SolitaireRoguelikeEngine.KingChallenge.HIGH_ULTIMATUM) +
+                    SolitaireRoguelikeEngine.KingChallenge.entries.filter { it != SolitaireRoguelikeEngine.KingChallenge.HIGH_ULTIMATUM }
+            )
+        )
+        if (SolitaireRoguelikeEngine.KingChallenge.HIGH_ULTIMATUM in preview90.activeChallenges) {
+            assertTrue(preview90.targetScore > stage90Base)
+        }
     }
 }
