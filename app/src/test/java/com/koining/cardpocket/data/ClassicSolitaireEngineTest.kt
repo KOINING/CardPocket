@@ -176,4 +176,23 @@ class ClassicSolitaireEngineTest {
         )
         assertFalse(ClassicSolitaireEngine.hasAnyValidMove(trulyBlocked))
     }
+
+    @Test
+    fun findHint_skipsUselessPingPongBetweenEquivalentParents() {
+        val state = ClassicSolitaireEngine.State(
+            tableau = listOf(
+                listOf(
+                    SolitaireRoguelikeEngine.Card(1, 7, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true),
+                    SolitaireRoguelikeEngine.Card(2, 6, SolitaireRoguelikeEngine.Suit.HEARTS, faceUp = true)
+                ),
+                listOf(
+                    SolitaireRoguelikeEngine.Card(3, 7, SolitaireRoguelikeEngine.Suit.CLUBS, faceUp = true)
+                ),
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList()
+            ),
+            stock = emptyList(),
+            waste = emptyList()
+        )
+        assertNull(ClassicSolitaireEngine.findHint(state))
+    }
 }

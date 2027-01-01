@@ -100,4 +100,18 @@ class MinesEngineTest {
         assertNull(MinesEngine.decodeState(null))
         assertNull(MinesEngine.decodeState("corrupt|data"))
     }
+
+    @Test
+    fun revealFlaggedCellInReadyState_isNoOp_andFirstRevealPreservesOtherFlags() {
+        val initial = MinesEngine.newGame(MinesEngine.Difficulty.EASY)
+        val flagged = MinesEngine.toggleFlag(initial, 0)
+        assertTrue(flagged.cells[0].isFlagged)
+        val afterTapFlagged = MinesEngine.revealCell(flagged, 0, kotlin.random.Random(7))
+        assertEquals(MinesEngine.GameStatus.READY, afterTapFlagged.status)
+        assertTrue(afterTapFlagged.cells[0].isFlagged)
+
+        val afterFirstReveal = MinesEngine.revealCell(flagged, 35, kotlin.random.Random(7))
+        assertEquals(MinesEngine.GameStatus.PLAYING, afterFirstReveal.status)
+        assertTrue(afterFirstReveal.cells[0].isFlagged)
+    }
 }

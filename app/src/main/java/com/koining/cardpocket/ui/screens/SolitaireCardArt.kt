@@ -372,29 +372,53 @@ internal fun SolitairePlayingCardFace(
         return
     }
 
-    val headerColor = if (card.isRed) SolitaireCardRed else SolitaireCardBlack
+    val baseHeaderColor = if (card.isRed) SolitaireCardRed else SolitaireCardBlack
+    val headerColor = if (card.isVirtual) {
+        if (card.isRed) Color(0xFFF43F5E).copy(alpha = 0.76f) else Color(0xFF0E7490).copy(alpha = 0.80f)
+    } else {
+        baseHeaderColor
+    }
     val totemBorder = when (card.totem) {
         SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFF59E0B)
         SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF38BDF8)
-        SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFFA855F7)
+        SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF10B981)
         SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF94A3B8)
-        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFFC084FC)
-        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF2DD4BF)
-        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFFB7185)
+        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFFA855F7)
+        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF14B8A6)
+        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFF22C55E)
+        SolitaireRoguelikeEngine.Totem.REFRESHER -> Color(0xFF06B6D4)
+        SolitaireRoguelikeEngine.Totem.MYSTERY -> Color(0xFFE2E8F0)
+        null -> null
+    }
+    val coatingBorder = when (card.coating) {
+        SolitaireRoguelikeEngine.CardCoating.FOIL -> Color(0xFFF59E0B)
+        SolitaireRoguelikeEngine.CardCoating.HOLO -> Color(0xFF8B5CF6)
+        SolitaireRoguelikeEngine.CardCoating.ELECTRIC -> Color(0xFF0EA5E9)
+        SolitaireRoguelikeEngine.CardCoating.SHIFTER -> Color(0xFF10B981)
         null -> null
     }
     val outerBorderColor = when {
         isSelected -> SolitaireGlowYellow
-        isChainHighlight -> SolitaireGlowYellow.copy(alpha = 0.9f)
-        totemBorder != null -> totemBorder
-        card.isVirtual -> Color(0xFF06B6D4)
-        card.wild -> Color(0xFF10B981)
+        isChainHighlight -> SolitaireGlowYellow.copy(alpha = 0.92f)
+        card.isVirtual -> if (card.isRed) Color(0xFFFECDD3).copy(alpha = 0.88f) else Color(0xFFA5F3FC).copy(alpha = 0.88f)
+        totemBorder != null -> totemBorder.copy(alpha = 0.92f)
+        coatingBorder != null -> coatingBorder.copy(alpha = 0.88f)
         else -> SolitaireCardEdge.copy(alpha = 0.85f)
     }
     val outerBorderWidth = when {
         isSelected || isChainHighlight -> 2.dp
-        totemBorder != null || card.wild || card.isVirtual -> 1.8.dp
+        card.isVirtual || totemBorder != null || coatingBorder != null -> 1.4.dp
         else -> 0.8.dp
+    }
+    val edgeBgColor = if (card.isVirtual) {
+        if (card.isRed) Color(0xFFFDA4AF).copy(alpha = 0.36f) else Color(0xFF38BDF8).copy(alpha = 0.36f)
+    } else {
+        SolitaireCardEdge
+    }
+    val cardBaseBgColor = if (card.isVirtual) {
+        if (card.isRed) Color(0xFFFFE4E6).copy(alpha = 0.56f) else Color(0xFFCFFAFE).copy(alpha = 0.56f)
+    } else {
+        SolitaireCardCream
     }
 
     Box(
@@ -402,20 +426,22 @@ internal fun SolitairePlayingCardFace(
             .offset(y = liftDp)
             .scale(scale)
             .shadow(
-                elevation = if (isSelected) 8.dp else 3.dp,
+                elevation = if (isSelected) 8.dp else if (card.isVirtual) 1.5.dp else 3.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.25f),
-                spotColor = Color.Black.copy(alpha = 0.28f)
+                ambientColor = Color.Black.copy(alpha = if (card.isVirtual) 0.14f else 0.25f),
+                spotColor = Color.Black.copy(alpha = if (card.isVirtual) 0.16f else 0.28f)
             )
             .clip(shape)
-            .background(SolitaireCardEdge)
-            .padding(bottom = 2.dp)
+            .background(edgeBgColor)
+            .padding(bottom = if (card.isVirtual) 1.dp else 2.dp)
             .clip(shape)
-            .background(if (card.isVirtual) Color(0xFFECFEFF) else SolitaireCardCream)
+            .background(cardBaseBgColor)
             .border(outerBorderWidth, outerBorderColor, shape)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Solid bold top header bar with white rank + suit
+            // Strict solitaire(ish) top header bar:
+            // - Left: rank label (blank on pure Wild card)
+            // - Right: circular vector Totem badge (replaces suit when attached), else Wild '*' or suit glyph
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -425,52 +451,150 @@ internal fun SolitairePlayingCardFace(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = card.rankLabel,
-                    color = Color.White,
-                    fontSize = if (card.rankLabel.length >= 2) 10.sp else 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Canvas(modifier = Modifier.size(if (card.rankLabel.length >= 2) 9.5.dp else 11.dp)) {
-                    drawSuitGlyph(card.suit, Color.White, size.width * 0.5f, size.height * 0.5f, size.minDimension * 0.48f)
+                if (card.wild) {
+                    Spacer(modifier = Modifier.size(1.dp))
+                } else {
+                    Text(
+                        text = card.rankLabel,
+                        color = Color.White.copy(alpha = if (card.isVirtual) 0.96f else 1f),
+                        fontSize = if (card.rankLabel.length >= 2) 10.sp else 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                when {
+                    card.totem != null -> {
+                        Canvas(modifier = Modifier.size(13.dp)) {
+                            drawTotemBadgeGlyph(
+                                totem = card.totem,
+                                cx = size.width * 0.5f,
+                                cy = size.height * 0.5f,
+                                radius = size.minDimension * 0.48f
+                            )
+                        }
+                    }
+                    card.wild -> {
+                        Canvas(modifier = Modifier.size(11.dp)) {
+                            drawWildAsteriskGlyph(
+                                color = Color.White,
+                                cx = size.width * 0.5f,
+                                cy = size.height * 0.5f,
+                                r = size.minDimension * 0.46f
+                            )
+                        }
+                    }
+                    else -> {
+                        Canvas(modifier = Modifier.size(if (card.rankLabel.length >= 2) 9.5.dp else 11.dp)) {
+                            drawSuitGlyph(
+                                card.suit,
+                                Color.White.copy(alpha = if (card.isVirtual) 0.94f else 1f),
+                                size.width * 0.5f,
+                                size.height * 0.5f,
+                                size.minDimension * 0.48f
+                            )
+                        }
+                    }
                 }
             }
 
-            // Cream lower body: Ace / Court Portrait / Giant Suit
+            // Lower body: Wild '*', Ace 'A', Court Portrait, or Giant Suit + optional Virtual/Coating material layer
+            val bodyBrush = when {
+                card.isVirtual -> if (card.isRed) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFFDA4AF).copy(alpha = 0.56f),
+                            Color(0xFFF472B6).copy(alpha = 0.40f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF67E8F9).copy(alpha = 0.56f),
+                            Color(0xFF22D3EE).copy(alpha = 0.40f)
+                        )
+                    )
+                }
+                card.totem != null -> when (card.totem) {
+                    SolitaireRoguelikeEngine.Totem.GOLD -> Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7)))
+                    SolitaireRoguelikeEngine.Totem.GLASS -> Brush.verticalGradient(listOf(Color(0xFFF0F9FF), Color(0xFFE0F2FE)))
+                    SolitaireRoguelikeEngine.Totem.ECHO -> Brush.verticalGradient(listOf(Color(0xFFECFDF5), Color(0xFFD1FAE5)))
+                    SolitaireRoguelikeEngine.Totem.IRON -> Brush.verticalGradient(listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)))
+                    SolitaireRoguelikeEngine.Totem.MAGIC -> Brush.verticalGradient(listOf(Color(0xFFFAF5FF), Color(0xFFEDE9FE)))
+                    SolitaireRoguelikeEngine.Totem.CLONE -> Brush.verticalGradient(listOf(Color(0xFFF0FDFA), Color(0xFFCCFBF1)))
+                    SolitaireRoguelikeEngine.Totem.LUCKY -> Brush.verticalGradient(listOf(Color(0xFFF0FDF4), Color(0xFFDCFCE7)))
+                    SolitaireRoguelikeEngine.Totem.REFRESHER -> Brush.verticalGradient(listOf(Color(0xFFECFEFF), Color(0xFFCFFAFE)))
+                    SolitaireRoguelikeEngine.Totem.MYSTERY -> Brush.verticalGradient(listOf(Color(0xFFF8FAFC), Color(0xFFE2E8F0)))
+                }
+                else -> Brush.verticalGradient(listOf(SolitaireCardCream, Color(0xFFECE6DA)))
+            }
+            val bodyInkColor = if (card.isVirtual) {
+                if (card.isRed) Color(0xFFBE123C).copy(alpha = 0.85f) else Color(0xFF0E7490).copy(alpha = 0.90f)
+            } else {
+                baseHeaderColor
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f - headerFraction)
-                    .background(
-                        when (card.totem) {
-                            SolitaireRoguelikeEngine.Totem.GOLD -> Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7)))
-                            SolitaireRoguelikeEngine.Totem.GLASS -> Brush.verticalGradient(listOf(Color(0xFFF0F9FF), Color(0xFFE0F2FE)))
-                            SolitaireRoguelikeEngine.Totem.ECHO -> Brush.verticalGradient(listOf(Color(0xFFFAF5FF), Color(0xFFF3E8FF)))
-                            SolitaireRoguelikeEngine.Totem.IRON -> Brush.verticalGradient(listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)))
-                            SolitaireRoguelikeEngine.Totem.MAGIC -> Brush.verticalGradient(listOf(Color(0xFFFAF5FF), Color(0xFFEDE9FE)))
-                            SolitaireRoguelikeEngine.Totem.CLONE -> Brush.verticalGradient(listOf(Color(0xFFF0FDFA), Color(0xFFCCFBF1)))
-                            SolitaireRoguelikeEngine.Totem.LUCKY -> Brush.verticalGradient(listOf(Color(0xFFFFF1F2), Color(0xFFFFE4E6)))
-                            null -> Brush.verticalGradient(listOf(SolitaireCardCream, Color(0xFFECE6DA)))
-                        }
-                    )
+                    .background(bodyBrush)
                     .border(
                         width = 0.8.dp,
-                        color = Color.Black.copy(alpha = 0.06f),
+                        color = if (card.isVirtual) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.06f),
                         shape = RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius)
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                when (card.rank) {
-                    1 -> Text(
+                // Virtual card holographic scanline & translucent sheen layer (no text badge)
+                if (card.isVirtual) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stripeColor = Color.White.copy(alpha = 0.16f)
+                        val step = 5.dp.toPx()
+                        var y = step * 0.5f
+                        while (y < size.height) {
+                            drawLine(
+                                color = stripeColor,
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 0.8.dp.toPx()
+                            )
+                            y += step
+                        }
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.28f),
+                            start = Offset(0f, size.height * 0.25f),
+                            end = Offset(size.width * 0.65f, 0f),
+                            strokeWidth = 2.5.dp.toPx()
+                        )
+                    }
+                }
+
+                // Orthogonal CardCoating rendered as pure surface material texture (zero corner badges)
+                card.coating?.let { coating ->
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCardCoatingOverlay(coating)
+                    }
+                }
+
+                // Main center face graphic
+                when {
+                    card.wild -> Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                        drawWildAsteriskGlyph(
+                            color = bodyInkColor,
+                            cx = size.width * 0.5f,
+                            cy = size.height * 0.5f,
+                            r = size.minDimension * 0.44f
+                        )
+                    }
+                    card.rank == 1 -> Text(
                         text = "A",
-                        color = headerColor,
+                        color = bodyInkColor,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.SansSerif
                     )
-                    11, 12, 13 -> {
+                    card.rank in 11..13 -> {
                         var faceCenterInRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
                         val eyeShiftX: Float
                         val eyeShiftY: Float
@@ -499,7 +623,7 @@ internal fun SolitairePlayingCardFace(
                         ) {
                             drawGeometricCourtPortrait(
                                 rank = card.rank,
-                                accent = headerColor,
+                                accent = bodyInkColor,
                                 eyeShiftX = eyeShiftX,
                                 eyeShiftY = eyeShiftY
                             )
@@ -508,97 +632,10 @@ internal fun SolitairePlayingCardFace(
                     else -> Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
                         drawSuitGlyph(
                             suit = card.suit,
-                            color = headerColor,
+                            color = bodyInkColor,
                             cx = size.width * 0.5f,
                             cy = size.height * 0.5f,
                             r = size.minDimension * 0.46f
-                        )
-                    }
-                }
-
-                // Crisp totem corner sticker badge at top-right of cream body if enhanced
-                card.totem?.let { totem ->
-                    val badgeColor = when (totem) {
-                        SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFD97706)
-                        SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0284C7)
-                        SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF7E22CE)
-                        SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569)
-                        SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFF9333EA)
-                        SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF0D9488)
-                        SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFE11D48)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 2.dp, end = 2.dp)
-                            .size(13.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(badgeColor)
-                            .border(0.7.dp, Color.White.copy(alpha = 0.88f), RoundedCornerShape(4.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = totem.badge,
-                            fontSize = 7.sp,
-                            lineHeight = 8.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            maxLines = 1,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            )
-                        )
-                    }
-                }
-
-                // Virtual card indicator at top-right of cream body
-                if (card.isVirtual) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 2.dp, end = 2.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF0891B2))
-                            .border(0.7.dp, Color(0xFFCFFAFE).copy(alpha = 0.90f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "虚",
-                            fontSize = 7.sp,
-                            lineHeight = 8.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            maxLines = 1,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            )
-                        )
-                    }
-                }
-
-                // Wild card indicator at top-left of cream body
-                if (card.wild) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 2.dp, start = 2.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF059669))
-                            .border(0.7.dp, Color.White.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "百",
-                            fontSize = 7.sp,
-                            lineHeight = 8.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            maxLines = 1,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            )
                         )
                     }
                 }
@@ -628,33 +665,262 @@ internal fun SolitairePlayingCardFace(
                         )
                     }
                 }
-
-                // Color-flipped subtle corner marker at bottom-end
-                if (card.colorFlipped) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(bottom = 2.dp, end = 2.dp)
-                            .size(12.dp)
-                            .clip(RoundedCornerShape(3.5.dp))
-                            .background(Color(0xFF0F172A).copy(alpha = 0.78f))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(3.5.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "换",
-                            fontSize = 6.5.sp,
-                            lineHeight = 7.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFDE68A),
-                            maxLines = 1,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            )
-                        )
-                    }
-                }
             }
+        }
+    }
+}
+
+/**
+ * Crisp 6-spoke geometric Wild '*' asterisk matching solitaire(ish) Wild cards.
+ */
+internal fun DrawScope.drawWildAsteriskGlyph(
+    color: Color,
+    cx: Float,
+    cy: Float,
+    r: Float
+) {
+    val strokeW = (r * 0.44f).coerceAtLeast(1.8f)
+    for (deg in listOf(90.0, 30.0, 150.0)) {
+        val rad = deg * PI / 180.0
+        val dx = (cos(rad) * r).toFloat()
+        val dy = (sin(rad) * r).toFloat()
+        drawLine(
+            color = color,
+            start = Offset(cx - dx, cy - dy),
+            end = Offset(cx + dx, cy + dy),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Butt
+        )
+    }
+}
+
+/**
+ * High-contrast circular vector Totem badge rendered directly in the card header (replacing suit)
+ * and in shop/deck attachment overlays, matching solitaire(ish) visual language.
+ */
+internal fun DrawScope.drawTotemBadgeGlyph(
+    totem: SolitaireRoguelikeEngine.Totem,
+    cx: Float,
+    cy: Float,
+    radius: Float
+) {
+    val (fillColor, ringColor, glyphColor) = when (totem) {
+        SolitaireRoguelikeEngine.Totem.GOLD -> Triple(Color(0xFFF59E0B), Color(0xFFFEF08A), Color(0xFFFFFBEB))
+        SolitaireRoguelikeEngine.Totem.ECHO -> Triple(Color(0xFF10B981), Color(0xFFA7F3D0), Color.White)
+        SolitaireRoguelikeEngine.Totem.LUCKY -> Triple(Color(0xFF22C55E), Color(0xFFDCFCE7), Color(0xFF14532D))
+        SolitaireRoguelikeEngine.Totem.GLASS -> Triple(Color(0xFF0284C7), Color(0xFFBAE6FD), Color.White)
+        SolitaireRoguelikeEngine.Totem.IRON -> Triple(Color(0xFF475569), Color(0xFFE2E8F0), Color.White)
+        SolitaireRoguelikeEngine.Totem.MAGIC -> Triple(Color(0xFF9333EA), Color(0xFFE9D5FF), Color.White)
+        SolitaireRoguelikeEngine.Totem.CLONE -> Triple(Color(0xFF0D9488), Color(0xFF99F6E4), Color.White)
+        SolitaireRoguelikeEngine.Totem.REFRESHER -> Triple(Color(0xFF06B6D4), Color(0xFFCFFAFE), Color.White)
+        SolitaireRoguelikeEngine.Totem.MYSTERY -> Triple(Color.White, Color(0xFF1E293B), Color(0xFF0F172A))
+    }
+
+    drawCircle(color = fillColor, radius = radius, center = Offset(cx, cy))
+    drawCircle(
+        color = ringColor,
+        radius = radius - (radius * 0.08f),
+        center = Offset(cx, cy),
+        style = Stroke(width = (radius * 0.18f).coerceAtLeast(1f))
+    )
+
+    val g = radius * 0.52f
+    val sw = (radius * 0.22f).coerceAtLeast(1.1f)
+    when (totem) {
+        SolitaireRoguelikeEngine.Totem.GOLD -> {
+            // Bold '$' emblem
+            drawLine(glyphColor, Offset(cx, cy - g * 1.1f), Offset(cx, cy + g * 1.1f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+            val sPath = Path().apply {
+                moveTo(cx + g * 0.55f, cy - g * 0.55f)
+                cubicTo(cx - g * 0.75f, cy - g * 0.75f, cx - g * 0.65f, cy - g * 0.05f, cx, cy)
+                cubicTo(cx + g * 0.65f, cy + g * 0.05f, cx + g * 0.75f, cy + g * 0.75f, cx - g * 0.55f, cy + g * 0.55f)
+            }
+            drawPath(sPath, glyphColor, style = Stroke(width = sw, cap = StrokeCap.Round))
+        }
+        SolitaireRoguelikeEngine.Totem.ECHO -> {
+            // Circular retrigger arrow (iconic solitaire(ish) green C-arrow)
+            drawArc(
+                color = glyphColor,
+                startAngle = 35f,
+                sweepAngle = 275f,
+                useCenter = false,
+                topLeft = Offset(cx - g * 0.92f, cy - g * 0.92f),
+                size = Size(g * 1.84f, g * 1.84f),
+                style = Stroke(width = sw, cap = StrokeCap.Round)
+            )
+            val tipX = cx + g * 0.72f
+            val tipY = cy - g * 0.55f
+            val arrow = Path().apply {
+                moveTo(tipX, tipY - g * 0.35f)
+                lineTo(tipX + g * 0.25f, tipY + g * 0.28f)
+                lineTo(tipX - g * 0.38f, tipY + g * 0.12f)
+                close()
+            }
+            drawPath(arrow, glyphColor)
+        }
+        SolitaireRoguelikeEngine.Totem.LUCKY -> {
+            // 4-leaf clover (iconic solitaire(ish) lime clover)
+            val lr = g * 0.44f
+            val d = g * 0.38f
+            drawCircle(glyphColor, radius = lr, center = Offset(cx - d, cy - d))
+            drawCircle(glyphColor, radius = lr, center = Offset(cx + d, cy - d))
+            drawCircle(glyphColor, radius = lr, center = Offset(cx - d, cy + d))
+            drawCircle(glyphColor, radius = lr, center = Offset(cx + d, cy + d))
+        }
+        SolitaireRoguelikeEngine.Totem.GLASS -> {
+            // Crisp diamond refraction prism
+            val prism = Path().apply {
+                moveTo(cx, cy - g)
+                lineTo(cx + g * 0.82f, cy)
+                lineTo(cx, cy + g)
+                lineTo(cx - g * 0.82f, cy)
+                close()
+            }
+            drawPath(prism, glyphColor)
+        }
+        SolitaireRoguelikeEngine.Totem.IRON -> {
+            // Shield silhouette
+            val shield = Path().apply {
+                moveTo(cx, cy - g * 0.95f)
+                lineTo(cx + g * 0.82f, cy - g * 0.55f)
+                lineTo(cx + g * 0.68f, cy + g * 0.30f)
+                lineTo(cx, cy + g * 0.98f)
+                lineTo(cx - g * 0.68f, cy + g * 0.30f)
+                lineTo(cx - g * 0.82f, cy - g * 0.55f)
+                close()
+            }
+            drawPath(shield, glyphColor)
+        }
+        SolitaireRoguelikeEngine.Totem.MAGIC -> {
+            // 4-point sparkle star
+            val star = Path().apply {
+                moveTo(cx, cy - g * 1.05f)
+                lineTo(cx + g * 0.30f, cy - g * 0.30f)
+                lineTo(cx + g * 1.05f, cy)
+                lineTo(cx + g * 0.30f, cy + g * 0.30f)
+                lineTo(cx, cy + g * 1.05f)
+                lineTo(cx - g * 0.30f, cy + g * 0.30f)
+                lineTo(cx - g * 1.05f, cy)
+                lineTo(cx - g * 0.30f, cy - g * 0.30f)
+                close()
+            }
+            drawPath(star, glyphColor)
+        }
+        SolitaireRoguelikeEngine.Totem.CLONE -> {
+            // Two overlapping cards/squares
+            val s = g * 0.95f
+            drawRoundRect(
+                color = glyphColor.copy(alpha = 0.65f),
+                topLeft = Offset(cx - g * 0.85f, cy - g * 0.85f),
+                size = Size(s, s * 1.1f),
+                cornerRadius = CornerRadius(g * 0.2f, g * 0.2f)
+            )
+            drawRoundRect(
+                color = glyphColor,
+                topLeft = Offset(cx - g * 0.15f, cy - g * 0.20f),
+                size = Size(s, s * 1.1f),
+                cornerRadius = CornerRadius(g * 0.2f, g * 0.2f)
+            )
+        }
+        SolitaireRoguelikeEngine.Totem.REFRESHER -> {
+            // Dual opposing refresh arcs
+            drawArc(
+                color = glyphColor,
+                startAngle = -140f,
+                sweepAngle = 125f,
+                useCenter = false,
+                topLeft = Offset(cx - g * 0.9f, cy - g * 0.9f),
+                size = Size(g * 1.8f, g * 1.8f),
+                style = Stroke(width = sw, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = glyphColor,
+                startAngle = 40f,
+                sweepAngle = 125f,
+                useCenter = false,
+                topLeft = Offset(cx - g * 0.9f, cy - g * 0.9f),
+                size = Size(g * 1.8f, g * 1.8f),
+                style = Stroke(width = sw, cap = StrokeCap.Round)
+            )
+        }
+        SolitaireRoguelikeEngine.Totem.MYSTERY -> {
+            // Iconic bold '?' glyph
+            val qArc = Path().apply {
+                moveTo(cx - g * 0.48f, cy - g * 0.42f)
+                cubicTo(cx - g * 0.48f, cy - g * 1.05f, cx + g * 0.56f, cy - g * 1.05f, cx + g * 0.52f, cy - g * 0.36f)
+                cubicTo(cx + g * 0.48f, cy + g * 0.04f, cx, cy + g * 0.06f, cx, cy + g * 0.36f)
+            }
+            drawPath(qArc, glyphColor, style = Stroke(width = sw * 1.05f, cap = StrokeCap.Round))
+            drawCircle(glyphColor, radius = sw * 0.58f, center = Offset(cx, cy + g * 0.86f))
+        }
+    }
+}
+
+/**
+ * Orthogonal CardCoating surface material layer rendered directly onto the card body
+ * (replaces top-left square badges so card corners stay clean and readable).
+ */
+internal fun DrawScope.drawCardCoatingOverlay(coating: SolitaireRoguelikeEngine.CardCoating) {
+    val w = size.width
+    val h = size.height
+    when (coating) {
+        SolitaireRoguelikeEngine.CardCoating.FOIL -> {
+            // Diagonal metallic gold sheen ribbon
+            val sheen = Path().apply {
+                moveTo(w * 0.15f, 0f)
+                lineTo(w * 0.48f, 0f)
+                lineTo(0f, h * 0.52f)
+                lineTo(0f, h * 0.20f)
+                close()
+            }
+            drawPath(sheen, Color(0xFFF59E0B).copy(alpha = 0.22f))
+            drawLine(
+                color = Color(0xFFFDE047).copy(alpha = 0.55f),
+                start = Offset(w * 0.62f, h),
+                end = Offset(w, h * 0.58f),
+                strokeWidth = 2.dp.toPx()
+            )
+        }
+        SolitaireRoguelikeEngine.CardCoating.HOLO -> {
+            // Subtle iridescent diagonal band
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.18f),
+                        Color(0xFFA855F7).copy(alpha = 0.20f),
+                        Color(0xFFF472B6).copy(alpha = 0.18f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            )
+        }
+        SolitaireRoguelikeEngine.CardCoating.ELECTRIC -> {
+            // Crisp cyan electric arc along side edge
+            val bolt = Path().apply {
+                moveTo(w * 0.84f, h * 0.12f)
+                lineTo(w * 0.68f, h * 0.46f)
+                lineTo(w * 0.82f, h * 0.50f)
+                lineTo(w * 0.66f, h * 0.86f)
+            }
+            drawPath(
+                bolt,
+                color = Color(0xFF0EA5E9).copy(alpha = 0.68f),
+                style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+        SolitaireRoguelikeEngine.CardCoating.SHIFTER -> {
+            // Subtle emerald ascending chevron along bottom-right
+            val chev = Path().apply {
+                moveTo(w * 0.64f, h * 0.86f)
+                lineTo(w * 0.78f, h * 0.72f)
+                lineTo(w * 0.92f, h * 0.86f)
+            }
+            drawPath(
+                chev,
+                color = Color(0xFF10B981).copy(alpha = 0.65f),
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
         }
     }
 }
@@ -1883,6 +2149,22 @@ internal fun SolitairePowerItemArtCard(
             Triple(Color(0xFFEA580C), Color(0xFF9A3412), Color(0xFFFEF08A))
         SolitaireRoguelikeEngine.PowerItemType.BURN_CARD ->
             Triple(Color(0xFFEF4444), Color(0xFF991B1B), Color(0xFFFDE047))
+        SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP ->
+            Triple(Color(0xFF0EA5E9), Color(0xFF0369A1), Color(0xFFE0F2FE))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER ->
+            Triple(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFFCCFBF1))
+        SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY ->
+            Triple(Color(0xFF8B5CF6), Color(0xFF5B21B6), Color(0xFFEDE9FE))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL ->
+            Triple(Color(0xFFF59E0B), Color(0xFFB45309), Color(0xFFFEF3C7))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO ->
+            Triple(Color(0xFFA855F7), Color(0xFF4F46E5), Color(0xFFF5F3FF))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC ->
+            Triple(Color(0xFF38BDF8), Color(0xFF0284C7), Color(0xFFFEF08A))
+        SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER ->
+            Triple(Color(0xFF10B981), Color(0xFF047857), Color(0xFFD1FAE5))
+        SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST ->
+            Triple(Color(0xFF06B6D4), Color(0xFF155E75), Color(0xFFCFFAFE))
     }
     val alphaMul = if (dimmed) 0.56f else 1f
 
@@ -2173,6 +2455,28 @@ internal fun SolitairePowerItemArtCard(
                         color = accentCol.copy(alpha = 0.95f * alphaMul),
                         radius = r * 0.34f,
                         center = Offset(cx, cy + r * 0.30f)
+                    )
+                }
+                SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP,
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER,
+                SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY,
+                SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL,
+                SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO,
+                SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC,
+                SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER,
+                SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST -> {
+                    val diamond = Path().apply {
+                        moveTo(cx, cy - r * 0.95f)
+                        lineTo(cx + r * 0.82f, cy)
+                        lineTo(cx, cy + r * 0.95f)
+                        lineTo(cx - r * 0.82f, cy)
+                        close()
+                    }
+                    drawPath(diamond, color = Color.White.copy(alpha = 0.90f * alphaMul))
+                    drawCircle(
+                        color = accentCol.copy(alpha = 0.95f * alphaMul),
+                        radius = r * 0.36f,
+                        center = Offset(cx, cy)
                     )
                 }
             }

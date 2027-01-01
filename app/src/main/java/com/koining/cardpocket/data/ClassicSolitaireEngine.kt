@@ -358,6 +358,9 @@ object ClassicSolitaireEngine {
                     if (dst == c) continue
                     val dstTop = state.tableau[dst].lastOrNull()
                     if (dstTop == null && r == 0) continue
+                    if (!revealsHidden && dstTop != null && r > 0 &&
+                        col[r - 1].rank == dstTop.rank && col[r - 1].isRed == dstTop.isRed
+                    ) continue
                     if (canMoveToTableau(card, dstTop) && (revealsHidden || dstTop != null)) {
                         return Hint(
                             selection = Selection(colIndex = c, startRow = r),

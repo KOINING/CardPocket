@@ -192,7 +192,8 @@ internal sealed class EvalStep {
         val cardId: Int,
         val addChips: Double,
         val label: String,
-        val isRetrigger: Boolean = false
+        val isRetrigger: Boolean = false,
+        val addBonus: Double = 0.0
     ) : EvalStep()
 
     data class CardTotem(
@@ -200,6 +201,7 @@ internal sealed class EvalStep {
         val label: String,
         val metric: EvalMetricColor,
         val addChips: Double = 0.0,
+        val addBonus: Double = 0.0,
         val multBonus: Double = 1.0
     ) : EvalStep()
 
@@ -257,7 +259,8 @@ internal fun evalMetricFlashColor(metric: EvalMetricColor): Color = when (metric
 internal fun buildEvalSteps(
     trace: List<SolitaireRoguelikeEngine.ScoreTraceEvent>,
     breakdown: SolitaireRoguelikeEngine.ScoreBreakdown
-): List<EvalStep> = buildList {
+): List<EvalStep> {
+    val raw = buildList {
     val multiStack = breakdown.stacks.size > 1
     for (ev in trace) {
         when (ev) {
@@ -267,12 +270,14 @@ internal fun buildEvalSteps(
             }
             is SolitaireRoguelikeEngine.ScoreTraceEvent.CardScore -> {
                 val prefix = if (ev.repeatIndex > 0) "复触 " else ""
+                val bonusSuffix = if (ev.addBonus > 0.001) " · +${SolitaireRoguelikeEngine.formatMult(ev.addBonus)}" else ""
                 add(
                     EvalStep.CardChips(
                         cardId = ev.cardId,
                         addChips = ev.addPoints,
-                        label = "$prefix+${SolitaireRoguelikeEngine.formatScore(ev.addPoints)}",
-                        isRetrigger = ev.repeatIndex > 0
+                        label = "$prefix+${SolitaireRoguelikeEngine.formatScore(ev.addPoints)}$bonusSuffix",
+                        isRetrigger = ev.repeatIndex > 0,
+                        addBonus = ev.addBonus
                     )
                 )
             }
@@ -290,6 +295,7 @@ internal fun buildEvalSteps(
                         label = ev.label,
                         metric = metric,
                         addChips = ev.addPoints,
+                        addBonus = ev.addBonus,
                         multBonus = ev.multBonus
                     )
                 )
@@ -335,6 +341,46 @@ internal fun buildEvalSteps(
             totalScore = breakdown.totalScore
         )
     )
+    }
+    if (raw.size <= 30) return raw
+    // Adaptive step compression: coalesce consecutive CardChips on the same card into a single burst step
+    val compressed = mutableListOf<EvalStep>()
+    var i = 0
+    while (i < raw.size) {
+        val cur = raw[i]
+        if (cur is EvalStep.CardChips) {
+            var j = i + 1
+            var sumChips = cur.addChips
+            var sumBonus = cur.addBonus
+            var count = 1
+            while (j < raw.size) {
+                val nxt = raw[j]
+                if (nxt is EvalStep.CardChips && nxt.cardId == cur.cardId) {
+                    sumChips += nxt.addChips
+                    sumBonus += nxt.addBonus
+                    count++
+                    j++
+                } else break
+            }
+            if (count > 1) {
+                val bonusSuffix = if (sumBonus > 0.001) " · +${SolitaireRoguelikeEngine.formatMult(sumBonus)}" else ""
+                compressed.add(
+                    EvalStep.CardChips(
+                        cardId = cur.cardId,
+                        addChips = sumChips,
+                        label = "×${count}连击 +${SolitaireRoguelikeEngine.formatScore(sumChips)}$bonusSuffix",
+                        isRetrigger = true,
+                        addBonus = sumBonus
+                    )
+                )
+                i = j
+                continue
+            }
+        }
+        compressed.add(cur)
+        i++
+    }
+    return compressed
 }
 
 @Composable
@@ -477,7 +523,9 @@ internal fun SolitaireLiveScoreFormulaRow(
     bonusScale: Float,
     chipsFlash: Float,
     bonusFlash: Float,
-    superFlash: Float = 0f
+    superFlash: Float = 0f,
+    stackTag: String? = null,
+    bonusLabel: String = "倍率"
 ) {
     val baseHudTextColor = Color.White.copy(alpha = 0.88f)
     val chipsColor = androidx.compose.ui.graphics.lerp(baseHudTextColor, evalMetricFlashColor(EvalMetricColor.CHIPS), chipsFlash)
@@ -487,6 +535,19 @@ internal fun SolitaireLiveScoreFormulaRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+        if (!stackTag.isNullOrBlank()) {
+            val isSummary = stackTag == "合计"
+            Text(
+                text = stackTag,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isSummary) Color(0xFF2B1B00) else SolitaireGlowYellow,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isSummary) SolitaireGlowYellow else Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
         Text("底分", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
         Text(
             text = SolitaireRoguelikeEngine.formatScore(baseChips),
@@ -496,9 +557,9 @@ internal fun SolitaireLiveScoreFormulaRow(
             modifier = Modifier.graphicsLayer { scaleX = chipsScale; scaleY = chipsScale }
         )
         Text("×", fontSize = 11.sp, fontWeight = FontWeight.Black, color = SolitaireGlowYellow)
-        Text("倍率", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
+        Text(bonusLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = baseHudTextColor)
         Text(
-            text = "${SolitaireRoguelikeEngine.formatMult(bonusMult)}×",
+            text = SolitaireRoguelikeEngine.formatMult(bonusMult),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.ExtraBold,
             color = bonusColor,

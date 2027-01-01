@@ -44,6 +44,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
+import com.koining.cardpocket.data.SolitaireSfx
 import com.koining.cardpocket.ui.components.stableStatusBarsPadding
 import kotlin.math.sin
 
@@ -77,7 +82,8 @@ internal fun SolitaireStageClearScene(
     showStage18VictoryChoice: Boolean = false,
     onClaim: () -> Unit,
     onFinishHonor: (() -> Unit)? = null,
-    onContinueEndless: (() -> Unit)? = null
+    onContinueEndless: (() -> Unit)? = null,
+    onPlaySfx: (SolitaireSfx) -> Unit = {}
 ) {
     val popIn = remember { Animatable(if (reduceMotion) 1f else 0.86f) }
     LaunchedEffect(reward.stage, reduceMotion) {
@@ -106,6 +112,72 @@ internal fun SolitaireStageClearScene(
 
     val titlePink = Color(0xFFF472B6)
     var showRoadmap by remember(reward.stage) { mutableStateOf(false) }
+    var isClaiming by remember(reward.stage) { mutableStateOf(false) }
+    val claimBurstProgress = remember(reward.stage) { Animatable(0f) }
+    val coinPillPulse = remember(reward.stage) { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+
+    val itemizedRows = remember(reward) {
+        buildList<Pair<String, Int>> {
+            if (reward.bossCoins > 0) add("国王赏金" to reward.bossCoins)
+            if (reward.thriftCoins > 0) add("剩余结算" to reward.thriftCoins)
+            if (reward.interestCoins > 0) add("利息" to reward.interestCoins)
+            if (reward.bonusCoins > 0) add("额外奖励" to reward.bonusCoins)
+        }
+    }
+    val totalRevealSteps = itemizedRows.size + 1 // +1 for XP row
+    var revealedCount by remember(reward.stage) { mutableIntStateOf(if (reduceMotion) totalRevealSteps else 0) }
+    val startingBalance = (totalCoins - reward.totalCoins).coerceAtLeast(0)
+    val displayTotalCoins = remember(reward.stage) { Animatable(startingBalance.toFloat()) }
+
+    LaunchedEffect(reward.stage, reduceMotion, fastMode) {
+        if (reduceMotion) {
+            revealedCount = totalRevealSteps
+            displayTotalCoins.snapTo(totalCoins.toFloat())
+        } else {
+            revealedCount = 0
+            displayTotalCoins.snapTo((startingBalance + reward.baseCoins).coerceAtMost(totalCoins).toFloat())
+            delay(if (fastMode) 110L else 220L)
+            var acc = startingBalance + reward.baseCoins
+            for (i in itemizedRows.indices) {
+                revealedCount = i + 1
+                onPlaySfx(SolitaireSfx.SELL)
+                acc = (acc + itemizedRows[i].second).coerceAtMost(totalCoins)
+                displayTotalCoins.animateTo(acc.toFloat(), tween(if (fastMode) 140 else 240))
+                delay(if (fastMode) 75L else 135L)
+            }
+            revealedCount = totalRevealSteps
+            displayTotalCoins.animateTo(totalCoins.toFloat(), tween(if (fastMode) 140 else 240))
+        }
+    }
+
+    val triggerClaim: () -> Unit = {
+        if (!isClaiming && !showRoadmap) {
+            if (reduceMotion) {
+                showRoadmap = true
+            } else {
+                isClaiming = true
+                scope.launch {
+                    onPlaySfx(SolitaireSfx.SELL)
+                    claimBurstProgress.snapTo(0f)
+                    launch {
+                        delay(if (fastMode) 90L else 150L)
+                        onPlaySfx(SolitaireSfx.SELL)
+                        delay(if (fastMode) 90L else 150L)
+                        onPlaySfx(SolitaireSfx.BUY)
+                    }
+                    claimBurstProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = if (fastMode) 300 else 520, easing = FastOutSlowInEasing)
+                    )
+                    coinPillPulse.animateTo(1.18f, tween(90))
+                    coinPillPulse.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 420f))
+                    delay(if (fastMode) 70L else 130L)
+                    showRoadmap = true
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -221,17 +293,17 @@ internal fun SolitaireStageClearScene(
                 }
             }
 
-            // Center score & target + coin reward rows
+            // Center score & target + cardless floating reward rows (solitaire(ish) editorial style)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("关卡得分", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = titlePink.copy(alpha = 0.9f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("关卡得分", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = titlePink.copy(alpha = 0.90f))
                     Text(
                         text = SolitaireRoguelikeEngine.formatScore(reward.stageScore),
-                        fontSize = 42.sp,
+                        fontSize = 50.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White,
                         fontFamily = FontFamily.Monospace
@@ -239,57 +311,84 @@ internal fun SolitaireStageClearScene(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("目标分数", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = titlePink.copy(alpha = 0.85f))
                     Text(
-                        text = SolitaireRoguelikeEngine.formatScore(reward.targetScore),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White.copy(alpha = 0.92f),
+                        text = "目标分数  ${SolitaireRoguelikeEngine.formatScore(reward.targetScore)}",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.80f),
                         fontFamily = FontFamily.Monospace
                     )
                     GoldCoinStrip(count = reward.baseCoins.coerceIn(1, 6))
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                // Subtle hairline separator (zero card box / zero border)
+                Box(
+                    modifier = Modifier
+                        .width(104.dp)
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
+                )
 
-                // Itemized Rewards Section ("奖励")
+                // Cardless floating itemized rewards directly on felt (staggered pop-in reveal)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color.Black.copy(alpha = 0.24f))
-                        .border(1.dp, titlePink.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "奖励",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        color = titlePink,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                        text = "本关奖励",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = titlePink.copy(alpha = 0.92f)
                     )
-                    if (reward.bossCoins > 0) {
-                        RewardCoinRow(label = "国王赏金", coins = reward.bossCoins)
+                    itemizedRows.forEachIndexed { idx, (label, coins) ->
+                        val rowVisible = revealedCount > idx
+                        val rowAlpha by animateFloatAsState(
+                            targetValue = if (rowVisible) 1f else 0f,
+                            animationSpec = tween(if (fastMode) 150 else 240),
+                            label = "reward_row_alpha_$idx"
+                        )
+                        val rowShift by animateFloatAsState(
+                            targetValue = if (rowVisible) 0f else 18f,
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                            label = "reward_row_shift_$idx"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = rowAlpha
+                                translationY = rowShift
+                            }
+                        ) {
+                            RewardCoinRow(label = label, coins = coins)
+                        }
                     }
-                    if (reward.thriftCoins > 0) {
-                        RewardCoinRow(label = "剩余结算", coins = reward.thriftCoins)
-                    }
-                    if (reward.interestCoins > 0) {
-                        RewardCoinRow(label = "利息", coins = reward.interestCoins)
-                    }
-                    if (reward.bonusCoins > 0) {
-                        RewardCoinRow(label = "额外奖励", coins = reward.bonusCoins)
-                    }
+                    val xpVisible = revealedCount >= totalRevealSteps
+                    val xpAlpha by animateFloatAsState(
+                        targetValue = if (xpVisible) 1f else 0f,
+                        animationSpec = tween(if (fastMode) 150 else 240),
+                        label = "reward_xp_alpha"
+                    )
+                    val xpShift by animateFloatAsState(
+                        targetValue = if (xpVisible) 0f else 16f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                        label = "reward_xp_shift"
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = xpAlpha
+                                translationY = xpShift
+                            },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("皇家经验", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.88f))
+                        Text("皇家经验", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.84f))
                         Text(
-                            text = "+${reward.metaGain}",
-                            fontSize = 15.sp,
+                            text = "+${reward.metaGain} XP",
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Black,
                             color = SolitaireGlowYellow,
                             fontFamily = FontFamily.Monospace
@@ -300,27 +399,31 @@ internal fun SolitaireStageClearScene(
 
             // Bottom bar: Coin balance on left + prominent centered Claim button
             Box(modifier = Modifier.fillMaxWidth()) {
-                val displayTotalCoins = remember { Animatable((totalCoins - reward.totalCoins).coerceAtLeast(0).toFloat()) }
-                val displayRewardCoins = remember { Animatable(0f) }
-                LaunchedEffect(reward.stage, totalCoins) {
-                    val dur = if (fastMode) 280 else 650
-                    displayTotalCoins.animateTo(totalCoins.toFloat(), tween(dur))
-                    displayRewardCoins.animateTo(reward.totalCoins.toFloat(), tween(dur / 2 + 120))
-                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
+                        .graphicsLayer {
+                            scaleX = coinPillPulse.value
+                            scaleY = coinPillPulse.value
+                        }
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.34f))
+                        .background(Color.Black.copy(alpha = 0.36f))
+                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.40f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B))))
+                            .border(1.dp, Color(0xFF92400E).copy(alpha = 0.55f), CircleShape)
+                    )
                     Text(
                         text = "${displayTotalCoins.value.toInt()}",
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Black,
                         color = Color.White,
                         fontFamily = FontFamily.Monospace
                     )
@@ -387,21 +490,27 @@ internal fun SolitaireStageClearScene(
                                 )
                             )
                             .border(1.6.dp, SolitaireGlowYellow, CircleShape)
-                            .clickable { showRoadmap = true }
-                            .padding(horizontal = 26.dp, vertical = 12.dp),
+                            .clickable(enabled = !isClaiming) { triggerClaim() }
+                            .padding(horizontal = 28.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "领取",
+                            text = if (isClaiming) "收集中…" else "领取",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White
                         )
-                        Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B))))
+                                .border(1.dp, Color(0xFF92400E).copy(alpha = 0.55f), CircleShape)
+                        )
                         Text(
-                            text = "+${if (displayRewardCoins.value > 0f) displayRewardCoins.value.toInt() else reward.totalCoins}",
-                            fontSize = 14.sp,
+                            text = "+${reward.totalCoins}",
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Black,
                             color = SolitaireGlowYellow,
                             fontFamily = FontFamily.Monospace
@@ -410,6 +519,49 @@ internal fun SolitaireStageClearScene(
                 }
             }
         }
+            }
+        }
+
+        // Celebratory flying gold coins arcing from center reward area into bottom-left coin pill
+        if (isClaiming && !showRoadmap && claimBurstProgress.value > 0f && claimBurstProgress.value < 1f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val p = claimBurstProgress.value
+                val startX = size.width * 0.52f
+                val startY = size.height * 0.56f
+                val endX = 48.dp.toPx()
+                val endY = size.height - 54.dp.toPx()
+                val coinCount = reward.totalCoins.coerceIn(5, 9)
+                for (i in 0 until coinCount) {
+                    val stagger = i * 0.055f
+                    val t = ((p - stagger) / (1f - stagger).coerceAtLeast(0.25f)).coerceIn(0f, 1f)
+                    if (t <= 0f || t >= 1f) continue
+                    val spreadX = ((i % 3) - 1) * 34.dp.toPx()
+                    val spreadY = (i / 3) * 18.dp.toPx()
+                    val p0x = startX + spreadX
+                    val p0y = startY + spreadY
+                    val ctrlX = (p0x + endX) * 0.5f + ((i % 2) * 2 - 1) * 46.dp.toPx()
+                    val ctrlY = minOf(p0y, endY) - 72.dp.toPx()
+                    val inv = 1f - t
+                    val cx = inv * inv * p0x + 2f * inv * t * ctrlX + t * t * endX
+                    val cy = inv * inv * p0y + 2f * inv * t * ctrlY + t * t * endY
+                    val r = (8.5f - 2f * t).dp.toPx()
+                    val alpha = (1f - (t - 0.8f).coerceAtLeast(0f) * 5f).coerceIn(0f, 1f)
+                    drawCircle(
+                        color = Color(0xFFFDE047).copy(alpha = alpha * 0.35f),
+                        radius = r * 1.45f,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = Color(0xFFFACC15).copy(alpha = alpha),
+                        radius = r,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = Color(0xFF92400E).copy(alpha = alpha * 0.65f),
+                        radius = r * 0.42f,
+                        center = Offset(cx, cy)
+                    )
+                }
             }
         }
     }

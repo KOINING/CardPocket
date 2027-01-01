@@ -74,6 +74,7 @@ object MinesEngine {
         random: Random = Random.Default
     ): MinesState {
         if (state.isFinished || index !in state.cells.indices) return state
+        if (state.cells[index].isFlagged) return state
         val baseState = if (state.status == GameStatus.READY) {
             placeMinesSafely(state, index, random)
         } else {
@@ -198,7 +199,7 @@ object MinesEngine {
         val cells = List(total) { idx ->
             val isMine = idx in mineSet
             val adj = if (isMine) 0 else neighborIndices(idx, size).count { it in mineSet }
-            Cell(isMine = isMine, adjacentMines = adj)
+            Cell(isMine = isMine, isFlagged = state.cells[idx].isFlagged, adjacentMines = adj)
         }
 
         return state.copy(cells = cells, status = GameStatus.PLAYING)

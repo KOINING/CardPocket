@@ -1,7 +1,12 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -29,17 +35,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +60,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,9 +70,10 @@ import com.koining.cardpocket.R
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
 
 /**
- * Full-screen Lobby scene. Uses a Box so the top-right vertical action stack
- * (Audio, Theme, Achievements, Rules) floats cleanly on zIndex(10f) without
- * pushing down or affecting the layout of the Hero emblem/title/cards.
+ * Minimalist solitaire(ish)-inspired Lobby scene directly on the global tabletop theme:
+ * - Single-row top bar: Back + Theme on left; Best Stage + clickable black Lv.N circle on right.
+ * - Breathing center Hero: large frameless King icon + "接龙奇旅" + 4 suit icons.
+ * - Clean bottom dock: optional Continue pill above a 4-button row [⚙] [📖] [▶ 开始] [👤].
  */
 @Composable
 internal fun SolitaireLobbyScene(
@@ -87,39 +99,59 @@ internal fun SolitaireLobbyScene(
     activeProfileSlot: Int = 1,
     onOpenProfile: () -> Unit = {}
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp)
-    ) {
-        // Base content layer — top bar is strictly a single 40.dp row so Hero stays centered
+    var showLobbySettings by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showLobbySettings) {
+        showLobbySettings = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 22.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
+            // 1. Single-row minimalist top bar
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(44.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.align(Alignment.CenterStart)) {
-                    LobbyIconPill(icon = Icons.AutoMirrored.Filled.ArrowBack, desc = "返回", onClick = onExit)
-                }
                 Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .height(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.24f))
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    LobbyIconPill(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        desc = "返回",
+                        onClick = onExit
+                    )
+                    LobbyIconPill(
+                        icon = Icons.Filled.Palette,
+                        desc = "外观主题",
+                        onClick = onOpenTheme
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Best stage pill
                     Row(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.24f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_solitaire_crown),
@@ -127,14 +159,51 @@ internal fun SolitaireLobbyScene(
                             tint = Color.Unspecified,
                             modifier = Modifier.size(14.dp)
                         )
-                        Text("最高第${meta.bestStage}关", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(
+                            text = "最高第${meta.bestStage}关",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            softWrap = false
+                        )
                     }
-                    Text("·", color = Color.White.copy(alpha = 0.5f))
-                    Text("Lv.${meta.xpRank} · ${meta.metaCoins} XP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireGlowYellow)
+
+                    // Black circular Royal Level badge (opens Royal Upgrades / Rank)
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .shadow(4.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color(0xFF14171A))
+                            .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.85f), CircleShape)
+                            .clickable(onClick = onOpenUpgrades),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "Lv",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White.copy(alpha = 0.70f),
+                                lineHeight = 8.sp
+                            )
+                            Text(
+                                text = "${meta.xpRank}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Black,
+                                color = SolitaireGlowYellow,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 13.sp
+                            )
+                        }
+                    }
                 }
             }
 
-            // Hero Emblem (frameless King icon!) + Title + Card Fan Preview
+            // 2. Center Hero — frameless King emblem + title + 4 suit icons
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -143,238 +212,361 @@ internal fun SolitaireLobbyScene(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_game_solitaire),
                     contentDescription = "接龙奇旅",
                     tint = Color.Unspecified,
-                    modifier = Modifier.size(88.dp)
+                    modifier = Modifier.size(108.dp)
                 )
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "接龙奇旅",
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = "solitaire(ish) · 肉鸽纸牌闯关",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.80f)
-                    )
-                }
-
-                // Decorative fanned miniature deck
+                Text(
+                    text = "接龙奇旅",
+                    fontSize = 38.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    letterSpacing = 2.sp
+                )
                 Row(
-                    modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy((-14).dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SolitaireBlueCardBack(
-                        modifier = Modifier.width(50.dp).height(70.dp),
-                        stackLayers = 1,
-                        backColor = cardBackColor
-                    )
-                    SolitairePlayingCardFace(
-                        card = SolitaireRoguelikeEngine.Card(id = -1, suit = SolitaireRoguelikeEngine.Suit.HEARTS, rank = 1),
-                        modifier = Modifier.width(52.dp).height(74.dp)
-                    )
-                    SolitairePlayingCardFace(
-                        card = SolitaireRoguelikeEngine.Card(id = -2, suit = SolitaireRoguelikeEngine.Suit.SPADES, rank = 13),
-                        modifier = Modifier.width(52.dp).height(74.dp)
-                    )
-                    SolitairePerkArtCard(
-                        perk = SolitaireRoguelikeEngine.PerkId.entries.first(),
-                        modifier = Modifier.width(50.dp).height(70.dp)
-                    )
+                    Text("♠", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.90f))
+                    Text("♥", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF5C77))
+                    Text("♣", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.90f))
+                    Text("♦", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF5C77))
                 }
             }
 
-            // Primary Actions
+            // 3. Minimalist Bottom Dock
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Profile Slot Button (Balatro-inspired bottom-left P1/P2/P3 entry in Solitaire pill style)
-                val profilePct = remember(meta) { computeOverallProfileProgressPct(meta) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Sleek floating Continue pill when an active saved run exists
+                if (hasSavedRun) {
+                    val continueInteraction = remember { MutableInteractionSource() }
+                    val continuePressed by continueInteraction.collectIsPressedAsState()
+                    val continueScale by animateFloatAsState(
+                        targetValue = if (continuePressed) 0.96f else 1f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+                        label = "lobby_continue_press"
+                    )
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.28f))
-                            .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenProfile)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .graphicsLayer {
+                                scaleX = continueScale
+                                scaleY = continueScale
+                            }
+                            .shadow(6.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1A1E24).copy(alpha = 0.92f))
+                            .border(1.2.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
+                            .clickable(
+                                interactionSource = continueInteraction,
+                                indication = null,
+                                onClick = onContinue
+                            )
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = SolitaireGlowYellow,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
-                            text = "配置",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.90f)
+                            text = "继续闯关",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "第 $savedStage 关 · $savedCoins 金",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SolitaireGlowYellow.copy(alpha = 0.90f),
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                // Single 4-button dock: [⚙] [📖] [▶ 开始] [👤 P1]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Settings (Audio + Rules + Achievements)
+                    LobbyDockCircleButton(
+                        icon = Icons.Filled.Settings,
+                        desc = "设置与更多",
+                        onClick = { showLobbySettings = true }
+                    )
+
+                    // Collection (Solidex + Deck/Item collection)
+                    val totalPerks = SolitaireRoguelikeEngine.PerkId.entries.size
+                    val hasUndiscovered = meta.discoveredPerks.size < totalPerks
+                    Box {
+                        LobbyDockCircleButton(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            desc = "图鉴收藏",
+                            onClick = onOpenCollection
+                        )
+                        if (hasUndiscovered && meta.discoveredPerks.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-1).dp, y = 1.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFF4D6D))
+                                    .border(1.5.dp, Color.White, CircleShape)
+                            )
+                        }
+                    }
+
+                    // Primary Start Pill -> opens Horizontal Deck Carousel (Starter Decks + Daily + Classic)
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playPressed by playInteraction.collectIsPressedAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (playPressed) 0.96f else 1f,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                        label = "lobby_play_press"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
+                            .shadow(8.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1F2422))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClick = onNewRun
+                            ),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = SolitaireGlowYellow,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "开始",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            letterSpacing = 1.sp
+                        )
+                    }
+
+                    // Profile Slot Button with P1/P2/P3 badge
+                    Box {
+                        LobbyDockCircleButton(
+                            icon = Icons.Filled.Person,
+                            desc = "存档配置",
+                            onClick = onOpenProfile
                         )
                         Box(
                             modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 2.dp, y = 2.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(SolitaireInkDark)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .background(Color(0xFF14171A))
+                                .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "P$activeProfileSlot",
-                                fontSize = 10.5.sp,
+                                fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Black,
-                                color = SolitaireGlowYellow
+                                color = SolitaireGlowYellow,
+                                lineHeight = 9.sp
                             )
                         }
-                        Text(
-                            text = "$profilePct%",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.72f)
-                        )
                     }
                 }
-                // Unified Daily Micro-Goals Strip (replaces static milestones; tap to enter Daily Challenge)
-                val dailyGoals = remember(meta) {
-                    SolitaireRoguelikeEngine.dailyGoalsForDate(
-                        dateKey = SolitaireRoguelikeEngine.todaySeedKey(),
-                        run = null,
-                        meta = meta
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.22f))
-                        .border(0.8.dp, SolitaireGlowYellow.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                        .clickable(onClick = onDaily)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "◆ 今日目标",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SolitaireGlowYellow
-                    )
-                    dailyGoals.forEach { goal ->
-                        Text(
-                            text = "${if (goal.isCompleted) "✓" else "○"} ${goal.title.replace("当日推进到", "到").replace("单局凑出 ", "").replace("单次结算 ", "").replace("同时装备 ", "")}",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (goal.isCompleted) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.80f),
-                            maxLines = 1
-                        )
-                    }
-                }
-                if (hasSavedRun) {
-                    LobbyPrimaryButton(
-                        title = "继续闯关",
-                        subtitle = "第 $savedStage 关 · 金币 $savedCoins",
-                        bg = Color(0xFF1F2422),
-                        accent = SolitaireGlowYellow,
-                        onClick = onContinue
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        LobbyHalfModeCard(
-                            title = "新开一局",
-                            subtitle = "选牌组 · 战国王",
-                            bg = Color(0xFFF5F2EB),
-                            contentColor = Color(0xFF1F2422),
-                            accent = Color(0xFFEF3455),
-                            modifier = Modifier.weight(1f),
-                            onClick = onNewRun
-                        )
-                        LobbyHalfModeCard(
-                            title = "经典接龙",
-                            subtitle = if (classicWins > 0) "已胜 $classicWins 局 · 4槽" else "4槽收牌 · 抽1/3",
-                            bg = Color(0xFF153B30),
-                            contentColor = Color.White,
-                            accent = Color(0xFF34D399),
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenClassic
-                        )
-                    }
-                } else {
-                    LobbyPrimaryButton(
-                        title = "开始游戏",
-                        subtitle = "选择起始牌组，闯关冲分",
-                        bg = Color(0xFF1F2422),
-                        accent = SolitaireGlowYellow,
-                        onClick = onNewRun
-                    )
-                    LobbyPrimaryButton(
-                        title = "经典接龙",
-                        subtitle = if (classicWins > 0) "4 槽收牌 · 抽1/抽3 · 已胜 $classicWins 局" else "传统克朗代克 · 4 槽收牌 · 自动完成",
-                        bg = Color(0xFF153B30),
-                        contentColor = Color.White,
-                        accent = Color(0xFF34D399),
-                        onClick = onOpenClassic
-                    )
-                }
-
-                // Secondary horizontal tiles
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val dailyDone = remember(meta.dailyCompletedDate) {
-                        meta.dailyCompletedDate == SolitaireRoguelikeEngine.todaySeedKey()
-                    }
-                    val dailyLabel = when {
-                        meta.dailyStreak >= 2 -> "每日 · 连${meta.dailyStreak}天"
-                        dailyDone -> "今日挑战 ✓"
-                        else -> "每日挑战"
-                    }
-                    LobbySecondaryTile(
-                        icon = Icons.Filled.Star,
-                        label = dailyLabel,
-                        modifier = Modifier.weight(1f),
-                        onClick = onDaily
-                    )
-                    LobbySecondaryTile(
-                        icon = Icons.AutoMirrored.Filled.MenuBook,
-                        label = "收藏 ${meta.discoveredPerks.size}/${SolitaireRoguelikeEngine.PerkId.entries.size}",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCollection
-                    )
-                    LobbySecondaryTile(
-                        icon = Icons.Filled.Bolt,
-                        label = "皇家等级",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenUpgrades
-                    )
-                }
-
             }
         }
 
-        // Independent floating top-right vertical action stack (never affects Hero/content layout)
-        // Order: 1. Audio, 2. Theme, 3. Achievements (3rd as requested), 4. Rules
-        Column(
+        // Lightweight Lobby Settings Sheet (Audio, Rules, Achievements)
+        AnimatedVisibility(
+            visible = showLobbySettings,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .zIndex(10f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxSize()
+                .zIndex(40f)
         ) {
-            LobbyIconPill(
-                icon = if (bgmMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
-                desc = "音频设置",
-                onClick = onOpenMusic
-            )
-            LobbyIconPill(icon = Icons.Filled.Palette, desc = "外观主题", onClick = onOpenTheme)
-            LobbyIconPill(icon = Icons.Filled.Star, desc = "成就徽章", onClick = onOpenAchievements)
-            LobbyIconPill(icon = Icons.AutoMirrored.Outlined.HelpOutline, desc = "规则", onClick = onOpenRules)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showLobbySettings = false },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .background(Color(0xFF171A21))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.24f))
+                    )
+                    Text(
+                        text = "设置与更多",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    LobbySettingsSheetRow(
+                        icon = if (bgmMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
+                        title = "音乐与音效",
+                        subtitle = if (bgmMuted) "背景音乐已静音 · 点击调整音量与曲目" else "调整背景音乐、音效与对局节奏",
+                        onClick = {
+                            showLobbySettings = false
+                            onOpenMusic()
+                        }
+                    )
+                    LobbySettingsSheetRow(
+                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                        title = "规则说明",
+                        subtitle = "牌链计分、图腾、商店与国王关机制速查",
+                        onClick = {
+                            showLobbySettings = false
+                            onOpenRules()
+                        }
+                    )
+                    LobbySettingsSheetRow(
+                        icon = Icons.Filled.Star,
+                        title = "成就与荣誉",
+                        subtitle = "已解锁 ${meta.unlockedAchievements.size} 项成就 · 领取皇家经验",
+                        onClick = {
+                            showLobbySettings = false
+                            onOpenAchievements()
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun LobbyDockCircleButton(
+    icon: ImageVector,
+    desc: String,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "lobby_dock_circle"
+    )
+    Box(
+        modifier = Modifier
+            .size(50.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.11f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.44f),
+                        Color.White.copy(alpha = 0.16f)
+                    )
+                ),
+                shape = CircleShape
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun LobbySettingsSheetRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = SolitaireGlowYellow, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(subtitle, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -441,16 +633,14 @@ internal fun SolitaireVolumeSlider(
         val trackHeight = 10.dp
         val thumbSize = 22.dp
         val maxOffset = (maxWidth - thumbSize).coerceAtLeast(0.dp)
-        // Recessed pill track
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(CircleShape)
-                .background(if (enabled) Color(0xFFD6CEC0) else Color(0xFFDFD9CD).copy(alpha = 0.65f))
-                .border(0.6.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+                .background(if (enabled) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
         )
-        // Active fill track
         Box(
             modifier = Modifier
                 .fillMaxWidth(clamped)
@@ -458,13 +648,12 @@ internal fun SolitaireVolumeSlider(
                 .clip(CircleShape)
                 .background(
                     if (enabled) {
-                        Brush.horizontalGradient(listOf(SolitaireInkDark, Color(0xFF343D39)))
+                        Brush.horizontalGradient(listOf(Color(0xFFF59E0B), SolitaireGlowYellow))
                     } else {
-                        Brush.horizontalGradient(listOf(Color(0xFFA8A29E), Color(0xFFA8A29E)))
+                        Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.28f)))
                     }
                 )
         )
-        // Tactile circular thumb with golden accent center
         Box(
             modifier = Modifier
                 .offset(x = maxOffset * clamped)
@@ -530,66 +719,6 @@ internal fun LobbyPrimaryButton(
             Text(subtitle, fontSize = 11.sp, color = contentColor.copy(alpha = 0.72f))
         }
         Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
-    }
-}
-
-@Composable
-private fun LobbyHalfModeCard(
-    title: String,
-    subtitle: String,
-    bg: Color,
-    contentColor: Color,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
-        label = "lobby_half_press"
-    )
-    Row(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(4.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                fontSize = 10.sp,
-                color = contentColor.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Icon(
-            imageVector = Icons.Filled.PlayArrow,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 

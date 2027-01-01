@@ -79,7 +79,10 @@ internal class SolitaireSfxPlayer {
                             .build()
 
                         try {
-                            if (track.state != AudioTrack.STATE_INITIALIZED) return@runCatching
+                            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                                runCatching { track.release() }
+                                return@runCatching
+                            }
                             val written = track.write(pcm, 0, pcm.size)
                             if (written <= 0) return@runCatching
                             track.play()

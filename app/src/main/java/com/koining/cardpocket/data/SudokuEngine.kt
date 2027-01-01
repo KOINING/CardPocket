@@ -93,7 +93,7 @@ object SudokuEngine {
     fun placeDigit(state: SudokuState, index: Int, digit: Int): Pair<SudokuState, Boolean> {
         if (state.isCompleted || state.isFailed || index !in state.values.indices) return state to false
         if (state.isGiven(index) || digit !in 1..state.size) return state to false
-        if (state.values[index] == digit) return state to true
+        if (state.values[index] == digit) return state to (state.solution[index] == digit)
 
         val snapshot = Snapshot(state.values, state.notes, state.mistakes)
         val nextValues = state.values.toMutableList()
@@ -343,7 +343,8 @@ object SudokuEngine {
             if (saved == 0) continue
             puzzle[pos] = 0
             attempts++
-            if (countSolutions(puzzle, mode, limit = 2, stepBudget = intArrayOf(3500)) == 1) {
+            val budget = intArrayOf(3500)
+            if (countSolutions(puzzle, mode, limit = 2, stepBudget = budget) == 1 && budget[0] > 0) {
                 removed++
             } else {
                 puzzle[pos] = saved

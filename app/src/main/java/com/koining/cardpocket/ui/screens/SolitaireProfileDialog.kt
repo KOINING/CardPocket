@@ -1,6 +1,7 @@
 package com.koining.cardpocket.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -89,306 +90,271 @@ internal fun SolitaireProfileDialog(
     val awaitingConfirm = confirmResetSlot == viewingSlot
     val awaitingUnlockConfirm = confirmUnlockAllSlot == viewingSlot
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    SolitaireFullScreenOverlay(
+        title = "存档配置",
+        subtitle = if (isCurrent) "当前使用 P$viewingSlot · 3 个槽位独立保存进度" else "预览 P$viewingSlot · 3 个槽位独立保存进度",
+        onDismiss = onDismiss,
+        bottomBar = {
+            if (!isCurrent) {
+                SolitaireOverlayPillButton(
+                    text = "切换至 P$viewingSlot",
+                    primary = true,
+                    onClick = {
+                        onSwitchSlot(viewingSlot)
+                        confirmResetSlot = null
+                        confirmUnlockAllSlot = null
+                    }
+                )
+            }
+            SolitaireOverlayPillButton(
+                text = "关闭",
+                primary = false,
+                onClick = onDismiss
+            )
+        }
     ) {
-        SolitaireDialogCard(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .heightIn(max = 620.dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
+            // Slot Segmented Control: P1 | P2 | P3
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Standard Header aligned with SolitaireDeckViewerDialog & Glossary
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "存档配置",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = SolitaireDialogInkDark
-                            )
-                            Text(
-                                text = if (isCurrent) "当前 P$viewingSlot" else "预览 P$viewingSlot",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SolitaireDialogMutedInk,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(SolitaireDialogChipSoft)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                        Text(
-                            text = "3 个槽位独立保存进度与局内状态",
-                            fontSize = 11.sp,
-                            color = SolitaireDialogMutedInk
-                        )
-                    }
-                }
-
-                // Slot Segmented Control: P1 | P2 | P3
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SolitaireDialogChipSoft)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    (1..3).forEach { slot ->
-                        val selected = slot == viewingSlot
-                        val slotIsActive = slot == activeSlot
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    if (selected) SolitaireDialogInkDark else Color.Transparent
-                                )
-                                .clickable {
-                                    viewingSlot = slot
-                                    confirmResetSlot = null
-                                    confirmUnlockAllSlot = null
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = "P$slot",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (selected) SolitaireGlowYellow else SolitaireDialogInkDark
-                                )
-                                if (slotIsActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) SolitaireGlowYellow else SolitaireCardRed
-                                            )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3-Column Summary Pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ProfileSummaryPill(
-                        label = "最高关",
-                        value = "第${meta.bestStage}关",
-                        valueColor = SolitaireCardRed,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ProfileSummaryPill(
-                        label = "皇家等级",
-                        value = "Lv.${meta.xpRank}",
-                        valueColor = Color(0xFFB45309),
-                        modifier = Modifier.weight(1f)
-                    )
-                    ProfileSummaryPill(
-                        label = "经典胜局",
-                        value = "$classicWins",
-                        valueColor = Color(0xFF047857),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Progress Breakdown Panel (soft paper tone matching other dialogs)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.72f))
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "总进度",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = SolitaireDialogInkDark,
-                            modifier = Modifier.width(42.dp)
-                        )
-                        ProfileFillBar(
-                            pct = overallPct,
-                            barColor = SolitaireDialogInkDark,
-                            trackColor = SolitaireDialogChipSoft,
-                            heightDp = 10,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "$overallPct%",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = SolitaireDialogInkDark,
-                            modifier = Modifier.width(36.dp)
-                        )
-                    }
-
+                (1..3).forEach { slot ->
+                    val selected = slot == viewingSlot
+                    val slotIsActive = slot == activeSlot
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(Color.Black.copy(alpha = 0.05f))
-                    )
-
-                    ProfileStatRow(
-                        title = "收藏",
-                        pct = perkPct,
-                        valueText = "$perkCount/$perkTotal",
-                        barColor = Color(0xFF0284C7)
-                    )
-                    ProfileStatRow(
-                        title = "成就",
-                        pct = achPct,
-                        valueText = "$achCount/$achTotal",
-                        barColor = Color(0xFFD97706)
-                    )
-                    ProfileStatRow(
-                        title = "等级",
-                        pct = upgPct,
-                        valueText = "Lv.$upgCount/$MAX_META_UPGRADE_LEVEL",
-                        barColor = Color(0xFF7E22CE)
-                    )
-                    ProfileStatRow(
-                        title = "闯关",
-                        pct = stagePct,
-                        valueText = "第$stageDone/${SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE}关",
-                        barColor = Color(0xFF059669)
-                    )
-                }
-
-                // Slot Action Buttons
-                if (!isCurrent) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(SolitaireDialogInkDark)
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) SolitaireGlowYellow else Color.Transparent
+                            )
                             .clickable {
-                                onSwitchSlot(viewingSlot)
+                                viewingSlot = slot
                                 confirmResetSlot = null
                                 confirmUnlockAllSlot = null
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "切换至 P$viewingSlot",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = SolitaireGlowYellow
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "P$slot",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (selected) Color(0xFF141824) else Color.White.copy(alpha = 0.85f)
+                            )
+                            if (slotIsActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) Color(0xFF141824) else SolitaireGlowYellow
+                                        )
+                                )
+                            }
+                        }
                     }
                 }
+            }
 
+            // 3-Column Summary KPIs (cardless frosted pills)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ProfileSummaryPill(
+                    label = "最高关",
+                    value = "第${meta.bestStage}关",
+                    valueColor = Color(0xFFFB7185),
+                    modifier = Modifier.weight(1f)
+                )
+                ProfileSummaryPill(
+                    label = "皇家等级",
+                    value = "Lv.${meta.xpRank}",
+                    valueColor = SolitaireGlowYellow,
+                    modifier = Modifier.weight(1f)
+                )
+                ProfileSummaryPill(
+                    label = "经典胜局",
+                    value = "$classicWins",
+                    valueColor = Color(0xFF34D399),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Progress Breakdown Section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                if (awaitingConfirm) SolitaireCardRed else SolitaireDialogChipSoft
-                            )
-                            .clickable {
-                                if (awaitingConfirm) {
-                                    onResetSlot(viewingSlot)
-                                    confirmResetSlot = null
-                                } else {
-                                    confirmResetSlot = viewingSlot
-                                    confirmUnlockAllSlot = null
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (awaitingConfirm) "确认重设？" else "重设配置",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (awaitingConfirm) Color.White else Color(0xFFB91C1C),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                when {
-                                    allPerksUnlocked -> SolitaireDialogChipSoft
-                                    awaitingUnlockConfirm -> Color(0xFFB45309)
-                                    else -> SolitaireDialogInkDark
-                                }
-                            )
-                            .clickable(enabled = !allPerksUnlocked) {
-                                if (awaitingUnlockConfirm) {
-                                    onUnlockAllPerks(viewingSlot)
-                                    confirmUnlockAllSlot = null
-                                } else {
-                                    confirmUnlockAllSlot = viewingSlot
-                                    confirmResetSlot = null
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = when {
-                                allPerksUnlocked -> "技能已全解锁"
-                                awaitingUnlockConfirm -> "确认全解锁？"
-                                else -> "解锁全部技能"
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = when {
-                                allPerksUnlocked -> SolitaireDialogMutedInk
-                                awaitingUnlockConfirm -> Color.White
-                                else -> SolitaireGlowYellow
-                            },
-                            maxLines = 1
-                        )
-                    }
+                    Text(
+                        text = "总进度",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.width(46.dp)
+                    )
+                    ProfileFillBar(
+                        pct = overallPct,
+                        barColor = SolitaireGlowYellow,
+                        trackColor = Color.White.copy(alpha = 0.14f),
+                        heightDp = 10,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "$overallPct%",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black,
+                        color = SolitaireGlowYellow,
+                        modifier = Modifier.width(38.dp)
+                    )
                 }
 
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.10f))
+                )
+
+                ProfileStatRow(
+                    title = "收藏",
+                    pct = perkPct,
+                    valueText = "$perkCount/$perkTotal",
+                    barColor = Color(0xFF38BDF8)
+                )
+                ProfileStatRow(
+                    title = "成就",
+                    pct = achPct,
+                    valueText = "$achCount/$achTotal",
+                    barColor = Color(0xFFFBBF24)
+                )
+                ProfileStatRow(
+                    title = "等级",
+                    pct = upgPct,
+                    valueText = "Lv.$upgCount/$MAX_META_UPGRADE_LEVEL",
+                    barColor = Color(0xFFC084FC)
+                )
+                ProfileStatRow(
+                    title = "闯关",
+                    pct = stagePct,
+                    valueText = "第$stageDone/${SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE}关",
+                    barColor = Color(0xFF34D399)
+                )
+            }
+
+            // Slot Danger / Utility Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (awaitingConfirm) Color(0xFFDC2626) else Color.White.copy(alpha = 0.08f)
+                        )
+                        .border(
+                            1.dp,
+                            if (awaitingConfirm) Color.Transparent else Color(0xFFF87171).copy(alpha = 0.35f),
+                            CircleShape
+                        )
+                        .clickable {
+                            if (awaitingConfirm) {
+                                onResetSlot(viewingSlot)
+                                confirmResetSlot = null
+                            } else {
+                                confirmResetSlot = viewingSlot
+                                confirmUnlockAllSlot = null
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (awaitingConfirm) "确认重设？" else "重设配置",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (awaitingConfirm) Color.White else Color(0xFFFCA5A5),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                allPerksUnlocked -> Color.White.copy(alpha = 0.05f)
+                                awaitingUnlockConfirm -> Color(0xFFD97706)
+                                else -> Color.White.copy(alpha = 0.12f)
+                            }
+                        )
+                        .border(
+                            1.dp,
+                            when {
+                                allPerksUnlocked -> Color.White.copy(alpha = 0.08f)
+                                awaitingUnlockConfirm -> Color.Transparent
+                                else -> SolitaireGlowYellow.copy(alpha = 0.42f)
+                            },
+                            CircleShape
+                        )
+                        .clickable(enabled = !allPerksUnlocked) {
+                            if (awaitingUnlockConfirm) {
+                                onUnlockAllPerks(viewingSlot)
+                                confirmUnlockAllSlot = null
+                            } else {
+                                confirmUnlockAllSlot = viewingSlot
+                                confirmResetSlot = null
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            allPerksUnlocked -> "技能已全解锁"
+                            awaitingUnlockConfirm -> "确认全解锁？"
+                            else -> "解锁全部技能"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            allPerksUnlocked -> Color.White.copy(alpha = 0.42f)
+                            awaitingUnlockConfirm -> Color.White
+                            else -> SolitaireGlowYellow
+                        },
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -403,22 +369,22 @@ private fun ProfileSummaryPill(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
-            .background(SolitaireDialogChipSoft)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = SolitaireDialogMutedInk,
+            color = Color.White.copy(alpha = 0.62f),
             maxLines = 1
         )
         Text(
             text = value,
-            fontSize = 13.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Black,
             color = valueColor,
             maxLines = 1,
@@ -437,29 +403,29 @@ private fun ProfileStatRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = title,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = SolitaireDialogInkDark,
-            modifier = Modifier.width(34.dp)
+            color = Color.White.copy(alpha = 0.86f),
+            modifier = Modifier.width(36.dp)
         )
         ProfileFillBar(
             pct = pct,
             barColor = barColor,
-            trackColor = SolitaireDialogChipSoft,
+            trackColor = Color.White.copy(alpha = 0.12f),
             heightDp = 8,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = valueText,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
-            color = SolitaireDialogMutedInk,
+            color = Color.White.copy(alpha = 0.72f),
             maxLines = 1,
-            modifier = Modifier.width(64.dp)
+            modifier = Modifier.width(68.dp)
         )
     }
 }

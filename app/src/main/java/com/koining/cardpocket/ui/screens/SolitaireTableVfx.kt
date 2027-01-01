@@ -40,6 +40,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.PlatformTextStyle
@@ -308,6 +312,8 @@ internal fun SolitaireTableEvalController(
     onPlaySfx: (SolitaireSfx, Float) -> Unit,
     onSetHudChips: (Double) -> Unit,
     onSetHudBonus: (Double) -> Unit,
+    onSetEvalStackTag: (String?) -> Unit = {},
+    onSetEvalIsSummary: (Boolean) -> Unit = {},
     chipsPunch: Animatable<Float, *>,
     multPunch: Animatable<Float, *>,
     chipsFlash: Animatable<Float, *>,
@@ -336,6 +342,8 @@ internal fun SolitaireTableEvalController(
             onSetActiveCard(null, null, EvalMetricColor.CHIPS)
             onSetActivePerk(null, null, EvalMetricColor.MULT)
             onSetScorePopup(null)
+            onSetEvalStackTag(null)
+            onSetEvalIsSummary(false)
             onClearFastHeld()
             onSetEvalRunning(false)
             return@LaunchedEffect
@@ -353,21 +361,38 @@ internal fun SolitaireTableEvalController(
         onSetActivePerk(null, null, EvalMetricColor.MULT)
         onSetScorePopup(null)
 
+        val totalStacks = steps.count { it is EvalStep.StackStart }
+        var currentStackIndex = 0
+        val firstStartBonus = steps.filterIsInstance<EvalStep.StackStart>().firstOrNull()?.startBonus ?: 1.0
         var runningChips = 0.0
-        var runningBonus = 1.0
+        var runningBonus = firstStartBonus
         onSetHudChips(0.0)
-        onSetHudBonus(1.0)
+        onSetHudBonus(firstStartBonus)
+        onSetEvalStackTag(if (totalStacks > 1) "第1/${totalStacks}叠" else null)
+        onSetEvalIsSummary(false)
 
         val paceScale = when {
+            steps.size > 70 -> 0.44f
+            steps.size > 40 -> 0.56f
             steps.size > 28 -> 0.70f
             steps.size > 18 -> 0.80f
             steps.size > 12 -> 0.88f
             else -> 1.0f
         }
-        fun beat(baseMs: Long): Long = when {
-            currentFastHeld -> (baseMs * 0.28f).toLong().coerceAtLeast(70L)
-            fastMode -> (baseMs * 0.54f * paceScale).toLong().coerceAtLeast(135L)
-            else -> (baseMs * paceScale).toLong().coerceAtLeast(210L)
+        var currentStepIdx = 0
+        fun beat(baseMs: Long): Long {
+            val ramp = when {
+                currentStepIdx >= 55 -> 0.22f
+                currentStepIdx >= 36 -> 0.36f
+                currentStepIdx >= 22 -> 0.54f
+                currentStepIdx >= 12 -> 0.74f
+                else -> 1.0f
+            }
+            return when {
+                currentFastHeld -> (baseMs * 0.22f * ramp).toLong().coerceAtLeast(26L)
+                fastMode -> (baseMs * 0.46f * paceScale * ramp).toLong().coerceAtLeast(36L)
+                else -> (baseMs * paceScale * ramp).toLong().coerceAtLeast(52L)
+            }
         }
         fun pulseMetric(metric: EvalMetricColor) {
             when (metric) {
@@ -418,11 +443,15 @@ internal fun SolitaireTableEvalController(
 
         val denom = (steps.size - 1).coerceAtLeast(1).toFloat()
         for ((stepIdx, step) in steps.withIndex()) {
+            currentStepIdx = stepIdx
             coroutineContext.ensureActive()
             val pitch = (1.0f + 0.48f * (stepIdx.toFloat() / denom)).coerceIn(1.0f, 1.48f)
             when (step) {
                 is EvalStep.StackStart -> {
+                    currentStackIndex += 1
                     onSetActivePerk(null, null, EvalMetricColor.MULT)
+                    onSetEvalIsSummary(false)
+                    onSetEvalStackTag(if (totalStacks > 1) "第${currentStackIndex}/${totalStacks}叠" else null)
                     runningChips = 0.0
                     runningBonus = step.startBonus
                     onSetHudChips(runningChips)
@@ -439,6 +468,11 @@ internal fun SolitaireTableEvalController(
                     onSetActiveCard(step.cardId, step.label, cardMetric)
                     runningChips += step.addChips
                     onSetHudChips(runningChips)
+                    if (step.addBonus > 0.001) {
+                        runningBonus += step.addBonus
+                        onSetHudBonus(runningBonus)
+                        pulseMetric(EvalMetricColor.MULT)
+                    }
                     onPlaySfx(if (step.isRetrigger) SolitaireSfx.ITEM else SolitaireSfx.STACK, pitch)
                     pulseMetric(EvalMetricColor.CHIPS)
                     fireOrb(snap.cardPositions[step.cardId], cardMetric)
@@ -450,6 +484,10 @@ internal fun SolitaireTableEvalController(
                     if (step.addChips > 0.0) {
                         runningChips += step.addChips
                         onSetHudChips(runningChips)
+                    }
+                    if (step.addBonus > 0.001) {
+                        runningBonus += step.addBonus
+                        onSetHudBonus(runningBonus)
                     }
                     if (step.multBonus > 1.001) {
                         runningBonus *= step.multBonus
@@ -496,6 +534,8 @@ internal fun SolitaireTableEvalController(
                 is EvalStep.FinalMerge -> {
                     onSetActiveCard(null, null, EvalMetricColor.CHIPS)
                     onSetActivePerk(null, null, EvalMetricColor.MULT)
+                    onSetEvalStackTag(if (totalStacks > 1) "合计" else null)
+                    onSetEvalIsSummary(totalStacks > 1)
                     onSetHudChips(step.baseChips)
                     onSetHudBonus(step.bonusMult)
                     pulseMetric(EvalMetricColor.CHIPS)
@@ -549,6 +589,8 @@ internal fun SolitaireTableEvalController(
             onSetActiveCard(null, null, EvalMetricColor.CHIPS)
             onSetActivePerk(null, null, EvalMetricColor.MULT)
             onSetScorePopup(null)
+            onSetEvalStackTag(null)
+            onSetEvalIsSummary(false)
             onClearFastHeld()
             onSetEvalRunning(false)
         }
@@ -879,16 +921,16 @@ internal fun SolitaireIdleNudgeWatcher(
     reduceMotion: Boolean,
     onNudgeCard: (Int?) -> Unit
 ) {
-    LaunchedEffect(run.tableau, run.waste, run.stock, hasValidMove, isPlaybackActive, hasActiveHint, reduceMotion) {
+    LaunchedEffect(run.tableau, run.waste, run.stock, run.holdCards, hasValidMove, isPlaybackActive, hasActiveHint, reduceMotion) {
         onNudgeCard(null)
         if (!hasValidMove || isPlaybackActive || hasActiveHint || reduceMotion) return@LaunchedEffect
         delay(6800L)
         val hint = SolitaireRoguelikeEngine.findHintMove(run) ?: return@LaunchedEffect
         val sel = hint.selection
-        val targetCardId = if (sel.fromWaste) {
-            run.waste.lastOrNull()?.id
-        } else {
-            run.tableau.getOrNull(sel.colIndex)?.getOrNull(sel.startRow)?.id
+        val targetCardId = when {
+            hint.fromHoldIndex >= 0 -> run.holdCards.getOrNull(hint.fromHoldIndex)?.id
+            sel.fromWaste -> run.waste.lastOrNull()?.id
+            else -> run.tableau.getOrNull(sel.colIndex)?.getOrNull(sel.startRow)?.id
         } ?: return@LaunchedEffect
         onNudgeCard(targetCardId)
         delay(720L)
@@ -997,6 +1039,19 @@ internal fun SolitaireStageOrBossBadge(
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             )
         )
+        if (run.powerCards.isNotEmpty()) {
+            Text(
+                text = "✦${run.powerCards.size}",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFFDBEAFE),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF1E3A8A).copy(alpha = 0.62f))
+                    .border(0.8.dp, Color(0xFF93C5FD).copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            )
+        }
         Text(
             text = "›",
             style = TextStyle(
@@ -1118,11 +1173,18 @@ internal fun SolitaireDockPreviewTooltipPopup(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SolitaireSwitcherDecksRow(
-    items: Map<SolitaireRoguelikeEngine.PowerItemType, Int>,
+    run: SolitaireRoguelikeEngine.RunState,
+    isPlaybackActive: Boolean,
+    draggingItem: SolitaireRoguelikeEngine.PowerItemType?,
+    returningItem: SolitaireRoguelikeEngine.PowerItemType?,
     fastMode: Boolean,
     reduceMotion: Boolean,
     onUseSwitcher: (SolitaireRoguelikeEngine.PowerItemType) -> Unit,
-    onShowTooltip: (String, String) -> Unit
+    onShowTooltip: (String, String) -> Unit,
+    onDragStart: (SolitaireRoguelikeEngine.PowerItemType, Offset) -> Unit,
+    onDragMove: (SolitaireRoguelikeEngine.PowerItemType, Offset) -> Unit,
+    onDragEnd: (SolitaireRoguelikeEngine.PowerItemType) -> Unit,
+    onDragCancel: (SolitaireRoguelikeEngine.PowerItemType) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val switchers = listOf(
@@ -1130,196 +1192,304 @@ internal fun SolitaireSwitcherDecksRow(
         SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP,
         SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN
     )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                switchers.forEach { action ->
-                    val stockCount = items[action] ?: 0
-                    val hasStock = stockCount > 0
-                    val cardAlpha = if (hasStock) 1f else 0.44f
-                    val topBounceY = remember(action) { Animatable(0f) }
-                    val topScale = remember(action) { Animatable(1f) }
-                    val switchDesc = "${action.desc}（当前库存 ×$stockCount，可在商店补货）"
-                    @OptIn(ExperimentalFoundationApi::class)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .combinedClickable(
-                                onClick = {
-                                    
-                                    if (hasStock && !reduceMotion) {
-                                        scope.launch {
-                                            topBounceY.snapTo(-16f)
-                                            topBounceY.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = if (fastMode) 820f else 420f))
-                                        }
-                                        scope.launch {
-                                            topScale.snapTo(1.14f)
-                                            topScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = if (fastMode) 820f else 420f))
-                                        }
-                                    }
-                                    onUseSwitcher(action)
-                                },
-                                onLongClick = {
-                                    onShowTooltip(action.title, switchDesc)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        switchers.forEach { action ->
+            val freeStock = run.items[action] ?: 0
+            val coinCost = SolitaireRoguelikeEngine.switcherCoinCost(run, action)
+            val canUse = !isPlaybackActive && SolitaireRoguelikeEngine.canUseSwitcher(run, action)
+            val isBeingDragged = draggingItem == action || returningItem == action
+            val topBounceY = remember(action) { Animatable(0f) }
+            val topScale = remember(action) { Animatable(1f) }
+            var cardCenterInRoot by remember(action) { mutableStateOf(Offset.Zero) }
+            var dragAccum by remember(action) { mutableStateOf(Offset.Zero) }
+            val curCanUse by rememberUpdatedState(canUse)
+            val switchDesc = buildString {
+                append(action.desc)
+                if (freeStock > 0) {
+                    append("（免费次数 ×$freeStock，用完后牌桌直扣 🪙$coinCost，可拖拽到任意明牌）")
+                } else {
+                    append("（牌桌直扣 🪙$coinCost，本关每次扣币后 +1；可直接拖拽到任意明牌）")
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = {
+                            if (canUse && !reduceMotion) {
+                                scope.launch {
+                                    topBounceY.snapTo(-14f)
+                                    topBounceY.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = if (fastMode) 820f else 420f))
                                 }
-                            )
-                    ) {
-                        // White stacked card deck silhouette
-                        Box(
-                            modifier = Modifier
-                                .size(width = 38.dp, height = 50.dp)
-                                .graphicsLayer { alpha = cardAlpha }
-                        ) {
-                            // Bottom stacked layer 2
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFD5D2CE))
-                                    .border(0.6.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                            )
-                            // Middle stacked layer 1
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .offset(y = (-3).dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFEAE8E4))
-                                    .border(0.6.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
-                            )
-                            // Top white crisp Switcher face (bounces up briefly when tapped)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .align(Alignment.TopCenter)
-                                    .graphicsLayer {
-                                        translationY = topBounceY.value
-                                        scaleX = topScale.value
-                                        scaleY = topScale.value
-                                    }
-                                    .shadow(2.dp, RoundedCornerShape(6.dp))
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.White)
-                                    .border(0.7.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(6.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp, 28.dp)) {
-                                    val w = size.width
-                                    val h = size.height
-                                    val red = Color(0xFFEF3455)
-                                    val ink = Color(0xFF1F2422)
-                                    when (action) {
-                                        SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
-                                            // Red upper chevron + black lower chevron pointing UP
-                                            val top = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.44f)
-                                                lineTo(w * 0.50f, h * 0.10f)
-                                                lineTo(w * 0.88f, h * 0.44f)
-                                                lineTo(w * 0.88f, h * 0.58f)
-                                                lineTo(w * 0.50f, h * 0.25f)
-                                                lineTo(w * 0.12f, h * 0.58f)
-                                                close()
-                                            }
-                                            val bot = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.72f)
-                                                lineTo(w * 0.50f, h * 0.38f)
-                                                lineTo(w * 0.88f, h * 0.72f)
-                                                lineTo(w * 0.88f, h * 0.86f)
-                                                lineTo(w * 0.50f, h * 0.53f)
-                                                lineTo(w * 0.12f, h * 0.86f)
-                                                close()
-                                            }
-                                            drawPath(top, red)
-                                            drawPath(bot, ink)
-                                        }
-                                        SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
-                                            // Bold red/black diagonal split card emblem
-                                            val redHalf = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.16f, h * 0.12f)
-                                                lineTo(w * 0.84f, h * 0.12f)
-                                                lineTo(w * 0.16f, h * 0.62f)
-                                                close()
-                                            }
-                                            val blackHalf = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.84f, h * 0.38f)
-                                                lineTo(w * 0.84f, h * 0.88f)
-                                                lineTo(w * 0.16f, h * 0.88f)
-                                                close()
-                                            }
-                                            drawPath(redHalf, red)
-                                            drawPath(blackHalf, ink)
-                                        }
-                                        SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
-                                            // Black upper chevron + red lower chevron pointing DOWN
-                                            val top = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.28f)
-                                                lineTo(w * 0.50f, h * 0.62f)
-                                                lineTo(w * 0.88f, h * 0.28f)
-                                                lineTo(w * 0.88f, h * 0.14f)
-                                                lineTo(w * 0.50f, h * 0.47f)
-                                                lineTo(w * 0.12f, h * 0.14f)
-                                                close()
-                                            }
-                                            val bot = androidx.compose.ui.graphics.Path().apply {
-                                                moveTo(w * 0.12f, h * 0.56f)
-                                                lineTo(w * 0.50f, h * 0.90f)
-                                                lineTo(w * 0.88f, h * 0.56f)
-                                                lineTo(w * 0.88f, h * 0.42f)
-                                                lineTo(w * 0.50f, h * 0.75f)
-                                                lineTo(w * 0.12f, h * 0.42f)
-                                                close()
-                                            }
-                                            drawPath(top, ink)
-                                            drawPath(bot, red)
-                                        }
-                                        else -> Unit
-                                    }
+                                scope.launch {
+                                    topScale.snapTo(1.12f)
+                                    topScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = if (fastMode) 820f else 420f))
                                 }
                             }
+                            onUseSwitcher(action)
+                        },
+                        onLongClick = {
+                            onShowTooltip(action.title, switchDesc)
                         }
-
-                        // Dark rounded stock count pill cleanly BELOW each Switcher stack
-                        Row(
+                    )
+            ) {
+                // solitaire(ish) Switcher mini-deck: slightly taller (52.dp vs 48.dp left hand)
+                // with crisp thin white paper-stack edge along the bottom when available.
+                val cardShape = RoundedCornerShape(7.dp)
+                Box(
+                    modifier = Modifier
+                        .size(width = 38.dp, height = 52.dp)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            cardCenterInRoot = Offset(
+                                pos.x + coords.size.width / 2f,
+                                pos.y + coords.size.height / 2f
+                            )
+                        }
+                        .pointerInput(action) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    if (!curCanUse) return@detectDragGestures
+                                    dragAccum = Offset.Zero
+                                    onDragStart(action, cardCenterInRoot)
+                                },
+                                onDrag = { change, dragAmount ->
+                                    if (!curCanUse) return@detectDragGestures
+                                    change.consume()
+                                    dragAccum += dragAmount
+                                    onDragMove(action, cardCenterInRoot + dragAccum)
+                                },
+                                onDragEnd = {
+                                    if (!curCanUse) return@detectDragGestures
+                                    dragAccum = Offset.Zero
+                                    onDragEnd(action)
+                                },
+                                onDragCancel = {
+                                    if (!curCanUse) return@detectDragGestures
+                                    dragAccum = Offset.Zero
+                                    onDragCancel(action)
+                                }
+                            )
+                        }
+                        .graphicsLayer {
+                            translationY = topBounceY.value
+                            scaleX = topScale.value
+                            scaleY = topScale.value
+                            alpha = if (isBeingDragged) 0.24f else 1f
+                        }
+                ) {
+                    if (canUse) {
+                        // Subtle thin 2-layer white paper deck thickness along bottom
+                        Box(
                             modifier = Modifier
-                                .height(16.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = if (hasStock) 0.46f else 0.22f))
-                                .padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (hasStock) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.28f))
-                            )
-                            Text(
-                                text = "×$stockCount",
-                                fontSize = 9.5.sp,
-                                lineHeight = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (hasStock) Color.White else Color.White.copy(alpha = 0.42f),
-                                fontFamily = FontFamily.Monospace,
-                                style = LocalTextStyle.current.copy(
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                )
-                            )
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .shadow(2.dp, cardShape)
+                                .clip(cardShape)
+                                .background(Color(0xFFCBD5E1))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 1.8.dp)
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(cardShape)
+                                .background(Color(0xFFE2E8F0))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(if (canUse) 48.dp else 52.dp)
+                            .then(
+                                if (canUse) {
+                                    Modifier
+                                        .clip(cardShape)
+                                        .background(Color.White)
+                                        .border(0.7.dp, Color.Black.copy(alpha = 0.08f), cardShape)
+                                } else {
+                                    Modifier
+                                        .clip(cardShape)
+                                        .background(Color.Black.copy(alpha = 0.26f))
+                                        .border(0.8.dp, Color.White.copy(alpha = 0.10f), cardShape)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp, 28.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val red = if (canUse) Color(0xFFEF3455) else Color(0xFFEF3455).copy(alpha = 0.30f)
+                        val ink = if (canUse) Color(0xFF1F2422) else Color.Black.copy(alpha = 0.42f)
+                        when (action) {
+                            SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
+                                val top = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.12f, h * 0.44f)
+                                    lineTo(w * 0.50f, h * 0.10f)
+                                    lineTo(w * 0.88f, h * 0.44f)
+                                    lineTo(w * 0.88f, h * 0.58f)
+                                    lineTo(w * 0.50f, h * 0.25f)
+                                    lineTo(w * 0.12f, h * 0.58f)
+                                    close()
+                                }
+                                val bot = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.12f, h * 0.72f)
+                                    lineTo(w * 0.50f, h * 0.38f)
+                                    lineTo(w * 0.88f, h * 0.72f)
+                                    lineTo(w * 0.88f, h * 0.86f)
+                                    lineTo(w * 0.50f, h * 0.53f)
+                                    lineTo(w * 0.12f, h * 0.86f)
+                                    close()
+                                }
+                                drawPath(top, red)
+                                drawPath(bot, ink)
+                            }
+                            SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
+                                val redHalf = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.16f, h * 0.12f)
+                                    lineTo(w * 0.84f, h * 0.12f)
+                                    lineTo(w * 0.16f, h * 0.62f)
+                                    close()
+                                }
+                                val blackHalf = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.84f, h * 0.38f)
+                                    lineTo(w * 0.84f, h * 0.88f)
+                                    lineTo(w * 0.16f, h * 0.88f)
+                                    close()
+                                }
+                                drawPath(redHalf, red)
+                                drawPath(blackHalf, ink)
+                            }
+                            SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
+                                val top = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.12f, h * 0.28f)
+                                    lineTo(w * 0.50f, h * 0.62f)
+                                    lineTo(w * 0.88f, h * 0.28f)
+                                    lineTo(w * 0.88f, h * 0.14f)
+                                    lineTo(w * 0.50f, h * 0.47f)
+                                    lineTo(w * 0.12f, h * 0.14f)
+                                    close()
+                                }
+                                val bot = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.12f, h * 0.56f)
+                                    lineTo(w * 0.50f, h * 0.90f)
+                                    lineTo(w * 0.88f, h * 0.56f)
+                                    lineTo(w * 0.88f, h * 0.42f)
+                                    lineTo(w * 0.50f, h * 0.75f)
+                                    lineTo(w * 0.12f, h * 0.42f)
+                                    close()
+                                }
+                                drawPath(top, ink)
+                                drawPath(bot, red)
+                            }
+                            else -> Unit
+                        }
                         }
                     }
                 }
-            }
 
+                // Coin price (solitaire(ish)-style 🪙 2) or free stock pill below each Switcher
+                Row(
+                    modifier = Modifier
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = if (canUse) 0.34f else 0.18f))
+                        .padding(horizontal = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (freeStock > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (canUse) Color(0xFF4ADE80) else Color(0xFF4ADE80).copy(alpha = 0.35f))
+                        )
+                        Text(
+                            text = "免$freeStock",
+                            fontSize = 9.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (canUse) Color.White else Color.White.copy(alpha = 0.40f),
+                            fontFamily = FontFamily.Monospace,
+                            style = LocalTextStyle.current.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            )
+                        )
+                    } else {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(9.dp)) {
+                            val coinAlpha = if (canUse) 1f else 0.38f
+                            drawCircle(color = Color(0xFFFACC15).copy(alpha = coinAlpha))
+                            drawLine(
+                                color = Color(0xFF92400E).copy(alpha = coinAlpha * 0.85f),
+                                start = Offset(size.width * 0.5f, size.height * 0.24f),
+                                end = Offset(size.width * 0.5f, size.height * 0.76f),
+                                strokeWidth = size.width * 0.16f
+                            )
+                        }
+                        Text(
+                            text = "$coinCost",
+                            fontSize = 9.5.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (canUse) Color.White else Color.White.copy(alpha = 0.40f),
+                            fontFamily = FontFamily.Monospace,
+                            style = LocalTextStyle.current.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
+@Composable
+internal fun SolitaireHoldSlotIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.foundation.Canvas(modifier = modifier.size(18.dp, 26.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 2.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        // Upper down-chevron ∨
+        val down = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.20f, h * 0.14f)
+            lineTo(w * 0.50f, h * 0.34f)
+            lineTo(w * 0.80f, h * 0.14f)
+        }
+        drawPath(down, tint, style = stroke)
+        // Center bar —
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.22f, h * 0.50f),
+            end = Offset(w * 0.78f, h * 0.50f),
+            strokeWidth = 2.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        // Lower up-chevron ∧
+        val up = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.20f, h * 0.86f)
+            lineTo(w * 0.50f, h * 0.66f)
+            lineTo(w * 0.80f, h * 0.86f)
+        }
+        drawPath(up, tint, style = stroke)
+    }
+}
 
 internal fun scoreTierColor(score: Double): Color = when {
     score >= 10_000_000.0 -> Color(0xFFF5D0FE) // Scientific eXX prismatic violet-gold

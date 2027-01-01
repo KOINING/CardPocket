@@ -89,4 +89,16 @@ class SudokuEngineTest {
         assertFalse(isCorrect)
         assertTrue(emptyIdx in SudokuEngine.wrongIndices(after))
     }
+
+    @Test
+    fun placeDigit_repeatingWrongDigitReturnsFalse() {
+        val state = SudokuEngine.newGame(SudokuEngine.Mode.MINI_6, random = kotlin.random.Random(42))
+        val emptyIdx = state.values.indexOfFirst { it == 0 }
+        val answer = state.solution[emptyIdx]
+        val wrongDigit = if (answer == 1) 2 else 1
+        val (afterWrong, firstCorrect) = SudokuEngine.placeDigit(state, emptyIdx, wrongDigit)
+        assertFalse(firstCorrect)
+        val (_, repeatCorrect) = SudokuEngine.placeDigit(afterWrong, emptyIdx, wrongDigit)
+        assertFalse(repeatCorrect)
+    }
 }

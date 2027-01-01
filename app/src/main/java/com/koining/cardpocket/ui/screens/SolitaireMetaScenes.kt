@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -188,6 +192,24 @@ internal fun SolitaireSolidexScene(
                         color = SolitaireGlowYellow
                     )
                 }
+            }
+
+            // Storybook-style overall collection completion progress bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.25f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth((discovered.size.toFloat() / allPerks.size.coerceAtLeast(1)).coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(SolitaireGlowYellow)
+                )
             }
 
             // Category pills with live progress counts
@@ -1202,7 +1224,7 @@ internal fun SolitaireGlossaryDialog(
         Triple("底分（筹码）", Color(0xFF0EA5E9), "单叠内各张牌的基础点数、点数锻造与筹码技能之和。A=15，J/Q/K=12，2~10=点数+2。"),
         Triple("倍率", Color(0xFFEF4444), "逐叠独立结算：总分 = Σ (单叠底分 × 单叠倍率)。牌链越长起手叠牌倍率越高（4/6/8连达 ×2.5/×7/×16），+倍率类技能直接累加其上。"),
         Triple("倍乘", Color(0xFF7C3AED), "直接对当前单叠倍率执行乘法放大（×倍率），多张倍乘与成长卡连乘是爆分核心。"),
-        Triple("复触", Color(0xFFF59E0B), "让符合条件的牌额外再次结算，不仅重复加底分，还会反复触发成长卡连乘与自增。"),
+        Triple("复触", Color(0xFFF59E0B), "让符合条件的牌额外再次结算，不仅重复加底分，还会多次触发单牌图腾与成长卡永久自增。"),
         Triple("金边图腾", Color(0xFFD97706), "挂载在单张牌上的金边图腾：结算该牌时额外 +10 底分并 +1 金币。"),
         Triple("铁盾图腾", Color(0xFF475569), "挂载在单张牌上的铁盾图腾：结算该牌时额外 +20 底分，厚重稳定。"),
         Triple("玻璃图腾", Color(0xFF0284C7), "挂载在单张牌上的玻璃图腾：结算该牌时使当前牌叠倍率 ×1.35。"),
@@ -1220,73 +1242,55 @@ internal fun SolitaireGlossaryDialog(
         Triple("点数强化卡", Color(0xFF0F766E), "商店专属永久成长货位，购买后永久提升指定点数牌的底分或计分倍率，持续整局生效。"),
         Triple("焚毁删牌", Color(0xFFDC2626), "消耗道具将选中牌永久移出本局牌库，精简卡组以提高核心牌上手率（牌库不少于 6 张时可用）。"),
         Triple("皇冠赐福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如扩容暂存/弃置格、商店刷新减价等）。"),
-        Triple("商店盲包与锁定", Color(0xFF6366F1), "商店可购买 3 选 1 技能盲包或道具盲包（放弃领取可返还部分金币），也可花金币锁定商品留到下一关商店（手动解锁不退费）。"),
+        Triple("商店盲包", Color(0xFF6366F1), "商店可购买 3 选 1 技能盲包或道具盲包，放弃领取可返还部分金币。"),
         Triple("皇家经验（XP）", Color(0xFFB45309), "每局结算与每日目标累计的局外经验值，自动提升「皇家等级」（Lv.1–10），用于解锁流派卡组与段位称号，不破坏单局公平开局数值。")
     )
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    SolitaireFullScreenOverlay(
+        title = "术语速查表",
+        subtitle = "图腾、词条与核心计分机制",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SolitaireOverlayPillButton(text = "知道了", primary = false, onClick = onDismiss)
+        }
     ) {
-        SolitaireDialogCard(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .heightIn(max = 560.dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "术语速查表",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SolitaireDialogInkDark
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    entries.forEach { (term, accent, desc) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.72f))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(accent)
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = term,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = accent
-                                )
-                                Text(
-                                    text = desc,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 16.sp,
-                                    color = SolitaireDialogInkDark.copy(alpha = 0.86f)
-                                )
-                            }
-                        }
-                    }
-                }
+            entries.forEach { (term, accent, desc) ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    SolitaireDialogButton(text = "知道了", onClick = onDismiss)
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = term,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accent
+                        )
+                        Text(
+                            text = desc,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = Color.White.copy(alpha = 0.84f)
+                        )
+                    }
                 }
             }
         }
@@ -1329,7 +1333,11 @@ internal fun SolitaireDeckViewerDialog(
         SolitaireRoguelikeEngine.Suit.entries.associateWith { suit -> allEntries.count { it.first.suit == suit } }
     }
     val totemCount = allEntries.count { it.first.totem != null }
+    val coatingCount = allEntries.count { it.first.coating != null }
     val modifiedCount = allEntries.count { it.first.colorFlipped || it.first.wild }
+    val rankCounts = remember(allEntries) {
+        (1..13).associateWith { r -> allEntries.count { it.first.rank == r } }
+    }
     val hasCardLevelBossRestriction = run.activeChallenges.any {
         it in setOf(
             SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT,
@@ -1345,6 +1353,7 @@ internal fun SolitaireDeckViewerDialog(
             card.id in lockedCardIds
     }
     var deckFilter by remember { mutableStateOf("ALL") }
+    var inspectedCardInfo by remember { mutableStateOf<SolitaireRoguelikeEngine.CardInspectionInfo?>(null) }
     val forgedCount = allEntries.count { (run.rankBonusChips[it.first.rank] ?: 0) > 0 }
     val suitOrder = listOf(
         SolitaireRoguelikeEngine.Suit.SPADES,
@@ -1352,410 +1361,264 @@ internal fun SolitaireDeckViewerDialog(
         SolitaireRoguelikeEngine.Suit.CLUBS,
         SolitaireRoguelikeEngine.Suit.DIAMONDS
     )
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    SolitaireFullScreenOverlay(
+        title = "牌组检查器",
+        subtitle = "共 ${allEntries.size} 张 · 牌库 ${run.stock.size} · 废牌 ${run.waste.size} · 牌桌 ${run.tableau.sumOf { it.size }} · 暂存 ${run.holdCards.size}",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SolitaireOverlayPillButton(text = "知道了", primary = false, onClick = onDismiss)
+        }
     ) {
-        SolitaireDialogCard(
+        // 13-rank distribution heat strip (A..K)
+        Row(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 610.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Header aligned with SolitaireGlossaryDialog & StageInfo, with refined circular close button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "牌组检查器",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = SolitaireDialogInkDark
-                            )
-                            Text(
-                                text = "共 ${allEntries.size} 张",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SolitaireDialogMutedInk,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(SolitaireDialogChipSoft)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                        Text(
-                            text = "牌库 ${run.stock.size} · 废牌 ${run.waste.size} · 牌桌 ${run.tableau.sumOf { it.size }} · 暂存 ${run.holdCards.size}",
-                            fontSize = 11.sp,
-                            color = SolitaireDialogMutedInk
-                        )
-                    }
+            val maxRankCnt = (rankCounts.values.maxOrNull() ?: 4).coerceAtLeast(4)
+            for (r in 1..13) {
+                val cnt = rankCounts[r] ?: 0
+                val rankText = when (r) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> "$r" }
+                val heat = (cnt.toFloat() / maxRankCnt.toFloat()).coerceIn(0f, 1f)
+                val cellBg = when {
+                    cnt == 0 -> Color.White.copy(alpha = 0.03f)
+                    cnt >= 6 -> Color(0xFFF59E0B).copy(alpha = 0.28f + 0.32f * heat)
+                    else -> Color(0xFF14B8A6).copy(alpha = 0.16f + 0.24f * heat)
                 }
-
-                if (totemCount > 0 || modifiedCount > 0 || hasCardLevelBossRestriction) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (totemCount > 0) {
-                            DeckStatBadge(
-                                label = "图腾牌",
-                                value = "$totemCount",
-                                color = Color(0xFF7E22CE)
-                            )
-                        }
-                        if (modifiedCount > 0) {
-                            DeckStatBadge(
-                                label = "改装牌",
-                                value = "$modifiedCount",
-                                color = Color(0xFF047857)
-                            )
-                        }
-                        if (hasCardLevelBossRestriction) {
-                            DeckStatBadge(
-                                label = "Boss受限",
-                                value = "$bossRestrictedCount",
-                                color = Color(0xFFB91C1C)
-                            )
-                        }
-                    }
-                }
-
-                if (run.rankBonusChips.isNotEmpty()) {
-                    val forgedSummary = run.rankBonusChips.entries
-                        .sortedBy { it.key }
-                        .joinToString(" · ") { (rk, bonus) ->
-                            val lbl = when (rk) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> rk.toString() }
-                            "$lbl+$bonus"
-                        }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFFEF3C7))
-                            .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "⚒ 永久锻造底分：$forgedSummary",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF92400E)
-                        )
-                    }
-                }
-
-                // Quick filter chips for suits, totems, and forged cards
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(cellBg)
+                        .padding(vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val filterOptions = listOf(
-                        "ALL" to "全部",
-                        "SPADES" to "♠黑桃",
-                        "HEARTS" to "♥红桃",
-                        "CLUBS" to "♣梅花",
-                        "DIAMONDS" to "♦方块",
-                        "TOTEM" to "图腾($totemCount)",
-                        "FORGED" to "已锻造($forgedCount)"
+                    Text(
+                        text = rankText,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (cnt == 0) Color.White.copy(alpha = 0.32f) else Color.White,
+                        maxLines = 1
                     )
-                    filterOptions.forEach { (key, label) ->
-                        val active = deckFilter == key
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) SolitaireDialogInkDark else SolitaireDialogChipSoft)
-                                .clickable { deckFilter = key }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark
-                            )
-                        }
-                    }
-                }
-
-                if (run.activeChallenges.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFFEE2E2))
-                            .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        run.activeChallenges.forEach { challenge ->
-                            Text(
-                                text = "当前国王限制「${challenge.title}」：${challenge.desc}",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF991B1B)
-                            )
-                        }
-                    }
-                }
-
-                // 4-suit mini-card grid matching the game's two-tone card aesthetic
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 4.dp, bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                // Geometric Red/Black Deck Balance & Suit Telemetry Strip (non-capsule)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFF3ECE1))
-                        .border(0.8.dp, Color(0xFFD6CBB8), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "红牌 $redCount · 黑牌 $blackCount",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = SolitaireDialogInkDark
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("♠${suitCounts[SolitaireRoguelikeEngine.Suit.SPADES] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-                            Text("♥${suitCounts[SolitaireRoguelikeEngine.Suit.HEARTS] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                            Text("♣${suitCounts[SolitaireRoguelikeEngine.Suit.CLUBS] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-                            Text("♦${suitCounts[SolitaireRoguelikeEngine.Suit.DIAMONDS] ?: 0}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0xFF1E293B))
-                    ) {
-                        if (redRatio > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(redRatio)
-                                    .fillMaxHeight()
-                                    .background(Color(0xFFDC2626))
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .width(1.5.dp)
-                                .fillMaxHeight()
-                                .background(Color.White.copy(alpha = 0.85f))
-                        )
-                    }
-                }
-
-                    val visibleSuits = suitOrder.filter { suit ->
-                        when (deckFilter) {
-                            "SPADES" -> suit == SolitaireRoguelikeEngine.Suit.SPADES
-                            "HEARTS" -> suit == SolitaireRoguelikeEngine.Suit.HEARTS
-                            "CLUBS" -> suit == SolitaireRoguelikeEngine.Suit.CLUBS
-                            "DIAMONDS" -> suit == SolitaireRoguelikeEngine.Suit.DIAMONDS
-                            else -> true
-                        }
-                    }
-                    val totalMatchedInFilter = visibleSuits.sumOf { suit ->
-                        allEntries.count { (card, _) ->
-                            card.suit == suit && when (deckFilter) {
-                                "TOTEM" -> card.totem != null
-                                "FORGED" -> (run.rankBonusChips[card.rank] ?: 0) > 0
-                                else -> true
-                            }
-                        }
-                    }
-                    if (totalMatchedInFilter == 0 && deckFilter != "ALL") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 22.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "当前筛选条件下暂无卡牌",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SolitaireDialogMutedInk
-                            )
-                        }
-                    }
-                    visibleSuits.forEach { suit ->
-                        val suitCards = allEntries
-                            .filter { (card, _) ->
-                                card.suit == suit && when (deckFilter) {
-                                    "TOTEM" -> card.totem != null
-                                    "FORGED" -> (run.rankBonusChips[card.rank] ?: 0) > 0
-                                    else -> true
-                                }
-                            }
-                            .sortedBy { it.first.rank }
-                        if (suitCards.isEmpty() && deckFilter != "ALL") return@forEach
-                        val suitColor = if (suit.isRedDefault) SolitaireCardRed else SolitaireCardBlack
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = suit.symbol,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = suitColor
-                                )
-                                Text(
-                                    text = when (suit) {
-                                        SolitaireRoguelikeEngine.Suit.SPADES -> "黑桃"
-                                        SolitaireRoguelikeEngine.Suit.HEARTS -> "红桃"
-                                        SolitaireRoguelikeEngine.Suit.CLUBS -> "梅花"
-                                        SolitaireRoguelikeEngine.Suit.DIAMONDS -> "方块"
-                                    } + "（${suitCards.size}）",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = SolitaireDialogInkDark
-                                )
-                            }
-                            suitCards.chunked(7).forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    rowItems.forEach { (card, zone) ->
-                                        val isRestricted = (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.RED_TYRANT) && card.isRed) ||
-                                            (run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.BLACK_TYRANT) && !card.isRed) ||
-                                            card.id in lockedCardIds
-                                        val cardHeaderColor = if (card.isRed) SolitaireCardRed else SolitaireCardBlack
-                                        val borderColor = when {
-                                            card.totem == SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFD97706)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0284C7)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF7E22CE)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF475569)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFF9333EA)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF0D9488)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFE11D48)
-                                            card.wild -> Color(0xFF059669)
-                                            card.colorFlipped -> Color(0xFF0D9488)
-                                            isRestricted -> Color(0xFFDC2626)
-                                            else -> Color.Black.copy(alpha = 0.14f)
-                                        }
-                                        val bodyBg = when {
-                                            isRestricted -> Color(0xFFFEE2E2)
-                                            card.totem != null -> Color(0xFFFFFBEB)
-                                            card.colorFlipped || card.wild -> Color(0xFFECFDF5)
-                                            else -> Color.White
-                                        }
-                                        val tagText = when {
-                                            card.totem != null -> card.totem.badge
-                                            card.isVirtual -> "虚拟"
-                                            card.wild -> "百搭"
-                                            card.colorFlipped -> "变色"
-                                            card.id in lockedCardIds -> "锁定"
-                                            else -> zone
-                                        }
-                                        val tagColor = when {
-                                            card.totem == SolitaireRoguelikeEngine.Totem.GOLD -> Color(0xFFB45309)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.GLASS -> Color(0xFF0369A1)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.ECHO -> Color(0xFF6B21A8)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.IRON -> Color(0xFF334155)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.MAGIC -> Color(0xFF7E22CE)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.CLONE -> Color(0xFF0F766E)
-                                            card.totem == SolitaireRoguelikeEngine.Totem.LUCKY -> Color(0xFFBE123C)
-                                            card.wild || card.colorFlipped -> Color(0xFF047857)
-                                            isRestricted -> Color(0xFFDC2626)
-                                            else -> SolitaireDialogMutedInk
-                                        }
-                                        val shape = RoundedCornerShape(6.dp)
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(shape)
-                                                .background(bodyBg)
-                                                .border(
-                                                    width = if (card.totem != null || card.colorFlipped || card.wild || isRestricted) 1.5.dp else 0.8.dp,
-                                                    color = borderColor,
-                                                    shape = shape
-                                                ),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            // Colored suit header bar matching SolitairePlayingCardFace
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .background(cardHeaderColor)
-                                                    .padding(vertical = 2.5.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = "${card.rankLabel}${if (card.wild) "*" else ""}",
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = Color.White,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 3.5.dp, horizontal = 1.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = tagText,
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    color = tagColor
-                                                )
-                                            }
-                                        }
-                                    }
-                                    repeat(7 - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    SolitaireDialogButton(text = "知道了", onClick = onDismiss)
+                    Text(
+                        text = "$cnt",
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (cnt >= 6) SolitaireGlowYellow else if (cnt == 0) Color.White.copy(alpha = 0.28f) else Color(0xFF5EEAD4),
+                        maxLines = 1
+                    )
                 }
             }
         }
+
+        if (totemCount > 0 || coatingCount > 0 || modifiedCount > 0 || hasCardLevelBossRestriction) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (totemCount > 0) {
+                    DeckStatBadge(label = "图腾牌", value = "$totemCount", color = Color(0xFFC084FC))
+                }
+                if (coatingCount > 0) {
+                    DeckStatBadge(label = "镀层牌", value = "$coatingCount", color = Color(0xFF38BDF8))
+                }
+                if (modifiedCount > 0) {
+                    DeckStatBadge(label = "改装牌", value = "$modifiedCount", color = Color(0xFF34D399))
+                }
+                if (hasCardLevelBossRestriction) {
+                    DeckStatBadge(label = "Boss受限", value = "$bossRestrictedCount", color = Color(0xFFF87171))
+                }
+            }
+        }
+
+        if (run.rankBonusChips.isNotEmpty()) {
+            val forgedSummary = run.rankBonusChips.entries
+                .sortedBy { it.key }
+                .joinToString(" · ") { (rk, bonus) ->
+                    val lbl = when (rk) { 1 -> "A"; 11 -> "J"; 12 -> "Q"; 13 -> "K"; else -> rk.toString() }
+                    "$lbl+$bonus"
+                }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFF59E0B).copy(alpha = 0.16f))
+                    .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.40f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "⚒ 永久锻造底分：$forgedSummary",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SolitaireGlowYellow
+                )
+            }
+        }
+
+        // Quick filter chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val filterOptions = listOf(
+                "ALL" to "全部",
+                "SPADES" to "♠黑桃",
+                "HEARTS" to "♥红桃",
+                "CLUBS" to "♣梅花",
+                "DIAMONDS" to "♦方块",
+                "TOTEM" to "图腾($totemCount)",
+                "FORGED" to "已锻造($forgedCount)"
+            )
+            filterOptions.forEach { (key, label) ->
+                val active = deckFilter == key
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.10f))
+                        .clickable { deckFilter = key }
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (active) Color(0xFF141824) else Color.White.copy(alpha = 0.88f)
+                    )
+                }
+            }
+        }
+
+        if (run.activeChallenges.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFDC2626).copy(alpha = 0.22f))
+                    .border(1.dp, Color(0xFFF87171).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                run.activeChallenges.forEach { challenge ->
+                    Text(
+                        text = "当前国王限制「${challenge.title}」：${challenge.desc}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFFECACA)
+                    )
+                }
+            }
+        }
+
+        // Scrollable Red/Black Telemetry + Card Grid
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 2.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "红牌 $redCount · 黑牌 $blackCount",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("♠${suitCounts[SolitaireRoguelikeEngine.Suit.SPADES] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
+                        Text("♥${suitCounts[SolitaireRoguelikeEngine.Suit.HEARTS] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B7A))
+                        Text("♣${suitCounts[SolitaireRoguelikeEngine.Suit.CLUBS] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
+                        Text("♦${suitCounts[SolitaireRoguelikeEngine.Suit.DIAMONDS] ?: 0}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B7A))
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                ) {
+                    if (redRatio > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(redRatio)
+                                .fillMaxHeight()
+                                .background(Color(0xFFEF4444))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(1.5.dp)
+                            .fillMaxHeight()
+                            .background(Color.White.copy(alpha = 0.85f))
+                    )
+                }
+            }
+
+            val filteredCards = allEntries
+                .map { it.first }
+                .filter { card ->
+                    when (deckFilter) {
+                        "SPADES" -> card.suit == SolitaireRoguelikeEngine.Suit.SPADES && !card.wild
+                        "HEARTS" -> card.suit == SolitaireRoguelikeEngine.Suit.HEARTS && !card.wild
+                        "CLUBS" -> card.suit == SolitaireRoguelikeEngine.Suit.CLUBS && !card.wild
+                        "DIAMONDS" -> card.suit == SolitaireRoguelikeEngine.Suit.DIAMONDS && !card.wild
+                        "TOTEM" -> card.totem != null
+                        "FORGED" -> (run.rankBonusChips[card.rank] ?: 0) > 0
+                        else -> true
+                    }
+                }
+            if (filteredCards.isEmpty() && deckFilter != "ALL") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "当前筛选条件下暂无卡牌",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.60f)
+                    )
+                }
+            } else {
+                SolitaireDeckStackBrowser(
+                    run = run,
+                    cards = filteredCards,
+                    onCardClick = { card ->
+                        inspectedCardInfo = SolitaireRoguelikeEngine.inspectCardBreakdown(run, card)
+                    }
+                )
+            }
+        }
+    }
+    inspectedCardInfo?.let { info ->
+        SolitaireCardInspectDialog(
+            info = info,
+            onDismiss = { inspectedCardInfo = null }
+        )
     }
 }
 
@@ -1772,5 +1635,174 @@ private fun DeckStatBadge(label: String, value: String, color: Color) {
     ) {
         Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false)
         Text(value, fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = color, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * solitaire(ish)-style Deck Cards overlapping stack browser:
+ * - 4 compact vertical overlapping suit columns (♠ ♥ ♣ ♦) exposing every card's header
+ *   (rank + circular Totem badge or suit) with live per-card base points right beside it.
+ * - Dedicated Wild '*' stack section underneath when Wild cards exist.
+ * - Reusable in both SolitaireDeckViewerDialog (tap to inspect) and Shop Totem Attachment (drag or tap to stamp).
+ */
+@Composable
+internal fun SolitaireDeckStackBrowser(
+    run: SolitaireRoguelikeEngine.RunState,
+    cards: List<SolitaireRoguelikeEngine.Card>,
+    modifier: Modifier = Modifier,
+    highlightTargetCardId: Int? = null,
+    onCardBoundsChanged: ((Int, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onCardClick: (SolitaireRoguelikeEngine.Card) -> Unit
+) {
+    val wildCards = remember(cards) { cards.filter { it.wild }.sortedByDescending { it.rank } }
+    val normalCards = remember(cards) { cards.filter { !it.wild } }
+    val suitOrder = listOf(
+        SolitaireRoguelikeEngine.Suit.SPADES,
+        SolitaireRoguelikeEngine.Suit.HEARTS,
+        SolitaireRoguelikeEngine.Suit.CLUBS,
+        SolitaireRoguelikeEngine.Suit.DIAMONDS
+    )
+    val columns = remember(normalCards) {
+        suitOrder.map { suit ->
+            suit to normalCards.filter { it.suit == suit }.sortedByDescending { it.rank }
+        }.filter { it.second.isNotEmpty() }
+    }
+
+    val cardW = 42.dp
+    val cardH = 58.dp
+    val stepY = 22.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0B0F17))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (columns.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Top
+            ) {
+                columns.forEach { (suit, colCards) ->
+                    val stackH = cardH + stepY * (colCards.size - 1).coerceAtLeast(0)
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "${suit.symbol} ${colCards.size}",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (suit.isRedDefault) Color(0xFFFB7185) else Color(0xFFCBD5E1),
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(cardW + 30.dp)
+                                .height(stackH)
+                        ) {
+                            colCards.forEachIndexed { idx, card ->
+                                val yOff = stepY * idx
+                                val pts = SolitaireRoguelikeEngine.cardDisplayPoints(run, card)
+                                val isHover = highlightTargetCardId == card.id
+                                Row(
+                                    modifier = Modifier
+                                        .offset(y = yOff)
+                                        .zIndex(if (isHover) 100f else idx.toFloat())
+                                        .onGloballyPositioned { coords ->
+                                            onCardBoundsChanged?.invoke(card.id, coords.boundsInRoot())
+                                        }
+                                        .clickable { onCardClick(card) },
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    SolitairePlayingCardFace(
+                                        card = card.copy(faceUp = true),
+                                        isSelected = isHover,
+                                        modifier = Modifier.size(width = cardW, height = cardH),
+                                        headerFraction = 0.37f,
+                                        cornerRadius = 5.5.dp,
+                                        reduceMotion = true,
+                                        forgedBonus = 0
+                                    )
+                                    Text(
+                                        text = "$pts",
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (isHover) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (wildCards.isNotEmpty()) {
+            val wildStackH = cardH + stepY * (wildCards.size - 1).coerceAtLeast(0)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "* 百搭牌 (${wildCards.size})",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFFB7185),
+                    modifier = Modifier.padding(start = 2.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(cardW + 34.dp)
+                        .height(wildStackH)
+                ) {
+                    wildCards.forEachIndexed { idx, card ->
+                        val yOff = stepY * idx
+                        val pts = SolitaireRoguelikeEngine.cardDisplayPoints(run, card)
+                        val isHover = highlightTargetCardId == card.id
+                        Row(
+                            modifier = Modifier
+                                .offset(y = yOff)
+                                .zIndex(if (isHover) 100f else idx.toFloat())
+                                .onGloballyPositioned { coords ->
+                                    onCardBoundsChanged?.invoke(card.id, coords.boundsInRoot())
+                                }
+                                .clickable { onCardClick(card) },
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            SolitairePlayingCardFace(
+                                card = card.copy(faceUp = true),
+                                isSelected = isHover,
+                                modifier = Modifier.size(width = cardW, height = cardH),
+                                headerFraction = 0.37f,
+                                cornerRadius = 5.5.dp,
+                                reduceMotion = true,
+                                forgedBonus = 0
+                            )
+                            Text(
+                                text = "$pts",
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (isHover) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -63,26 +63,26 @@ internal fun SolitaireConfirmDialog(
                     spotColor = Color.Black.copy(alpha = 0.34f)
                 )
                 .clip(shape)
-                .background(SolitaireDialogPaperSurface)
-                .border(1.dp, Color.Black.copy(alpha = 0.06f), shape)
+                .background(Color(0xFF171A21))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = SolitaireDialogInkDark
+                    fontWeight = FontWeight.Black,
+                    color = Color.White
                 )
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SolitaireDialogMutedInk,
-                    lineHeight = 18.sp
+                    color = Color.White.copy(alpha = 0.78f),
+                    lineHeight = 19.sp
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -91,9 +91,10 @@ internal fun SolitaireConfirmDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(38.dp)
                             .clip(CircleShape)
-                            .background(SolitaireDialogChipSoft)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
                             .clickable(onClick = onDismiss)
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
@@ -102,14 +103,14 @@ internal fun SolitaireConfirmDialog(
                             text = "取消",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SolitaireDialogInkDark
+                            color = Color.White
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(38.dp)
                             .clip(CircleShape)
-                            .background(if (destructive) Color(0xFFDC2626) else SolitaireDialogInkDark)
+                            .background(if (destructive) Color(0xFFDC2626) else SolitaireGlowYellow)
                             .clickable(onClick = onConfirm)
                             .padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center
@@ -117,8 +118,8 @@ internal fun SolitaireConfirmDialog(
                         Text(
                             text = confirmText,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (destructive) Color.White else SolitaireGlowYellow
+                            fontWeight = FontWeight.Black,
+                            color = if (destructive) Color.White else SolitaireDialogInkDark
                         )
                     }
                 }
