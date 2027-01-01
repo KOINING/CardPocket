@@ -314,6 +314,7 @@ internal fun SolitaireTableEvalController(
     onSetHudBonus: (Double) -> Unit,
     onSetEvalStackTag: (String?) -> Unit = {},
     onSetEvalIsSummary: (Boolean) -> Unit = {},
+    onSetHudDisplayedScore: (Double?) -> Unit = {},
     chipsPunch: Animatable<Float, *>,
     multPunch: Animatable<Float, *>,
     chipsFlash: Animatable<Float, *>,
@@ -344,6 +345,7 @@ internal fun SolitaireTableEvalController(
             onSetScorePopup(null)
             onSetEvalStackTag(null)
             onSetEvalIsSummary(false)
+            onSetHudDisplayedScore(null)
             onClearFastHeld()
             onSetEvalRunning(false)
             return@LaunchedEffect
@@ -366,32 +368,31 @@ internal fun SolitaireTableEvalController(
         val firstStartBonus = steps.filterIsInstance<EvalStep.StackStart>().firstOrNull()?.startBonus ?: 1.0
         var runningChips = 0.0
         var runningBonus = firstStartBonus
+        var runningTotalScore = snap.scoreBeforeEval
+        onSetHudDisplayedScore(runningTotalScore)
         onSetHudChips(0.0)
         onSetHudBonus(firstStartBonus)
         onSetEvalStackTag(if (totalStacks > 1) "第1/${totalStacks}叠" else null)
         onSetEvalIsSummary(false)
 
         val paceScale = when {
-            steps.size > 70 -> 0.44f
-            steps.size > 40 -> 0.56f
-            steps.size > 28 -> 0.70f
-            steps.size > 18 -> 0.80f
-            steps.size > 12 -> 0.88f
+            steps.size > 60 -> 0.64f
+            steps.size > 40 -> 0.76f
+            steps.size > 26 -> 0.88f
             else -> 1.0f
         }
         var currentStepIdx = 0
         fun beat(baseMs: Long): Long {
             val ramp = when {
-                currentStepIdx >= 55 -> 0.22f
-                currentStepIdx >= 36 -> 0.36f
-                currentStepIdx >= 22 -> 0.54f
-                currentStepIdx >= 12 -> 0.74f
+                currentStepIdx >= 48 -> 0.58f
+                currentStepIdx >= 30 -> 0.74f
+                currentStepIdx >= 18 -> 0.88f
                 else -> 1.0f
             }
             return when {
-                currentFastHeld -> (baseMs * 0.22f * ramp).toLong().coerceAtLeast(26L)
-                fastMode -> (baseMs * 0.46f * paceScale * ramp).toLong().coerceAtLeast(36L)
-                else -> (baseMs * paceScale * ramp).toLong().coerceAtLeast(52L)
+                currentFastHeld -> (baseMs * 0.24f * ramp).toLong().coerceAtLeast(65L)
+                fastMode -> (baseMs * 0.56f * paceScale * ramp).toLong().coerceAtLeast(180L)
+                else -> (baseMs * paceScale * ramp).toLong().coerceAtLeast(290L)
             }
         }
         fun pulseMetric(metric: EvalMetricColor) {
@@ -460,7 +461,7 @@ internal fun SolitaireTableEvalController(
                     onPlaySfx(SolitaireSfx.ITEM, pitch)
                     pulseMetric(if (step.startBonus >= 2.5) EvalMetricColor.XMULT else EvalMetricColor.MULT)
                     fireOrb(snap.cardPositions[step.anchorCardId], EvalMetricColor.XMULT)
-                    delay(beat(340L))
+                    delay(beat(500L))
                 }
                 is EvalStep.CardChips -> {
                     onSetActivePerk(null, null, EvalMetricColor.MULT)
@@ -476,7 +477,7 @@ internal fun SolitaireTableEvalController(
                     onPlaySfx(if (step.isRetrigger) SolitaireSfx.ITEM else SolitaireSfx.STACK, pitch)
                     pulseMetric(EvalMetricColor.CHIPS)
                     fireOrb(snap.cardPositions[step.cardId], cardMetric)
-                    delay(beat(if (step.isRetrigger) 280L else 320L))
+                    delay(beat(if (step.isRetrigger) 440L else 480L))
                 }
                 is EvalStep.CardTotem -> {
                     onSetActivePerk(null, null, EvalMetricColor.MULT)
@@ -496,7 +497,7 @@ internal fun SolitaireTableEvalController(
                     onPlaySfx(SolitaireSfx.ITEM, pitch)
                     pulseMetric(step.metric)
                     fireOrb(snap.cardPositions[step.cardId], step.metric)
-                    delay(beat(360L))
+                    delay(beat(520L))
                 }
                 is EvalStep.PerkTrigger -> {
                     onSetActiveCard(null, null, EvalMetricColor.CHIPS)
@@ -520,16 +521,18 @@ internal fun SolitaireTableEvalController(
                     onPlaySfx(if (step.metric == EvalMetricColor.GOLD) SolitaireSfx.SELL else SolitaireSfx.ITEM, pitch)
                     pulseMetric(step.metric)
                     fireOrb(perkCentersInTable[step.perk], step.metric)
-                    delay(beat(420L))
+                    delay(beat(560L))
                 }
                 is EvalStep.StackFinish -> {
                     onSetActivePerk(null, null, EvalMetricColor.MULT)
                     onSetActiveCard(step.anchorCardId, step.label, EvalMetricColor.GOLD)
                     onSetHudChips(step.stackPoints)
                     onSetHudBonus(step.stackBonus)
+                    runningTotalScore = (runningTotalScore + step.stackScore).coerceAtMost(run.currentScore)
+                    onSetHudDisplayedScore(runningTotalScore)
                     onPlaySfx(SolitaireSfx.SCORE, (pitch * 0.95f).coerceIn(1.0f, 1.35f))
                     pulseMetric(EvalMetricColor.XMULT)
-                    delay(beat(380L))
+                    delay(beat(540L))
                 }
                 is EvalStep.FinalMerge -> {
                     onSetActiveCard(null, null, EvalMetricColor.CHIPS)
@@ -538,6 +541,7 @@ internal fun SolitaireTableEvalController(
                     onSetEvalIsSummary(totalStacks > 1)
                     onSetHudChips(step.baseChips)
                     onSetHudBonus(step.bonusMult)
+                    onSetHudDisplayedScore(run.currentScore)
                     pulseMetric(EvalMetricColor.CHIPS)
                     pulseMetric(if (step.bonusMult >= 4.0) EvalMetricColor.XMULT else EvalMetricColor.MULT)
                     val postTotalRatio = if (run.targetScore > 0) run.currentScore / run.targetScore else 0.0
@@ -591,6 +595,7 @@ internal fun SolitaireTableEvalController(
             onSetScorePopup(null)
             onSetEvalStackTag(null)
             onSetEvalIsSummary(false)
+            onSetHudDisplayedScore(null)
             onClearFastHeld()
             onSetEvalRunning(false)
         }
@@ -609,21 +614,32 @@ internal fun SolitaireTotemRippleWatcher(
     LaunchedEffect(lastItemCast?.third, reduceMotion, vfxEnabled) {
         if (!vfxEnabled || reduceMotion) return@LaunchedEffect
         val cast = lastItemCast ?: return@LaunchedEffect
-        if (cast.first.name.startsWith("TOTEM_")) {
-            val bounds = itemCardBoundsInRoot[cast.second] ?: return@LaunchedEffect
-            val center = bounds.center - tableOriginInRoot
-            val rippleColor = when (cast.first) {
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD -> Color(0xFFFBBF24)
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> Color(0xFF38BDF8)
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> Color(0xFFA78BFA)
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> Color(0xFF94A3B8)
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC -> Color(0xFFE879F9)
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> Color(0xFF2DD4BF)
-                SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> Color(0xFF34D399)
-                else -> SolitaireGlowYellow
-            }
-            onRipple(SolitaireTotemRipple(tick = cast.third, center = center, color = rippleColor))
+        val bounds = itemCardBoundsInRoot[cast.second] ?: return@LaunchedEffect
+        val center = bounds.center - tableOriginInRoot
+        val rippleColor = when (cast.first) {
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_GOLD -> Color(0xFFFBBF24)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_GLASS -> Color(0xFF38BDF8)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_ECHO -> Color(0xFFA78BFA)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_IRON -> Color(0xFF94A3B8)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_MAGIC -> Color(0xFFE879F9)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> Color(0xFF2DD4BF)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> Color(0xFF34D399)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER -> Color(0xFF60A5FA)
+            SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY -> Color(0xFFC084FC)
+            SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> Color(0xFF38BDF8)
+            SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> Color(0xFFFB7185)
+            SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> Color(0xFFF472B6)
+            SolitaireRoguelikeEngine.PowerItemType.WILD_CARD -> Color(0xFF10B981)
+            SolitaireRoguelikeEngine.PowerItemType.COATING_FOIL -> Color(0xFFE2E8F0)
+            SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO -> Color(0xFFC084FC)
+            SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC -> Color(0xFF38BDF8)
+            SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER -> Color(0xFFFBBF24)
+            SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> Color(0xFFF97316)
+            SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP -> Color(0xFFEC4899)
+            SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> Color(0xFFEF4444)
+            else -> SolitaireGlowYellow
         }
+        onRipple(SolitaireTotemRipple(tick = cast.third, center = center, color = rippleColor))
     }
 }
 
@@ -637,24 +653,25 @@ internal fun BoxScope.SolitaireTableFeedbackOverlays(
     evalPlayback: EvalPlaybackSnapshot?,
     isPlaybackActive: Boolean,
     isEvalFastHeld: Boolean,
+    reduceMotion: Boolean = false,
     onSkipPlayback: () -> Unit
 ) {
     val density = LocalDensity.current
     activeScorePopupText?.let { text ->
         val p = scorePopupProgress
         val popAlpha = (1f - (p - 0.45f).coerceAtLeast(0f) / 0.55f).coerceIn(0f, 1f)
-        val popScale = 0.85f + 0.35f * (1f - (p * 1.4f).coerceIn(0f, 1f))
+        val popScale = if (reduceMotion) 1f else 0.85f + 0.35f * (1f - (p * 1.4f).coerceIn(0f, 1f))
         SolitaireEvalFloatingText(
             text = text,
             metric = EvalMetricColor.GOLD,
-            overrideFontSizeSp = 32f,
+            overrideFontSizeSp = 30f,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(40f)
                 .safeDrawingPadding()
                 .padding(top = 16.dp)
                 .graphicsLayer {
-                    translationY = -44f * p * density.density
+                    translationY = if (reduceMotion) 0f else -44f * p * density.density
                     alpha = popAlpha
                     scaleX = popScale
                     scaleY = popScale
@@ -672,6 +689,7 @@ internal fun BoxScope.SolitaireTableFeedbackOverlays(
                 cardCenter = evalPlayback?.cardPositions?.get(cid),
                 tick = evalPlayback?.tick ?: 0,
                 fallbackAlignment = Alignment.Center,
+                reduceMotion = reduceMotion,
                 modifier = Modifier.zIndex(42f)
             )
         }
@@ -756,12 +774,7 @@ internal fun BoxScope.SolitairePerkDragOverlays(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(SolitaireGlowYellow)
-                )
+                SolitaireCoinIcon(size = 13.dp)
                 Text(
                     text = if (isOverSellZone) "松手出售 +$refund 金币" else "拖至此处出售 +$refund 金币",
                     fontSize = 15.sp,
@@ -1183,8 +1196,8 @@ internal fun SolitaireSwitcherDecksRow(
     onShowTooltip: (String, String) -> Unit,
     onDragStart: (SolitaireRoguelikeEngine.PowerItemType, Offset) -> Unit,
     onDragMove: (SolitaireRoguelikeEngine.PowerItemType, Offset) -> Unit,
-    onDragEnd: (SolitaireRoguelikeEngine.PowerItemType) -> Unit,
-    onDragCancel: (SolitaireRoguelikeEngine.PowerItemType) -> Unit
+    onDragEnd: (SolitaireRoguelikeEngine.PowerItemType, Offset, Offset) -> Unit,
+    onDragCancel: (SolitaireRoguelikeEngine.PowerItemType, Offset, Offset) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val switchers = listOf(
@@ -1209,9 +1222,9 @@ internal fun SolitaireSwitcherDecksRow(
             val switchDesc = buildString {
                 append(action.desc)
                 if (freeStock > 0) {
-                    append("（免费次数 ×$freeStock，用完后牌桌直扣 🪙$coinCost，可拖拽到任意明牌）")
+                    append("（免费次数 ×$freeStock，用完后牌桌直扣 $coinCost 金币，可拖拽到任意明牌）")
                 } else {
-                    append("（牌桌直扣 🪙$coinCost，本关每次扣币后 +1；可直接拖拽到任意明牌）")
+                    append("（牌桌直扣 $coinCost 金币，本关每次扣币后 +1；可直接拖拽到任意明牌）")
                 }
             }
             Column(
@@ -1244,13 +1257,6 @@ internal fun SolitaireSwitcherDecksRow(
                 Box(
                     modifier = Modifier
                         .size(width = 38.dp, height = 52.dp)
-                        .onGloballyPositioned { coords ->
-                            val pos = coords.positionInRoot()
-                            cardCenterInRoot = Offset(
-                                pos.x + coords.size.width / 2f,
-                                pos.y + coords.size.height / 2f
-                            )
-                        }
                         .pointerInput(action) {
                             detectDragGestures(
                                 onDragStart = {
@@ -1266,13 +1272,17 @@ internal fun SolitaireSwitcherDecksRow(
                                 },
                                 onDragEnd = {
                                     if (!curCanUse) return@detectDragGestures
+                                    val start = cardCenterInRoot
+                                    val end = cardCenterInRoot + dragAccum
                                     dragAccum = Offset.Zero
-                                    onDragEnd(action)
+                                    onDragEnd(action, start, end)
                                 },
                                 onDragCancel = {
                                     if (!curCanUse) return@detectDragGestures
+                                    val start = cardCenterInRoot
+                                    val end = cardCenterInRoot + dragAccum
                                     dragAccum = Offset.Zero
-                                    onDragCancel(action)
+                                    onDragCancel(action, start, end)
                                 }
                             )
                         }
@@ -1280,7 +1290,6 @@ internal fun SolitaireSwitcherDecksRow(
                             translationY = topBounceY.value
                             scaleX = topScale.value
                             scaleY = topScale.value
-                            alpha = if (isBeingDragged) 0.24f else 1f
                         }
                 ) {
                     if (canUse) {
@@ -1309,6 +1318,16 @@ internal fun SolitaireSwitcherDecksRow(
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .height(if (canUse) 48.dp else 52.dp)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                cardCenterInRoot = Offset(
+                                    pos.x + coords.size.width / 2f,
+                                    pos.y + coords.size.height / 2f
+                                )
+                            }
+                            .graphicsLayer {
+                                alpha = if (isBeingDragged) 0f else 1f
+                            }
                             .then(
                                 if (canUse) {
                                     Modifier
@@ -1425,16 +1444,10 @@ internal fun SolitaireSwitcherDecksRow(
                             )
                         )
                     } else {
-                        androidx.compose.foundation.Canvas(modifier = Modifier.size(9.dp)) {
-                            val coinAlpha = if (canUse) 1f else 0.38f
-                            drawCircle(color = Color(0xFFFACC15).copy(alpha = coinAlpha))
-                            drawLine(
-                                color = Color(0xFF92400E).copy(alpha = coinAlpha * 0.85f),
-                                start = Offset(size.width * 0.5f, size.height * 0.24f),
-                                end = Offset(size.width * 0.5f, size.height * 0.76f),
-                                strokeWidth = size.width * 0.16f
-                            )
-                        }
+                        SolitaireCoinIcon(
+                            size = 11.dp,
+                            alpha = if (canUse) 1f else 0.38f
+                        )
                         Text(
                             text = "$coinCost",
                             fontSize = 9.5.sp,

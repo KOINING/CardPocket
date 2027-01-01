@@ -492,165 +492,228 @@ internal fun SummaryRow(label: String, value: String, highlight: Boolean = false
 
 
 // =========================================================================
-// FULL-SCREEN PAUSE MENU OVERLAY (Edge-to-Edge Scrim)
+// DARK BOTTOM-SHEET PAUSE MENU OVERLAY (Unified with Lobby Settings & Theme Sheet)
 // =========================================================================
 @Composable
 internal fun SolitairePauseMenuOverlay(
     fastMode: Boolean,
+    instantSkipEval: Boolean = false,
+    onSelectScoringPace: (fast: Boolean, instantSkip: Boolean) -> Unit,
+    vfxEnabled: Boolean = true,
+    reducedVfx: Boolean = false,
+    onSelectVisualMotion: (vfx: Boolean, reduced: Boolean) -> Unit,
     onResume: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenMusic: () -> Unit,
-    onToggleFast: () -> Unit,
-    vfxEnabled: Boolean = true,
-    onToggleVfxEnabled: () -> Unit = {},
-    reducedVfx: Boolean = false,
-    onToggleReducedVfx: () -> Unit = {},
-    compactLargeUnits: Boolean = false,
-    onToggleCompactLargeUnits: () -> Unit = {},
-    antiMisclickSubmit: Boolean = true,
-    onToggleAntiMisclickSubmit: () -> Unit = {},
-    instantSkipEval: Boolean = false,
-    onToggleInstantSkipEval: () -> Unit = {},
     onOpenRules: () -> Unit,
-    onOpenGlossary: () -> Unit = {},
     onResetGuides: () -> Unit,
     onRestart: () -> Unit,
     onBackToLobby: () -> Unit,
     onExitAppGame: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onResume,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val paceIndex = when {
+        instantSkipEval -> 2
+        fastMode -> 1
+        else -> 0
+    }
+    val motionIndex = when {
+        reducedVfx -> 2
+        !vfxEnabled -> 1
+        else -> 0
+    }
+
+    BackHandler(onBack = onResume)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(110f)
+            .background(Color.Black.copy(alpha = 0.58f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onResume
+            ),
+        contentAlignment = Alignment.BottomCenter
     ) {
+        val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .heightIn(max = 640.dp)
-                .shadow(12.dp, RoundedCornerShape(24.dp))
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFFF5F2EB))
+                .fillMaxWidth()
+                .clip(sheetShape)
+                .background(Color(0xFF171A21))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), sheetShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.24f))
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("暂停菜单", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFF1F2422))
+                Text(
+                    text = "暂停菜单",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(SolitaireGlowYellow)
+                        .clickable(onClick = onResume)
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "继续牌局",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black,
+                        color = SolitaireInkDark
+                    )
+                }
             }
-            PauseMenuButton("继续牌局", Color(0xFF1F2422), SolitaireGlowYellow, onResume)
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Quick entrances: Theme & Audio
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("外观主题", SolitaireChipSoft, SolitaireInkDark, onOpenTheme)
+                    PauseMenuButton("外观主题", Color.White.copy(alpha = 0.08f), Color.White, onOpenTheme)
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("音频设置", SolitaireChipSoft, SolitaireInkDark, onOpenMusic)
+                    PauseMenuButton("音频设置", Color.White.copy(alpha = 0.08f), Color.White, onOpenMusic)
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    Triple("快速计分", fastMode, onToggleFast),
-                    Triple("粒子特效", vfxEnabled, onToggleVfxEnabled),
-                    Triple("减弱动效", reducedVfx, onToggleReducedVfx)
-                ).forEach { (label, enabled, onClick) ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SolitaireChipSoft)
-                            .clickable(onClick = onClick)
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark, maxLines = 1)
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (enabled) SolitaireInkDark else Color(0xFFD6CEC0))
-                                .padding(horizontal = 9.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = if (enabled) "开" else "关",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (enabled) SolitaireGlowYellow else SolitaireMutedInk
-                            )
+            // Unified compact preferences card (6 scattered toggles -> 3 clean rows)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                PauseMenuSegmentedRow(
+                    label = "计分节奏",
+                    options = listOf("标准", "快速", "跳过"),
+                    selectedIndex = paceIndex,
+                    onSelect = { idx ->
+                        when (idx) {
+                            0 -> onSelectScoringPace(false, false)
+                            1 -> onSelectScoringPace(true, false)
+                            else -> onSelectScoringPace(true, true)
                         }
                     }
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    Triple("大数单位", compactLargeUnits, onToggleCompactLargeUnits),
-                    Triple("防误触", antiMisclickSubmit, onToggleAntiMisclickSubmit),
-                    Triple("极速跳过", instantSkipEval, onToggleInstantSkipEval)
-                ).forEachIndexed { idx, (label, enabled, onClick) ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SolitaireChipSoft)
-                            .clickable(onClick = onClick)
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SolitaireInkDark, maxLines = 1)
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (enabled) SolitaireInkDark else Color(0xFFD6CEC0))
-                                .padding(horizontal = 9.dp, vertical = 2.dp)
-                        ) {
-                            val pillText = if (idx == 0) (if (enabled) "K/M/B" else "科学") else (if (enabled) "开" else "关")
-                            Text(
-                                text = pillText,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (enabled) SolitaireGlowYellow else SolitaireMutedInk
-                            )
+                )
+                PauseMenuSegmentedRow(
+                    label = "画面动效",
+                    options = listOf("完整", "精简", "极简"),
+                    selectedIndex = motionIndex,
+                    onSelect = { idx ->
+                        when (idx) {
+                            0 -> onSelectVisualMotion(true, false)
+                            1 -> onSelectVisualMotion(false, false)
+                            else -> onSelectVisualMotion(false, true)
                         }
                     }
+                )
+            }
+
+            // Rules & Guides (Glossary removed as it already lives inside Rules)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("规则说明", Color.White.copy(alpha = 0.08f), Color.White, onOpenRules)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PauseMenuButton("重看引导", Color.White.copy(alpha = 0.08f), Color.White, onResetGuides)
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Run exit actions
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("规则说明", SolitaireChipSoft, SolitaireInkDark, onOpenRules)
+                    PauseMenuButton("重开新局", Color(0xFFEF4444).copy(alpha = 0.16f), Color(0xFFFCA5A5), onRestart)
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("术语速查", SolitaireChipSoft, SolitaireInkDark, onOpenGlossary)
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("重看引导", SolitaireChipSoft, SolitaireInkDark, onResetGuides)
+                    PauseMenuButton("返回大厅", Color.White.copy(alpha = 0.08f), Color.White, onBackToLobby)
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("重开新局", Color(0xFFF6E3E3), Color(0xFF9E3E41), onRestart)
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    PauseMenuButton("返回大厅", SolitaireChipSoft, SolitaireInkDark, onBackToLobby)
-                }
-            }
+
             Text(
                 text = "退出返回 CardPocket",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF78716C),
+                color = Color.White.copy(alpha = 0.48f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onExitAppGame)
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 6.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun PauseMenuSegmentedRow(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.86f)
+        )
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.34f))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            options.forEachIndexed { idx, title ->
+                val selected = idx == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) SolitaireGlowYellow else Color.Transparent)
+                        .clickable { onSelect(idx) }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
+                        color = if (selected) SolitaireInkDark else Color.White.copy(alpha = 0.68f)
+                    )
+                }
+            }
         }
     }
 }
@@ -662,6 +725,7 @@ private fun PauseMenuButton(text: String, bg: Color, textColor: Color, onClick: 
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
+            .border(0.7.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 11.dp),
         contentAlignment = Alignment.Center
@@ -684,20 +748,21 @@ internal fun SolitaireFullScreenOverlay(
     bottomColor: Color = Color(0xFA0B0E16),
     headerTrailing: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+    zIndex: Float = 115f,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(zIndex)
+            .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -792,7 +857,6 @@ internal fun SolitaireFullScreenOverlay(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -1275,6 +1339,7 @@ internal fun SolitaireCardInspectDialog(
         title = "${c.suit.symbol}${c.rankLabel} 卡牌详情",
         subtitle = if (info.tyrantHalved) "当前受国王减益影响" else "局内单牌属性与预期触发",
         onDismiss = onDismiss,
+        zIndex = 125f,
         bottomBar = {
             SolitaireOverlayPillButton(text = "知道了", primary = false, onClick = onDismiss)
         }

@@ -3148,17 +3148,24 @@ object SolitaireRoguelikeEngine {
      * Skips the upcoming non-Boss stage (Skip Blind), awarding +4 bonus coins and jumping
      * directly to the stage after it. Boss stages (multiples of 3) cannot be skipped.
      */
+    fun skipStageRewardCoins(stage: Int): Int = when {
+        stage >= 7 -> 6
+        stage >= 4 -> 5
+        else -> 4
+    }
+
     fun skipToNextStage(state: RunState, random: Random? = null): RunState? {
         if (state.phase != Phase.SHOP || state.pendingCrownBlessings.isNotEmpty()) return null
         val nextStage = state.stage + 1
         if (nextStage % 3 == 0) return null
+        val skipCoins = skipStageRewardCoins(state.stage)
         val carriedLocked = state.shopOffers.filter { it.locked && !it.purchased }
         val destStage = nextStage + 1
         val rng = random ?: stageRandomFor(state, destStage)
         val next = state.copy(
             stage = destStage,
-            coins = state.coins + 4,
-            totalCoinsEarned = state.totalCoinsEarned + 4,
+            coins = state.coins + skipCoins,
+            totalCoinsEarned = state.totalCoinsEarned + skipCoins,
             phase = Phase.PLAYING,
             pendingPackType = null,
             pendingPackChoices = emptyList(),
@@ -3523,7 +3530,7 @@ object SolitaireRoguelikeEngine {
         }
         val (seededRng, nextCounter) = nextRunRandom(state, 503)
         val rng = random ?: seededRng
-        val pool = (state.stock + state.waste + state.holdCards + state.tableau.flatten())
+        val pool = (state.stock + state.waste + state.tableau.flatten())
             .filterNot { it.isVirtual }
             .map { it.copy(faceUp = false) }
             .shuffled(rng)
@@ -3562,7 +3569,7 @@ object SolitaireRoguelikeEngine {
             dropsUsedThisTurn = 0,
             stock = nextStock,
             waste = emptyList(),
-            holdCards = emptyList(),
+            holdCards = state.holdCards,
             tableau = cols.map { it.toList() },
             lockedColumnIndex = -1,
             nextCardId = genNextId,

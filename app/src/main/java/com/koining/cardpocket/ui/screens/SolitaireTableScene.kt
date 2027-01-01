@@ -281,31 +281,56 @@ internal fun SolitaireTableScene(
     val itemCardSelectionById = remember { mutableMapOf<Int, SolitaireRoguelikeEngine.Selection>() }
     var dockTopInRootY by remember { mutableStateOf(Float.MAX_VALUE) }
     var draggingItem by remember { mutableStateOf<SolitaireRoguelikeEngine.PowerItemType?>(null) }
+    var draggingItemStartInRoot by remember { mutableStateOf(Offset.Zero) }
     var draggingItemPosInRoot by remember { mutableStateOf(Offset.Zero) }
     var hoverItemTargetCardId by remember { mutableStateOf<Int?>(null) }
     var hoverReshuffleTable by remember { mutableStateOf(false) }
     var returningItem by remember { mutableStateOf<SolitaireRoguelikeEngine.PowerItemType?>(null) }
     var returningItemStart by remember { mutableStateOf(Offset.Zero) }
     var returningItemEnd by remember { mutableStateOf(Offset.Zero) }
+    var returningItemStartRot by remember { mutableStateOf(0f) }
     var returningItemTick by remember { mutableStateOf(0) }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    // --- P0: Rolling Score Counter + Pulse Scale + Perk Trigger Bounce ---
-    val animatedScore = remember(run.stage) { Animatable(run.currentScore.toFloat()) }
-    val scorePulseScale = remember { Animatable(1f) }
-    LaunchedEffect(run.currentScore) {
-        if (run.currentScore.toFloat() != animatedScore.value) {
-            val dur = if (fastMode) 180 else 420
-            launch {
-                scorePulseScale.snapTo(1.16f)
-                scorePulseScale.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 360f))
+    // --- P0: Double-safe Rolling Score Counter (supports e100+ without Float Infinity overflow) ---
+    var evalHudDisplayedScore by remember(run.stage) { mutableStateOf<Double?>(null) }
+    val targetDisplayScore = evalHudDisplayedScore ?: run.currentScore
+    var rollFromScore by remember(run.stage) { mutableStateOf(targetDisplayScore) }
+    var rollToScore by remember(run.stage) { mutableStateOf(targetDisplayScore) }
+    val scoreRollProgress = remember(run.stage) { Animatable(1f) }
+    val animatedScoreDouble = remember(rollFromScore, rollToScore, scoreRollProgress.value) {
+        val p = scoreRollProgress.value.toDouble().coerceIn(0.0, 1.0)
+        when {
+            p >= 1.0 -> rollToScore
+            p <= 0.0 -> rollFromScore
+            rollToScore > 1e12 && rollFromScore > 1.0 -> {
+                val logStart = kotlin.math.ln(rollFromScore.coerceAtLeast(1.0))
+                val logEnd = kotlin.math.ln(rollToScore.coerceAtLeast(1.0))
+                kotlin.math.exp(logStart + (logEnd - logStart) * p)
             }
-            animatedScore.animateTo(
-                targetValue = run.currentScore.toFloat(),
-                animationSpec = tween(durationMillis = dur)
-            )
+            else -> rollFromScore + (rollToScore - rollFromScore) * p
+        }
+    }
+    val scorePulseScale = remember { Animatable(1f) }
+    LaunchedEffect(targetDisplayScore) {
+        if (targetDisplayScore != rollToScore) {
+            rollFromScore = animatedScoreDouble
+            rollToScore = targetDisplayScore
+            if (reduceMotion) {
+                scoreRollProgress.snapTo(1f)
+            } else {
+                val dur = if (fastMode) 160 else 360
+                if (targetDisplayScore > rollFromScore) {
+                    launch {
+                        scorePulseScale.snapTo(1.16f)
+                        scorePulseScale.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 360f))
+                    }
+                }
+                scoreRollProgress.snapTo(0f)
+                scoreRollProgress.animateTo(1f, tween(durationMillis = dur))
+            }
         }
     }
     val perkPulseScale = remember { Animatable(1f) }
@@ -319,23 +344,36 @@ internal fun SolitaireTableScene(
     val shuffleWobbleX = remember { Animatable(0f) }
     val shuffleWobbleRot = remember { Animatable(0f) }
 
-    // --- Track card locations & face-down cards so moves fly in and reveals 3D-flip ---
+    // --- Track card locations & face-down cards so moves fly in, deals cascade, and reveals 3D-flip ---
     val prevCardColMap = remember(run.stage) { mutableMapOf<Int, Int>() }
     val prevWasteIds = remember(run.stage) { mutableSetOf<Int>() }
+    val prevHoldIds = remember(run.stage) { mutableSetOf<Int>() }
     val prevFaceDownIds = remember(run.stage) { mutableSetOf<Int>() }
     val prevHandsLeftRef = remember(run.stage) { intArrayOf(run.handsLeft) }
     val flyingCountByCol = remember(run.stage) { mutableStateMapOf<Int, Int>() }
+    // moveStartOffsetByCard: cardId -> (deltaColHintOrStaggerIdx, sourceKind: 0=col, 1=waste, 2=hold, 3=dealIn)
     val moveStartOffsetByCard = remember(run.tableau) {
-        val isFullRedraw = prevHandsLeftRef[0] != run.handsLeft
+        val isFreshBoard = prevCardColMap.isEmpty() || prevHandsLeftRef[0] != run.handsLeft
         prevHandsLeftRef[0] = run.handsLeft
-        val offsets = mutableMapOf<Int, Pair<Int, Int>>() // cardId -> (deltaColHint, fromWasteFlag 1/0)
-        if (!isFullRedraw && !reduceMotion) {
-            run.tableau.forEachIndexed { colIdx, col ->
-                col.forEach { card ->
-                    val oldCol = prevCardColMap[card.id]
-                    when {
-                        oldCol != null && oldCol != colIdx -> offsets[card.id] = (oldCol - colIdx) to 0
-                        oldCol == null && card.id in prevWasteIds -> offsets[card.id] = 0 to 1
+        val offsets = mutableMapOf<Int, Pair<Int, Int>>()
+        if (!reduceMotion) {
+            if (isFreshBoard) {
+                var dealSeq = 0
+                run.tableau.forEachIndexed { _, col ->
+                    col.forEach { card ->
+                        offsets[card.id] = dealSeq to 3
+                        dealSeq += 1
+                    }
+                }
+            } else {
+                run.tableau.forEachIndexed { colIdx, col ->
+                    col.forEach { card ->
+                        val oldCol = prevCardColMap[card.id]
+                        when {
+                            oldCol != null && oldCol != colIdx -> offsets[card.id] = (oldCol - colIdx) to 0
+                            oldCol == null && card.id in prevWasteIds -> offsets[card.id] = 0 to 1
+                            oldCol == null && card.id in prevHoldIds -> offsets[card.id] = 0 to 2
+                        }
                     }
                 }
             }
@@ -346,6 +384,8 @@ internal fun SolitaireTableScene(
         }
         prevWasteIds.clear()
         run.waste.forEach { prevWasteIds.add(it.id) }
+        prevHoldIds.clear()
+        run.holdCards.forEach { prevHoldIds.add(it.id) }
         offsets
     }
     LaunchedEffect(run.handsLeft, run.stage) {
@@ -571,6 +611,7 @@ internal fun SolitaireTableScene(
         onSetHudBonus = { hudBonusValue = it },
         onSetEvalStackTag = { evalStackTag = it },
         onSetEvalIsSummary = { evalIsSummary = it },
+        onSetHudDisplayedScore = { evalHudDisplayedScore = it },
         chipsPunch = chipsPunch,
         multPunch = multPunch,
         chipsFlash = chipsFlash,
@@ -645,7 +686,7 @@ internal fun SolitaireTableScene(
             hudBonusValue = hudBonusValue,
             evalStackTag = evalStackTag,
             evalIsSummary = evalIsSummary,
-            animatedScore = animatedScore.value.toDouble(),
+            animatedScore = animatedScoreDouble,
             scorePulseScale = scorePulseScale.value,
             mergeScoreFlash = mergeScoreFlash.value,
             chipsScale = chipsPunch.value,
@@ -660,7 +701,7 @@ internal fun SolitaireTableScene(
         )
 
         SolitaireTargetProgressStrip(
-            currentScore = animatedScore.value.toDouble(),
+            currentScore = animatedScoreDouble,
             previewScore = if (isEvalRunning) 0.0 else preview.totalScore,
             targetScore = run.targetScore,
             reduceMotion = reduceMotion,
@@ -1477,14 +1518,12 @@ internal fun SolitaireTableScene(
                                 val cardH = 74.dp
                                 val colPitchPx = with(density) { (maxWidth + 4.dp).toPx() }
                                 val maxOffset = (maxHeight - cardH).coerceAtLeast(0.dp)
-                                val idealStep = if (compactStacks) 18.dp else 28.dp
+                                // 74.dp card has ~26.dp colored rank/suit header; 24.dp lands flush on the divider line
+                                // and adaptively shrinks down to 6.dp as a column's chain grows longer.
+                                val idealStep = if (compactStacks) 17.dp else 24.dp
                                 val stepDp = if (col.size <= 1) 0.dp else {
                                     val fitStep = maxOffset / (col.size - 1)
-                                    when {
-                                        fitStep >= idealStep -> idealStep
-                                        fitStep >= 18.dp -> fitStep
-                                        else -> fitStep.coerceAtLeast(6.dp)
-                                    }
+                                    fitStep.coerceIn(6.dp, idealStep)
                                 }
                                 col.forEachIndexed { r, card ->
                                     key(card.id) {
@@ -1504,47 +1543,56 @@ internal fun SolitaireTableScene(
                                     val flipY = remember(card.id, c) { Animatable(if (justFlipped) 90f else 0f) }
                                     val isFlying = remember(card.id, c) { mutableStateOf(false) }
 
-                                    LaunchedEffect(card.id, c, reduceMotion) {
+                                    LaunchedEffect(card.id, c, run.handsLeft, reduceMotion) {
                                         if (moveHint != null && !reduceMotion) {
-                                            val (deltaCol, fromWaste) = moveHint
-                                            val startXPx = if (fromWaste == 1) {
-                                                (1 - c) * colPitchPx
-                                            } else {
-                                                deltaCol * colPitchPx
+                                            val (deltaOrSeq, sourceKind) = moveHint
+                                            val isDealIn = sourceKind == 3
+                                            val startXPx = when (sourceKind) {
+                                                1 -> (1 - c) * colPitchPx
+                                                2 -> (4 - c) * colPitchPx
+                                                3 -> (-c) * colPitchPx
+                                                else -> deltaOrSeq * colPitchPx
                                             }
                                             val startYPx = with(density) {
-                                                if (fromWaste == 1) {
-                                                    (-(82 + 8 + r * stepDp.value)).dp.toPx()
-                                                } else {
-                                                    (-22).dp.toPx()
+                                                when (sourceKind) {
+                                                    1, 2, 3 -> (-(82 + 8 + r * stepDp.value)).dp.toPx()
+                                                    else -> (-22).dp.toPx()
                                                 }
                                             }
                                             val startRot = when {
-                                                fromWaste == 1 -> -8f
-                                                deltaCol > 0 -> 6f
+                                                sourceKind == 1 -> -8f
+                                                sourceKind == 2 -> 8f
+                                                sourceKind == 3 -> -10f
+                                                deltaOrSeq > 0 -> 6f
                                                 else -> -6f
                                             }
-                                            val stiff = if (fastMode) 950f else 420f
+                                            val stiff = if (isDealIn) (if (fastMode) 1050f else 560f) else (if (fastMode) 950f else 420f)
                                             isFlying.value = true
                                             flyingCountByCol[c] = (flyingCountByCol[c] ?: 0) + 1
                                             try {
                                                 flyX.snapTo(startXPx)
                                                 flyY.snapTo(startYPx)
                                                 flyRot.snapTo(startRot)
-                                                flyScale.snapTo(if (fromWaste == 1) 0.88f else 1.07f)
-                                                kotlinx.coroutines.coroutineScope {
-                                                    launch { flyX.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = stiff * 0.88f)) }
-                                                    launch { flyY.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = stiff * 1.06f)) }
-                                                    launch { flyRot.animateTo(0f, spring(dampingRatio = 0.64f, stiffness = stiff)) }
-                                                    flyScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = stiff))
+                                                flyScale.snapTo(if (sourceKind != 0) 0.86f else 1.07f)
+                                                if (isDealIn) {
+                                                    val stepMs = if (fastMode) 11L else 22L
+                                                    delay((deltaOrSeq.coerceAtMost(24)) * stepMs)
                                                 }
-                                                // Tactile landing squash & stretch rebound
-                                                landScaleX.snapTo(1.09f)
-                                                landScaleY.snapTo(0.90f)
-                                                val landStiff = if (fastMode) 960f else 620f
                                                 kotlinx.coroutines.coroutineScope {
-                                                    launch { landScaleX.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = landStiff)) }
-                                                    landScaleY.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = landStiff))
+                                                    launch { flyX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = stiff * 0.90f)) }
+                                                    launch { flyY.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = stiff * 1.05f)) }
+                                                    launch { flyRot.animateTo(0f, spring(dampingRatio = 0.66f, stiffness = stiff)) }
+                                                    flyScale.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = stiff))
+                                                }
+                                                if (!isDealIn) {
+                                                    // Tactile landing squash & stretch rebound
+                                                    landScaleX.snapTo(1.09f)
+                                                    landScaleY.snapTo(0.90f)
+                                                    val landStiff = if (fastMode) 960f else 620f
+                                                    kotlinx.coroutines.coroutineScope {
+                                                        launch { landScaleX.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = landStiff)) }
+                                                        landScaleY.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = landStiff))
+                                                    }
                                                 }
                                             } finally {
                                                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -1922,35 +1970,6 @@ internal fun SolitaireTableScene(
             }
         }
 
-        // --- Deadlock / Hint Message Pill ---
-        val statusPillText = hintMessage ?: if (!hasValidMove && !canSubmit) "当前已无合法移动，可使用道具或弃牌重整" else null
-        statusPillText?.let { pill ->
-            val isHintPill = hintMessage != null
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = pill,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isHintPill) Color(0xFF6EE7B7) else SolitaireGlowYellow,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.85f),
-                            offset = Offset(0f, 2f),
-                            blurRadius = 6f
-                        )
-                    ),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                )
-            }
-        }
-
         // --- Layer 4: solitaire(ish) style white consumable cards (left) + 3 white stacked Switcher decks (right) ---
         val switcherSet = setOf(
             SolitaireRoguelikeEngine.PowerItemType.RANK_UP,
@@ -2029,7 +2048,7 @@ internal fun SolitaireTableScene(
                     onLongPress = {
                         previewTooltip = Triple(
                             "神秘主动卡",
-                            "花费 🪙$mysteryCost 随机抽取 1 张图腾或主动功能卡进入左下角手牌区（本关每次抽取 +2 金币）",
+                            "花费 $mysteryCost 金币随机抽取 1 张图腾或主动功能卡进入左下角手牌区（本关每次抽取 +2 金币）",
                             false
                         )
                     }
@@ -2051,6 +2070,7 @@ internal fun SolitaireTableScene(
                             onDragStart = { startCenter ->
                                 previewTooltip = null
                                 draggingItem = item
+                                draggingItemStartInRoot = startCenter
                                 draggingItemPosInRoot = startCenter
                                 hoverItemTargetCardId = null
                                 hoverReshuffleTable = false
@@ -2097,6 +2117,7 @@ internal fun SolitaireTableScene(
                                     returningItem = item
                                     returningItemStart = endCenter
                                     returningItemEnd = startCenter
+                                    returningItemStartRot = ((endCenter.x - startCenter.x) * 0.04f).coerceIn(-12f, 12f)
                                     returningItemTick++
                                 }
                             },
@@ -2107,6 +2128,7 @@ internal fun SolitaireTableScene(
                                 returningItem = item
                                 returningItemStart = endCenter
                                 returningItemEnd = startCenter
+                                returningItemStartRot = ((endCenter.x - startCenter.x) * 0.04f).coerceIn(-12f, 12f)
                                 returningItemTick++
                             }
                         )
@@ -2133,6 +2155,7 @@ internal fun SolitaireTableScene(
                 onDragStart = { item, startCenter ->
                     previewTooltip = null
                     draggingItem = item
+                    draggingItemStartInRoot = startCenter
                     draggingItemPosInRoot = startCenter
                     hoverItemTargetCardId = null
                     hoverReshuffleTable = false
@@ -2157,10 +2180,9 @@ internal fun SolitaireTableScene(
                         ?.key
                     hoverItemTargetCardId = hitId
                 },
-                onDragEnd = { item ->
+                onDragEnd = { item, startCenter, endCenter ->
                     val targetId = hoverItemTargetCardId
                     val targetSel = targetId?.let { itemCardSelectionById[it] }
-                    val endCenter = draggingItemPosInRoot
                     draggingItem = null
                     hoverItemTargetCardId = null
                     hoverReshuffleTable = false
@@ -2169,61 +2191,61 @@ internal fun SolitaireTableScene(
                     } else {
                         returningItem = item
                         returningItemStart = endCenter
-                        returningItemEnd = endCenter
+                        returningItemEnd = startCenter
+                        returningItemStartRot = ((endCenter.x - startCenter.x) * 0.04f).coerceIn(-12f, 12f)
                         returningItemTick++
                     }
                 },
-                onDragCancel = {
+                onDragCancel = { item, startCenter, endCenter ->
                     draggingItem = null
                     hoverItemTargetCardId = null
                     hoverReshuffleTable = false
+                    returningItem = item
+                    returningItemStart = endCenter
+                    returningItemEnd = startCenter
+                    returningItemStartRot = ((endCenter.x - startCenter.x) * 0.04f).coerceIn(-12f, 12f)
+                    returningItemTick++
                 }
             )
         }
         }
 
-        // --- Layer 5: solitaire(ish)-style Minimalist Bottom System Bar (🪙 Coins | Undo/Hint/Menu/Info | ▶ Pill) ---
+        // --- Layer 5: solitaire(ish)-style Bottom System Bar (Coins | Undo/Hint/Menu/Info | ▶ Pill) ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(38.dp)
-                .padding(horizontal = 2.dp),
+                .height(48.dp)
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Clean frameless solitaire(ish) coin readout (big gold coin + bold yellow digits)
+            // Left: Clean frameless solitaire(ish) coin readout (larger gold coin + bold yellow digits)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(start = 2.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFACC15))
-                        .border(1.5.dp, Color(0xFFFEF08A), CircleShape)
-                )
+                SolitaireCoinIcon(size = 24.dp)
                 Text(
                     text = "${run.coins}",
-                    fontSize = 16.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFFFDE047),
                     fontFamily = FontFamily.Monospace
                 )
             }
 
-            // Right: Light circular outline icons + wide minimalist ▶ play/submit capsule
+            // Right: Larger circular outline icons + wide ▶ play/submit capsule
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(31.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = if (canUndo) 0.12f else 0.05f))
-                        .border(1.dp, Color.White.copy(alpha = if (canUndo) 0.34f else 0.14f), CircleShape)
+                        .border(1.1.dp, Color.White.copy(alpha = if (canUndo) 0.36f else 0.15f), CircleShape)
                         .clickable(enabled = canUndo, onClick = onUndo),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2231,15 +2253,15 @@ internal fun SolitaireTableScene(
                         Icons.AutoMirrored.Filled.Undo,
                         contentDescription = "撤销",
                         tint = Color.White.copy(alpha = if (canUndo) 0.95f else 0.32f),
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(31.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(if (activeHint != null) Color(0xFF10B981) else Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, if (activeHint != null) Color(0xFFA7F3D0) else Color.White.copy(alpha = 0.28f), CircleShape)
+                        .border(1.1.dp, if (activeHint != null) Color(0xFFA7F3D0) else Color.White.copy(alpha = 0.30f), CircleShape)
                         .clickable {
                             val hint = SolitaireRoguelikeEngine.findHintMove(run)
                             if (hint != null) {
@@ -2263,38 +2285,38 @@ internal fun SolitaireTableScene(
                         imageVector = Icons.Outlined.Lightbulb,
                         contentDescription = "提示",
                         tint = if (activeHint != null) Color.White else SolitaireGlowYellow,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(31.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .border(1.1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
                         .clickable(onClick = onOpenMenu),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = Color.White, modifier = Modifier.size(19.dp))
                 }
                 Box(
                     modifier = Modifier
-                        .size(31.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .border(1.1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
                         .clickable(onClick = onOpenStageInfo),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.Info, contentDescription = "信息", tint = Color.White, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Outlined.Info, contentDescription = "信息", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
 
-                // Compact solitaire(ish) wide ▶ Play/Submit pill
+                // Enlarged solitaire(ish) wide ▶ Play/Submit pill
                 val isLastHand = run.handsLeft <= 1
                 val submitBorder = when {
                     isLastHand -> Color(0xFFF87171)
                     canSubmit -> SolitaireGlowYellow
-                    else -> Color.White.copy(alpha = 0.32f)
+                    else -> Color.White.copy(alpha = 0.34f)
                 }
                 val submitBg = when {
                     canSubmit -> Color(0xFF10B981).copy(alpha = 0.90f)
@@ -2302,19 +2324,19 @@ internal fun SolitaireTableScene(
                 }
                 Row(
                     modifier = Modifier
-                        .height(34.dp)
+                        .height(42.dp)
                         .shadow(if (canSubmit) 5.dp else 0.dp, CircleShape)
                         .clip(CircleShape)
                         .background(submitBg)
-                        .border(1.2.dp, submitBorder, CircleShape)
+                        .border(1.3.dp, submitBorder, CircleShape)
                         .clickable(onClick = onSubmit)
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = if (canSubmit) "+${SolitaireRoguelikeEngine.formatScore(preview.totalScore)}" else "重发",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White,
                         maxLines = 1,
@@ -2322,7 +2344,7 @@ internal fun SolitaireTableScene(
                     )
                     Text(
                         text = "·${run.handsLeft}",
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = if (isLastHand) Color(0xFFFECACA) else Color.White.copy(alpha = 0.85f),
                         maxLines = 1
@@ -2331,12 +2353,57 @@ internal fun SolitaireTableScene(
                         imageVector = if (canSubmit) Icons.Filled.PlayArrow else Icons.Filled.Refresh,
                         contentDescription = if (canSubmit) "结算本轮" else "弃牌重整",
                         tint = Color.White,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
         }
     }
+
+        // --- Floating Deadlock / Hint Toast Overlay (zero layout shift on tableau) ---
+        val statusPillText = hintMessage ?: if (!hasValidMove && !canSubmit) "当前已无合法移动，可使用道具或弃牌重整" else null
+        var lastStatusPillText by remember { mutableStateOf("") }
+        var lastStatusIsHint by remember { mutableStateOf(true) }
+        if (statusPillText != null) {
+            lastStatusPillText = statusPillText
+            lastStatusIsHint = hintMessage != null
+        }
+        AnimatedVisibility(
+            visible = statusPillText != null,
+            enter = if (reduceMotion) fadeIn(tween(1)) else fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            exit = if (reduceMotion) fadeOut(tween(1)) else fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 142.dp, start = 20.dp, end = 20.dp)
+                .zIndex(38f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .shadow(8.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Color(0xDC14171F))
+                    .border(
+                        width = 0.8.dp,
+                        color = (if (lastStatusIsHint) Color(0xFF6EE7B7) else SolitaireGlowYellow).copy(alpha = 0.42f),
+                        shape = CircleShape
+                    )
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = lastStatusPillText,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (lastStatusIsHint) Color(0xFF6EE7B7) else SolitaireGlowYellow,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+            }
+        }
 
         // Boss entrance is rendered exclusively by KingBossEntranceBanner below.
 
@@ -2490,7 +2557,9 @@ internal fun SolitaireTableScene(
             evalPlayback = evalPlayback,
             isPlaybackActive = isPlaybackActive,
             isEvalFastHeld = isEvalFastHeld,
+            reduceMotion = reduceMotion,
             onSkipPlayback = {
+                evalHudDisplayedScore = null
                 evalPlayback?.tick?.let { skippedEvalTick = it }
                 isEvalRunning = false
                 activeEvalCardId = null
@@ -2557,14 +2626,17 @@ internal fun SolitaireTableScene(
         // --- Overlay 9: Dragged Consumable Item & Return Flight ---
         ConsumableItemDragOverlay(
             draggingItem = draggingItem,
+            draggingStartInRoot = draggingItemStartInRoot,
             draggingPosInRoot = draggingItemPosInRoot,
             tableOriginInRoot = tableOriginInRoot,
             hasTargetHit = hoverItemTargetCardId != null || hoverReshuffleTable,
             returningItem = returningItem,
             returningStart = returningItemStart,
             returningEnd = returningItemEnd,
+            returningStartRot = returningItemStartRot,
             returningTick = returningItemTick,
             fastMode = fastMode,
+            reduceMotion = reduceMotion,
             onReturnFinished = { returningItem = null }
         )
     }

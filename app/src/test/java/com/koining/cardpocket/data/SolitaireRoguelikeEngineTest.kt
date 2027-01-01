@@ -693,8 +693,9 @@ class SolitaireRoguelikeEngineTest {
             SolitaireRoguelikeEngine.MetaProgress(),
             kotlin.random.Random(42)
         )
-        assertTrue(redrawn.holdCards.isEmpty())
-        val totalCards = redrawn.stock.size + redrawn.waste.size + redrawn.tableau.flatten().size
+        assertEquals(1, redrawn.holdCards.size)
+        assertEquals(top.id, redrawn.holdCards.first().id)
+        val totalCards = redrawn.stock.size + redrawn.waste.size + redrawn.holdCards.size + redrawn.tableau.flatten().size
         assertEquals(3, totalCards)
     }
 

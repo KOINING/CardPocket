@@ -136,18 +136,14 @@ internal fun SolitaireStageClearScene(
             displayTotalCoins.snapTo(totalCoins.toFloat())
         } else {
             revealedCount = 0
-            displayTotalCoins.snapTo((startingBalance + reward.baseCoins).coerceAtMost(totalCoins).toFloat())
+            displayTotalCoins.snapTo(startingBalance.toFloat())
             delay(if (fastMode) 110L else 220L)
-            var acc = startingBalance + reward.baseCoins
             for (i in itemizedRows.indices) {
                 revealedCount = i + 1
                 onPlaySfx(SolitaireSfx.SELL)
-                acc = (acc + itemizedRows[i].second).coerceAtMost(totalCoins)
-                displayTotalCoins.animateTo(acc.toFloat(), tween(if (fastMode) 140 else 240))
-                delay(if (fastMode) 75L else 135L)
+                delay(if (fastMode) 90L else 160L)
             }
             revealedCount = totalRevealSteps
-            displayTotalCoins.animateTo(totalCoins.toFloat(), tween(if (fastMode) 140 else 240))
         }
     }
 
@@ -160,19 +156,28 @@ internal fun SolitaireStageClearScene(
                 scope.launch {
                     onPlaySfx(SolitaireSfx.SELL)
                     claimBurstProgress.snapTo(0f)
+                    val flightMs = if (fastMode) 300 else 520
                     launch {
                         delay(if (fastMode) 90L else 150L)
                         onPlaySfx(SolitaireSfx.SELL)
                         delay(if (fastMode) 90L else 150L)
                         onPlaySfx(SolitaireSfx.BUY)
                     }
+                    launch {
+                        delay((flightMs * 0.42f).toLong())
+                        displayTotalCoins.animateTo(
+                            targetValue = totalCoins.toFloat(),
+                            animationSpec = tween(durationMillis = (flightMs * 0.65f).toInt(), easing = FastOutSlowInEasing)
+                        )
+                    }
                     claimBurstProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = if (fastMode) 300 else 520, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = flightMs, easing = FastOutSlowInEasing)
                     )
-                    coinPillPulse.animateTo(1.18f, tween(90))
+                    displayTotalCoins.snapTo(totalCoins.toFloat())
+                    coinPillPulse.animateTo(1.22f, tween(90))
                     coinPillPulse.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 420f))
-                    delay(if (fastMode) 70L else 130L)
+                    delay(if (fastMode) 80L else 150L)
                     showRoadmap = true
                 }
             }
@@ -413,13 +418,7 @@ internal fun SolitaireStageClearScene(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B))))
-                            .border(1.dp, Color(0xFF92400E).copy(alpha = 0.55f), CircleShape)
-                    )
+                    SolitaireCoinIcon(size = 18.dp)
                     Text(
                         text = "${displayTotalCoins.value.toInt()}",
                         fontSize = 15.sp,
@@ -501,13 +500,7 @@ internal fun SolitaireStageClearScene(
                             fontWeight = FontWeight.Black,
                             color = Color.White
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(15.dp)
-                                .clip(CircleShape)
-                                .background(Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B))))
-                                .border(1.dp, Color(0xFF92400E).copy(alpha = 0.55f), CircleShape)
-                        )
+                        SolitaireCoinIcon(size = 17.dp)
                         Text(
                             text = "+${reward.totalCoins}",
                             fontSize = 14.5.sp,
@@ -891,23 +884,7 @@ private fun RewardCoinRow(label: String, coins: Int) {
 private fun GoldCoinStrip(count: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(count) {
-            Box(
-                modifier = Modifier
-                    .size(15.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B)))
-                    )
-                    .border(1.dp, Color(0xFF92400E).copy(alpha = 0.55f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 2.dp, height = 7.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFB45309).copy(alpha = 0.6f))
-                )
-            }
+            SolitaireCoinIcon(size = 16.dp)
         }
     }
 }

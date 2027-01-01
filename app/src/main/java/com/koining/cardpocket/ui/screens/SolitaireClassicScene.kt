@@ -2,6 +2,7 @@ package com.koining.cardpocket.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -461,48 +463,6 @@ internal fun SolitaireClassicScene(
                 }
             }
 
-            // Hint or Dead-end banner (explicit hintMessage takes brief precedence when tapped)
-            if (isDeadEnd && !isAutoCompleting && hintMessage == null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .clip(CircleShape)
-                        .background(Color(0xEC991B1B))
-                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
-                        .clickable {
-                            selection = null
-                            activeHint = null
-                            isAutoCompleting = false
-                            onNewGame(state.drawCount)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "当前已无可用步法 · 点击重开新局",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            } else {
-                hintMessage?.let { msg ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .clip(CircleShape)
-                            .background(Color(0xE810B981))
-                            .padding(horizontal = 14.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = msg,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-
             // --- Main Area: 7-Column Tableau ---
             BoxWithConstraints(
                 modifier = Modifier
@@ -751,6 +711,62 @@ internal fun SolitaireClassicScene(
             }
         }
 
+        // Floating Hint / Dead-end toast overlay (zero layout shift on 7-column tableau)
+        val showDeadEndBanner = isDeadEnd && !isAutoCompleting && hintMessage == null
+        val showHintBanner = hintMessage != null
+        val showClassicBanner = showDeadEndBanner || showHintBanner
+        var lastClassicMsg by remember { mutableStateOf("") }
+        var lastClassicDeadEnd by remember { mutableStateOf(false) }
+        if (showDeadEndBanner) {
+            lastClassicMsg = "当前已无可用步法 · 点击重开新局"
+            lastClassicDeadEnd = true
+        } else if (hintMessage != null) {
+            lastClassicMsg = hintMessage!!
+            lastClassicDeadEnd = false
+        }
+        AnimatedVisibility(
+            visible = showClassicBanner,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            exit = fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 74.dp, start = 20.dp, end = 20.dp)
+                .zIndex(38f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .shadow(8.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(if (lastClassicDeadEnd) Color(0xEC991B1B) else Color(0xDC14171F))
+                    .border(
+                        width = 0.9.dp,
+                        color = if (lastClassicDeadEnd) SolitaireGlowYellow.copy(alpha = 0.72f) else Color(0xFF6EE7B7).copy(alpha = 0.45f),
+                        shape = CircleShape
+                    )
+                    .then(
+                        if (lastClassicDeadEnd) {
+                            Modifier.clickable {
+                                selection = null
+                                activeHint = null
+                                isAutoCompleting = false
+                                onNewGame(state.drawCount)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = lastClassicMsg,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (lastClassicDeadEnd) Color.White else Color(0xFF6EE7B7)
+                )
+            }
+        }
+
         // Victory overlay
         if (state.won) {
             Box(
@@ -765,12 +781,8 @@ internal fun SolitaireClassicScene(
                         .padding(horizontal = 32.dp)
                         .shadow(16.dp, RoundedCornerShape(24.dp))
                         .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFF3F1339), Color(0xFF22091F))
-                            )
-                        )
-                        .border(1.8.dp, SolitaireGlowYellow, RoundedCornerShape(24.dp))
+                        .background(Color(0xFF171A21))
+                        .border(1.6.dp, SolitaireGlowYellow.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -841,69 +853,22 @@ internal fun SolitaireClassicScene(
             }
         }
 
-        // Confirmation overlay when switching draw-1 / draw-3 mid-game
+        // Confirmation overlay when switching draw-1 / draw-3 mid-game (unified dark SolitaireConfirmDialog)
         pendingDrawSwitch?.let { targetDraw ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.56f))
-                    .zIndex(55f)
-                    .clickable { pendingDrawSwitch = null },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 36.dp)
-                        .shadow(14.dp, RoundedCornerShape(20.dp))
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(SolitairePaperSurface)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "切换为「抽 $targetDraw」？",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SolitaireInkDark
-                    )
-                    Text(
-                        text = "切换抽牌规则将会重新开始当前牌局。",
-                        fontSize = 12.5.sp,
-                        color = SolitaireMutedInk
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "取消",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SolitaireInkDark,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(SolitaireChipSoft)
-                                .clickable { pendingDrawSwitch = null }
-                                .padding(horizontal = 18.dp, vertical = 8.dp)
-                        )
-                        Text(
-                            text = "重开并切换",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1F2422),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(SolitaireGlowYellow)
-                                .clickable {
-                                    pendingDrawSwitch = null
-                                    selection = null
-                                    activeHint = null
-                                    isAutoCompleting = false
-                                    onNewGame(targetDraw)
-                                }
-                                .padding(horizontal = 18.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
+            SolitaireConfirmDialog(
+                title = "切换为「抽 $targetDraw」？",
+                message = "切换抽牌规则将会重新开始当前牌局。",
+                confirmText = "重开并切换",
+                destructive = false,
+                onConfirm = {
+                    pendingDrawSwitch = null
+                    selection = null
+                    activeHint = null
+                    isAutoCompleting = false
+                    onNewGame(targetDraw)
+                },
+                onDismiss = { pendingDrawSwitch = null }
+            )
         }
     }
 }

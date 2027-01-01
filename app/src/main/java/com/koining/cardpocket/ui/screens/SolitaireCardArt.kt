@@ -70,6 +70,52 @@ internal val SolitaireTableWarmBottom = Color(0xFF9F6742)
 internal val SolitaireTableDarkTop = Color(0xFF5A3B28)
 internal val SolitaireTableDarkBottom = Color(0xFF332116)
 
+/**
+ * Unified solitaire(ish)-style flat-geometric gold coin icon:
+ * warm golden-orange rim, bright sunny yellow face, subtle top highlight, and centered vertical bar.
+ */
+@Composable
+internal fun SolitaireCoinIcon(
+    size: Dp = 20.dp,
+    alpha: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val d = this.size.minDimension
+        val r = d * 0.5f
+        val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+        // Outer golden-orange rim
+        drawCircle(
+            color = Color(0xFFEA8C1E).copy(alpha = alpha),
+            radius = r,
+            center = center
+        )
+        // Inner bright yellow coin body
+        drawCircle(
+            color = Color(0xFFFACC15).copy(alpha = alpha),
+            radius = r * 0.80f,
+            center = center
+        )
+        // Subtle inner rim highlight
+        drawCircle(
+            color = Color(0xFFFEF08A).copy(alpha = alpha * 0.55f),
+            radius = r * 0.72f,
+            center = center,
+            style = Stroke(width = (d * 0.055f).coerceAtLeast(0.8f))
+        )
+        // Centered vertical embossed bar (solitaire(ish) coin signature)
+        val barW = (d * 0.145f).coerceAtLeast(1.4f)
+        val barH = (d * 0.44f).coerceAtLeast(4f)
+        drawRoundRect(
+            color = Color(0xFFD97706).copy(alpha = alpha),
+            topLeft = Offset(center.x - barW * 0.5f, center.y - barH * 0.5f),
+            size = Size(barW, barH),
+            cornerRadius = CornerRadius(barW * 0.5f, barW * 0.5f)
+        )
+    }
+}
+
+
 internal enum class SolitaireTableTheme(
     val title: String,
     val top: Color,
@@ -1595,6 +1641,11 @@ private fun perkCenterGlyph(perk: SolitaireRoguelikeEngine.PerkId): String? = wh
     perk == SolitaireRoguelikeEngine.PerkId.SEVEN_CHAIN_X -> "7"
     perk == SolitaireRoguelikeEngine.PerkId.EIGHT_CHAIN -> "8"
     perk == SolitaireRoguelikeEngine.PerkId.NINE_CHAIN_X -> "9"
+    perk == SolitaireRoguelikeEngine.PerkId.VIRTUAL_SEVEN -> "7"
+    perk == SolitaireRoguelikeEngine.PerkId.VIRTUAL_ACE -> "A"
+    perk == SolitaireRoguelikeEngine.PerkId.TWO_STEP_BRIDGE -> "+2"
+    perk == SolitaireRoguelikeEngine.PerkId.SAME_RANK_STACK -> "="
+    perk == SolitaireRoguelikeEngine.PerkId.VIRTUAL_AMPLIFIER -> "×"
     else -> null
 }
 
@@ -1623,6 +1674,175 @@ private fun DrawScope.drawPerkArtwork(perk: SolitaireRoguelikeEngine.PerkId, acc
     }
 
     when {
+        // 0. Bespoke flat-geometric poster art for the 11 modern Solitaire(ish) cards without WebPs
+        name == "VIRTUAL_ACE" || name == "VIRTUAL_SEVEN" -> {
+            val ghostCyan = Color(0xFF38BDF8)
+            val cardW = w * 0.56f
+            val cardH = h * 0.60f
+            // Back ghost twin card
+            drawRoundRect(
+                color = ghostCyan.copy(alpha = 0.28f),
+                topLeft = Offset(cx - cardW * 0.40f, cy - cardH * 0.56f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+            )
+            // Front holographic card
+            drawRoundRect(
+                color = Color(0xFFE0F2FE),
+                topLeft = Offset(cx - cardW * 0.54f, cy - cardH * 0.44f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+            )
+            drawRoundRect(
+                color = ghostCyan,
+                topLeft = Offset(cx - cardW * 0.54f, cy - cardH * 0.44f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                style = Stroke(width = w * 0.045f)
+            )
+        }
+        name == "VIRTUAL_DEAL" -> {
+            val cyan = Color(0xFF22D3EE)
+            val cardW = w * 0.40f
+            val cardH = h * 0.46f
+            // Fanned 3 ghost cards
+            listOf(-0.22f to -0.06f, 0f to -0.14f, 0.22f to -0.04f).forEachIndexed { idx, (dx, dy) ->
+                val fill = if (idx == 1) Color(0xFFE0F2FE) else cyan.copy(alpha = 0.45f)
+                drawRoundRect(
+                    color = fill,
+                    topLeft = Offset(cx + w * dx - cardW * 0.5f, cy + h * dy - cardH * 0.5f),
+                    size = Size(cardW, cardH),
+                    cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+                )
+            }
+        }
+        name == "VIRTUAL_AMPLIFIER" -> {
+            val cyan = Color(0xFF38BDF8)
+            drawCircle(cyan.copy(alpha = 0.22f), radius = r * 1.48f, center = Offset(cx, cy))
+            drawCircle(Color(0xFFE0F2FE), radius = r * 1.05f, center = Offset(cx, cy))
+            drawCircle(cyan, radius = r * 1.05f, center = Offset(cx, cy), style = Stroke(width = w * 0.055f))
+        }
+        name == "VIRTUAL_MIRROR" -> {
+            val violet = Color(0xFFC084FC)
+            val cardW = w * 0.36f
+            val cardH = h * 0.48f
+            drawRoundRect(
+                color = cream.copy(alpha = 0.92f),
+                topLeft = Offset(cx - cardW - w * 0.05f, cy - cardH * 0.5f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+            )
+            drawRoundRect(
+                color = violet.copy(alpha = 0.72f),
+                topLeft = Offset(cx + w * 0.05f, cy - cardH * 0.5f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(cx, cy - cardH * 0.62f),
+                end = Offset(cx, cy + cardH * 0.62f),
+                strokeWidth = w * 0.035f,
+                cap = StrokeCap.Round
+            )
+        }
+        name == "GROWTH_SPURT" -> {
+            val mint = Color(0xFF34D399)
+            val cardW = w * 0.42f
+            val cardH = h * 0.48f
+            // Original card + sprouting cloned card with golden badge
+            drawRoundRect(
+                color = cream.copy(alpha = 0.92f),
+                topLeft = Offset(cx - cardW * 0.72f, cy - cardH * 0.32f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+            )
+            drawRoundRect(
+                color = mint,
+                topLeft = Offset(cx - cardW * 0.28f, cy - cardH * 0.68f),
+                size = Size(cardW, cardH),
+                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+            )
+            drawCircle(
+                color = SolitaireGlowYellow,
+                radius = w * 0.09f,
+                center = Offset(cx + cardW * 0.46f, cy - cardH * 0.48f)
+            )
+        }
+        name == "EXTRA_HOLD_CELL" -> {
+            val gold = Color(0xFFFBBF24)
+            val slotW = w * 0.54f
+            val slotH = h * 0.54f
+            drawRoundRect(
+                color = gold.copy(alpha = 0.24f),
+                topLeft = Offset(cx - slotW * 0.5f, cy - slotH * 0.5f),
+                size = Size(slotW, slotH),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+            )
+            drawRoundRect(
+                color = gold,
+                topLeft = Offset(cx - slotW * 0.5f, cy - slotH * 0.5f),
+                size = Size(slotW, slotH),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f),
+                style = Stroke(width = w * 0.05f)
+            )
+            // Plus sign
+            drawLine(cream, Offset(cx - r * 0.55f, cy), Offset(cx + r * 0.55f, cy), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+            drawLine(cream, Offset(cx, cy - r * 0.55f), Offset(cx, cy + r * 0.55f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+        }
+        name == "EXTRA_DROP_CELL" -> {
+            val coral = Color(0xFFFB7185)
+            val slotW = w * 0.54f
+            val slotH = h * 0.54f
+            drawRoundRect(
+                color = coral.copy(alpha = 0.24f),
+                topLeft = Offset(cx - slotW * 0.5f, cy - slotH * 0.5f),
+                size = Size(slotW, slotH),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+            )
+            drawRoundRect(
+                color = coral,
+                topLeft = Offset(cx - slotW * 0.5f, cy - slotH * 0.5f),
+                size = Size(slotW, slotH),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f),
+                style = Stroke(width = w * 0.05f)
+            )
+            // Down chevron arrow
+            val arrow = Path().apply {
+                moveTo(cx - r * 0.55f, cy - r * 0.12f)
+                lineTo(cx, cy + r * 0.48f)
+                lineTo(cx + r * 0.55f, cy - r * 0.12f)
+            }
+            drawPath(arrow, color = cream, style = Stroke(width = w * 0.08f, cap = StrokeCap.Round))
+        }
+        name == "SWITCHER_SUPPLY" -> {
+            // 3 signature Solitaire(ish) mini Switcher cards (Up / Color / Down)
+            val swW = w * 0.22f
+            val swH = h * 0.46f
+            val cols = listOf(Color(0xFFEF4444), Color(0xFF1F2422), Color(0xFF38BDF8))
+            listOf(-0.27f, 0f, 0.27f).forEachIndexed { i, dx ->
+                drawRoundRect(
+                    color = cream,
+                    topLeft = Offset(cx + w * dx - swW * 0.5f, cy - swH * 0.5f),
+                    size = Size(swW, swH),
+                    cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                )
+                drawCircle(
+                    color = cols[i],
+                    radius = swW * 0.30f,
+                    center = Offset(cx + w * dx, cy)
+                )
+            }
+        }
+        name == "SAME_RANK_STACK" -> {
+            drawCircle(cream.copy(alpha = 0.94f), radius = r * 1.18f, center = Offset(cx, cy))
+            drawCircle(Color(0xFF14B8A6), radius = r * 1.18f, center = Offset(cx, cy), style = Stroke(width = w * 0.055f))
+        }
+        name == "TWO_STEP_BRIDGE" -> {
+            val amber = Color(0xFFF59E0B)
+            drawCircle(cream.copy(alpha = 0.94f), radius = r * 1.18f, center = Offset(cx, cy))
+            drawCircle(amber, radius = r * 1.18f, center = Offset(cx, cy), style = Stroke(width = w * 0.055f))
+        }
         // 1. Suit Family (shared suit glyph + role accent)
         name.startsWith("HEART_") || name == "NO_BLACK_BONUS" -> {
             drawCircle(cream.copy(alpha = 0.90f), radius = r * 1.24f, center = Offset(cx, cy))

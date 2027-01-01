@@ -1,5 +1,10 @@
 package com.koining.cardpocket.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,9 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.koining.cardpocket.data.SolitaireRoguelikeEngine
+import kotlinx.coroutines.delay
 
 internal fun computeMetaUpgradeLevel(meta: SolitaireRoguelikeEngine.MetaProgress): Int =
     meta.xpRank.coerceIn(1, SolitaireRoguelikeEngine.MAX_ROYAL_XP_RANK)
@@ -49,7 +60,7 @@ internal fun computeOverallProfileProgressPct(meta: SolitaireRoguelikeEngine.Met
         SolitaireRoguelikeEngine.PerkId.entries.size.coerceAtLeast(1)
     val achTotal = SolitaireAchievementCatalog.size.coerceAtLeast(1)
     val achRatio = SolitaireAchievementCatalog.count { it.id in meta.unlockedAchievements }.toFloat() / achTotal
-    val upgRatio = computeMetaUpgradeLevel(meta).toFloat() / MAX_META_UPGRADE_LEVEL
+    val upgRatio = (computeMetaUpgradeLevel(meta) - 1).toFloat() / (MAX_META_UPGRADE_LEVEL - 1).coerceAtLeast(1).toFloat()
     val stageRatio = (meta.bestStage.coerceIn(1, SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE) - 1).toFloat() / (SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE - 1).toFloat()
     return (((perkRatio + achRatio + upgRatio + stageRatio) / 4f) * 100f).toInt().coerceIn(0, 100)
 }
@@ -67,6 +78,15 @@ internal fun SolitaireProfileDialog(
     var viewingSlot by remember(activeSlot) { mutableIntStateOf(activeSlot.coerceIn(1, 3)) }
     var confirmResetSlot by remember { mutableStateOf<Int?>(null) }
     var confirmUnlockAllSlot by remember { mutableStateOf<Int?>(null) }
+    var profileToast by remember { mutableStateOf<Pair<String, Color>?>(null) }
+    var lastProfileToast by remember { mutableStateOf<Pair<String, Color>?>(null) }
+    var profileToastTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(profileToastTick) {
+        if (profileToast != null) {
+            delay(1800L)
+            profileToast = null
+        }
+    }
 
     val meta = slotMetas[viewingSlot] ?: SolitaireRoguelikeEngine.MetaProgress()
     val classicWins = slotClassicWins[viewingSlot] ?: 0
@@ -79,7 +99,7 @@ internal fun SolitaireProfileDialog(
     val achPct = (achCount * 100) / achTotal
 
     val upgCount = computeMetaUpgradeLevel(meta)
-    val upgPct = (upgCount * 100) / MAX_META_UPGRADE_LEVEL
+    val upgPct = ((upgCount - 1) * 100) / (MAX_META_UPGRADE_LEVEL - 1).coerceAtLeast(1)
 
     val stageDone = meta.bestStage.coerceIn(1, SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE)
     val stagePct = ((stageDone - 1) * 100) / (SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE - 1)
@@ -90,8 +110,14 @@ internal fun SolitaireProfileDialog(
     val awaitingConfirm = confirmResetSlot == viewingSlot
     val awaitingUnlockConfirm = confirmUnlockAllSlot == viewingSlot
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(115f)
+    ) {
     SolitaireFullScreenOverlay(
         title = "存档配置",
+        zIndex = 0f,
         subtitle = if (isCurrent) "当前使用 P$viewingSlot · 3 个槽位独立保存进度" else "预览 P$viewingSlot · 3 个槽位独立保存进度",
         onDismiss = onDismiss,
         bottomBar = {
@@ -290,6 +316,10 @@ internal fun SolitaireProfileDialog(
                             if (awaitingConfirm) {
                                 onResetSlot(viewingSlot)
                                 confirmResetSlot = null
+                                val toast = "已重设 P$viewingSlot 存档配置" to Color(0xFFFCA5A5)
+                                profileToast = toast
+                                lastProfileToast = toast
+                                profileToastTick++
                             } else {
                                 confirmResetSlot = viewingSlot
                                 confirmUnlockAllSlot = null
@@ -332,6 +362,10 @@ internal fun SolitaireProfileDialog(
                             if (awaitingUnlockConfirm) {
                                 onUnlockAllPerks(viewingSlot)
                                 confirmUnlockAllSlot = null
+                                val toast = "已解锁 P$viewingSlot 全部技能" to SolitaireGlowYellow
+                                profileToast = toast
+                                lastProfileToast = toast
+                                profileToastTick++
                             } else {
                                 confirmUnlockAllSlot = viewingSlot
                                 confirmResetSlot = null
@@ -357,6 +391,43 @@ internal fun SolitaireProfileDialog(
                 }
             }
         }
+    }
+
+    // Centered floating confirmation toast
+    AnimatedVisibility(
+        visible = profileToast != null,
+        enter = fadeIn(tween(150)) + scaleIn(tween(170), initialScale = 0.90f),
+        exit = fadeOut(tween(150)),
+        modifier = Modifier
+            .align(Alignment.Center)
+            .zIndex(10f)
+    ) {
+        lastProfileToast?.let { (msg, accent) ->
+            Row(
+                modifier = Modifier
+                    .shadow(14.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Color(0xEE14171F))
+                    .border(1.dp, accent.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = msg,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+            }
+        }
+    }
     }
 }
 

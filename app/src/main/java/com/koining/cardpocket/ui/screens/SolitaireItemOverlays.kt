@@ -460,13 +460,7 @@ internal fun KingBossEntranceBanner(
                             else -> 5
                         }
                         repeat(coinDots) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFF59E0B))
-                                    .border(1.5.dp, Color(0xFFFEF08A), CircleShape)
-                            )
+                            SolitaireCoinIcon(size = 15.dp)
                         }
                     }
                     Text(
@@ -536,8 +530,8 @@ internal fun powerItemGlyph(item: SolitaireRoguelikeEngine.PowerItemType): Strin
     SolitaireRoguelikeEngine.PowerItemType.TOTEM_CLONE -> "⧉"
     SolitaireRoguelikeEngine.PowerItemType.TOTEM_LUCKY -> "♣"
     SolitaireRoguelikeEngine.PowerItemType.DUPLICATE_STACK -> "⧉"
-    SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> "⚒"
-    SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> "🔥"
+    SolitaireRoguelikeEngine.PowerItemType.RANK_FORGE -> "▲"
+    SolitaireRoguelikeEngine.PowerItemType.BURN_CARD -> "✕"
         SolitaireRoguelikeEngine.PowerItemType.SUIT_STAMP -> "♠"
         SolitaireRoguelikeEngine.PowerItemType.TOTEM_REFRESHER -> "↻"
         SolitaireRoguelikeEngine.PowerItemType.TOTEM_MYSTERY -> "?"
@@ -545,7 +539,7 @@ internal fun powerItemGlyph(item: SolitaireRoguelikeEngine.PowerItemType): Strin
         SolitaireRoguelikeEngine.PowerItemType.COATING_HOLO -> "◈"
         SolitaireRoguelikeEngine.PowerItemType.COATING_ELECTRIC -> "⚡"
         SolitaireRoguelikeEngine.PowerItemType.COATING_SHIFTER -> "⟳"
-        SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST -> "👻"
+        SolitaireRoguelikeEngine.PowerItemType.CHAIN_GHOST -> "◇"
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -580,7 +574,7 @@ internal fun ConsumableItemMiniCard(
                     slotCenterInRoot = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
                 }
                 .graphicsLayer {
-                    alpha = if (isBeingDragged) 0.24f else 1f
+                    alpha = if (isBeingDragged) (if (count > 1) 0.38f else 0f) else 1f
                 }
                 .then(
                     if (enabled) {
@@ -736,70 +730,101 @@ internal fun ConsumableItemOverlayFace(
 @Composable
 internal fun ConsumableItemDragOverlay(
     draggingItem: SolitaireRoguelikeEngine.PowerItemType?,
+    draggingStartInRoot: Offset,
     draggingPosInRoot: Offset,
     tableOriginInRoot: Offset,
     hasTargetHit: Boolean,
     returningItem: SolitaireRoguelikeEngine.PowerItemType?,
     returningStart: Offset,
     returningEnd: Offset,
+    returningStartRot: Float,
     returningTick: Int,
     fastMode: Boolean,
+    reduceMotion: Boolean,
     onReturnFinished: () -> Unit
 ) {
     val density = LocalDensity.current
     val halfW = with(density) { 19.dp.toPx() }
-    val halfH = with(density) { 25.dp.toPx() }
+    val halfH = with(density) { 24.dp.toPx() }
+
+    // Match Tableau / Waste card pickup spring scale & dynamic horizontal drag tilt
+    val dragScale = remember { Animatable(1f) }
+    LaunchedEffect(draggingItem, hasTargetHit, reduceMotion) {
+        if (draggingItem == null) {
+            dragScale.snapTo(1f)
+        } else {
+            val targetScale = if (hasTargetHit) 1.14f else 1.08f
+            if (reduceMotion) {
+                dragScale.snapTo(targetScale)
+            } else {
+                dragScale.animateTo(targetScale, spring(dampingRatio = 0.65f, stiffness = 700f))
+            }
+        }
+    }
 
     if (draggingItem != null) {
         val localPos = draggingPosInRoot - tableOriginInRoot
+        val dx = draggingPosInRoot.x - draggingStartInRoot.x
+        val dragRot = if (reduceMotion) 0f else (dx * 0.04f).coerceIn(-12f, 12f)
         ConsumableItemOverlayFace(
             item = draggingItem,
             hasTargetHit = hasTargetHit,
             elevationDp = 10.dp,
             modifier = Modifier
                 .zIndex(52f)
-                .size(width = 38.dp, height = 50.dp)
+                .size(width = 38.dp, height = 48.dp)
                 .graphicsLayer {
                     translationX = localPos.x - halfW
                     translationY = localPos.y - halfH
-                    val s = if (hasTargetHit) 1.30f else 1.20f
+                    rotationZ = dragRot
+                    val s = dragScale.value
                     scaleX = s
                     scaleY = s
+                    cameraDistance = 12f * density.density
                 }
         )
     }
 
     if (returningItem != null) {
-        val pAnim = remember(returningTick) { Animatable(0f) }
+        val retX = remember(returningTick) { Animatable(returningStart.x) }
+        val retY = remember(returningTick) { Animatable(returningStart.y) }
+        val retScale = remember(returningTick) { Animatable(if (reduceMotion) 1f else 1.08f) }
+        val retRot = remember(returningTick) { Animatable(if (reduceMotion) 0f else returningStartRot) }
         LaunchedEffect(returningTick) {
-            pAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = if (fastMode) 130 else 200,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                )
-            )
+            if (reduceMotion) {
+                onReturnFinished()
+                return@LaunchedEffect
+            }
+            val stiff = if (fastMode) 900f else 520f
+            val posSpec = spring<Float>(dampingRatio = 0.76f, stiffness = stiff, visibilityThreshold = 0.5f)
+            val scaleSpec = spring<Float>(dampingRatio = 0.76f, stiffness = stiff, visibilityThreshold = 0.004f)
+            val rotSpec = spring<Float>(dampingRatio = 0.76f, stiffness = stiff, visibilityThreshold = 0.15f)
+            val jx = launch { retX.animateTo(returningEnd.x, posSpec) }
+            val jy = launch { retY.animateTo(returningEnd.y, posSpec) }
+            val js = launch { retScale.animateTo(1f, scaleSpec) }
+            val jr = launch { retRot.animateTo(0f, rotSpec) }
+            jx.join()
+            jy.join()
+            js.join()
+            jr.join()
             onReturnFinished()
         }
-        val p = pAnim.value
-        val curRoot = Offset(
-            returningStart.x + (returningEnd.x - returningStart.x) * p,
-            returningStart.y + (returningEnd.y - returningStart.y) * p
-        )
-        val localPos = curRoot - tableOriginInRoot
+        val localPos = Offset(retX.value, retY.value) - tableOriginInRoot
+        val elevFrac = ((retScale.value - 1f) / 0.08f).coerceIn(0f, 1f)
         ConsumableItemOverlayFace(
             item = returningItem,
             hasTargetHit = false,
-            elevationDp = (10f * (1f - p)).dp,
+            elevationDp = (2f + 8f * elevFrac).dp,
             modifier = Modifier
                 .zIndex(51f)
-                .size(width = 38.dp, height = 50.dp)
+                .size(width = 38.dp, height = 48.dp)
                 .graphicsLayer {
                     translationX = localPos.x - halfW
                     translationY = localPos.y - halfH
-                    val s = 1.20f - 0.20f * p
-                    scaleX = s
-                    scaleY = s
+                    rotationZ = retRot.value
+                    scaleX = retScale.value
+                    scaleY = retScale.value
+                    cameraDistance = 12f * density.density
                 }
         )
     }
@@ -1072,11 +1097,9 @@ internal fun SolitaireMysteryDrawCardSlot(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (canDraw) Color(0xFFFACC15) else Color(0xFFFACC15).copy(alpha = 0.34f))
+            SolitaireCoinIcon(
+                size = 11.dp,
+                alpha = if (canDraw) 1f else 0.34f
             )
             Text(
                 text = "$cost",

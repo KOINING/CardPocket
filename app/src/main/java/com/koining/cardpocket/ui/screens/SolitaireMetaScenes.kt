@@ -138,51 +138,65 @@ internal fun SolitaireSolidexScene(
         }
     }
     val pct = (discovered.size * 100 / allPerks.size.coerceAtLeast(1))
-    val pageSize = 12
+    val pageSize = 16
     val totalPages = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
     var currentPage by remember(selectedCat, selectedUnlockFilter, discovered.size) { mutableStateOf(0) }
     if (currentPage >= totalPages) currentPage = (totalPages - 1).coerceAtLeast(0)
-    val pagePerks = remember(filtered, currentPage) {
-        val from = (currentPage * pageSize).coerceAtMost(filtered.size)
-        val to = (from + pageSize).coerceAtMost(filtered.size)
-        filtered.subList(from, to)
-    }
-    val gridScroll = rememberScrollState()
-    val scrollFraction by remember {
-        derivedStateOf { (gridScroll.value / 72f).coerceIn(0f, 1f) }
-    }
-    ProgressiveBlurTopContainer(
-        blurStrength = scrollFraction,
-        scrollSignal = { gridScroll.value },
-        tintColor = feltTopColor,
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .stableStatusBarsPadding()
-                    .padding(top = 8.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .stableStatusBarsPadding()
+            .navigationBarsPadding()
+            .padding(top = 10.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Header bar (unified dark translucent style matching SolitaireCollectionScene)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LobbyIconPill(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    desc = "返回",
+                    onClick = onBack
+                )
+                Text("技能图鉴", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .clip(CircleShape)
+                        .background(if (previewAll) SolitaireGlowYellow.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.26f))
+                        .border(
+                            width = 1.dp,
+                            color = if (previewAll) SolitaireGlowYellow else Color.White.copy(alpha = 0.18f),
+                            shape = CircleShape
+                        )
+                        .clickable { previewAll = !previewAll }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LobbyIconPill(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        desc = "返回",
-                        onClick = onBack
+                    Text(
+                        text = if (previewAll) "已翻开" else "全部翻转",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (previewAll) SolitaireGlowYellow else Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        softWrap = false
                     )
-                    Text("技能图鉴", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
                 }
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.28f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -193,375 +207,334 @@ internal fun SolitaireSolidexScene(
                     )
                 }
             }
+        }
 
-            // Storybook-style overall collection completion progress bar
+        // Collection completion progress bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.28f))
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(6.dp)
+                    .fillMaxWidth((discovered.size.toFloat() / allPerks.size.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.25f))
-            ) {
+                    .background(SolitaireGlowYellow)
+            )
+        }
+
+        // Category pills (dark translucent glass style, gold active state)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(modifier = Modifier.width(9.dp))
+            categories.forEach { cat ->
+                val active = selectedCat == cat
+                val (got, total) = catCounts[cat] ?: (0 to 0)
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth((discovered.size.toFloat() / allPerks.size.coerceAtLeast(1)).coerceIn(0f, 1f))
-                        .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(SolitaireGlowYellow)
-                )
+                        .background(if (active) SolitaireGlowYellow else Color.Black.copy(alpha = 0.26f))
+                        .border(
+                            width = 1.dp,
+                            color = if (active) Color.Transparent else Color.White.copy(alpha = 0.16f),
+                            shape = CircleShape
+                        )
+                        .clickable { selectedCat = cat }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "$cat $got/$total",
+                        fontSize = 11.5.sp,
+                        fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = if (active) Color(0xFF141824) else Color.White.copy(alpha = 0.88f)
+                    )
+                }
             }
+            Spacer(modifier = Modifier.width(9.dp))
+        }
 
-            // Category pills with live progress counts
+        // Pure unlock status filter row (left) + optional clear-new action (right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(modifier = Modifier.width(9.dp))
-                categories.forEach { cat ->
-                    val active = selectedCat == cat
-                    val (got, total) = catCounts[cat] ?: (0 to 0)
+                unlockFilters.forEach { filter ->
+                    val active = selectedUnlockFilter == filter
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.86f))
+                            .background(if (active) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.22f))
                             .border(
-                                width = 0.8.dp,
-                                color = if (active) Color.Transparent else Color.Black.copy(alpha = 0.08f),
+                                width = 1.dp,
+                                color = if (active) SolitaireGlowYellow.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.14f),
                                 shape = CircleShape
                             )
-                            .clickable { selectedCat = cat }
+                            .clickable { selectedUnlockFilter = filter }
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = "$cat $got/$total",
+                            text = filter,
                             fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(9.dp))
-            }
-
-            // Unlock status quick filter row + flip-all preview toggle for art testing
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    unlockFilters.forEach { filter ->
-                        val active = selectedUnlockFilter == filter
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) SolitaireDialogInkDark else Color.White.copy(alpha = 0.84f))
-                                .clickable { selectedUnlockFilter = filter }
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = filter,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (active) SolitaireGlowYellow else SolitaireDialogInkDark,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (previewAll) SolitaireDialogInkDark else Color.White.copy(alpha = 0.78f))
-                        .border(
-                            width = 0.9.dp,
-                            color = if (previewAll) SolitaireGlowYellow else Color.Black.copy(alpha = 0.10f),
-                            shape = CircleShape
-                        )
-                        .clickable { previewAll = !previewAll }
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (previewAll) "已翻转预览" else "全部翻转",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (previewAll) SolitaireGlowYellow else SolitaireDialogInkDark,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                if (recentlyDiscovered.isNotEmpty() && onClearAllNew != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFFDC2626))
-                            .clickable(onClick = onClearAllNew)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "全部已读",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.82f),
                             maxLines = 1,
                             softWrap = false
                         )
                     }
                 }
             }
+            if (recentlyDiscovered.isNotEmpty() && onClearAllNew != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFFDC2626))
+                        .clickable(onClick = onClearAllNew)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "全部已读",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
-    ) {
-        Column(
+
+        // Open borderless 4x4 card showcase directly on the tabletop theme
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(gridScroll)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 16.dp)
         ) {
-            Spacer(
-                modifier = Modifier
-                    .stableStatusBarsPadding()
-                    .height(128.dp)
-            )
-            // Open storybook spread container with center spine crease & gilded edges
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = 10.dp,
-                        shape = RoundedCornerShape(18.dp),
-                        ambientColor = Color(0xFF3E2C1A).copy(alpha = 0.22f),
-                        spotColor = Color(0xFF3E2C1A).copy(alpha = 0.28f)
-                    )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFFFCFAF2))
-                    .border(2.dp, Color(0xFFD6C3A0), RoundedCornerShape(18.dp))
-            ) {
-                AnimatedContent(
-                    targetState = Triple(selectedCat, selectedUnlockFilter, currentPage),
-                    transitionSpec = {
-                        if (reduceMotion) {
-                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                        } else {
-                            val sameFilter = targetState.first == initialState.first && targetState.second == initialState.second
-                            val forward = if (sameFilter) targetState.third >= initialState.third else true
-                            val inSlide = slideInHorizontally(
-                                animationSpec = tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                            ) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(220))
-                            val outSlide = slideOutHorizontally(
-                                animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                            ) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(180))
-                            (inSlide togetherWith outSlide) using androidx.compose.animation.SizeTransform(clip = true)
-                        }
-                    },
-                    label = "solidex_page_flip"
-                ) { (animCat, animUnlockFilter, animPage) ->
-                    // Snapshot cards from AnimatedContent's targetState so exiting page never flashes the new page
-                    val animFiltered = remember(animCat, animUnlockFilter, discovered) {
-                        allPerks.filter { perk ->
-                            val catOk = animCat == "全部" || perk.category == animCat
-                            val unlockOk = when (animUnlockFilter) {
-                                "已解锁" -> perk in discovered
-                                "未发现" -> perk !in discovered
-                                else -> true
-                            }
-                            catOk && unlockOk
-                        }
+            AnimatedContent(
+                targetState = Triple(selectedCat, selectedUnlockFilter, currentPage),
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        val sameFilter = targetState.first == initialState.first && targetState.second == initialState.second
+                        val forward = if (sameFilter) targetState.third >= initialState.third else true
+                        val inSlide = slideInHorizontally(
+                            animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        ) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(200))
+                        val outSlide = slideOutHorizontally(
+                            animationSpec = tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        ) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(160))
+                        (inSlide togetherWith outSlide) using androidx.compose.animation.SizeTransform(clip = true)
                     }
-                    val animPagePerks = remember(animFiltered, animPage) {
-                        val from = (animPage * pageSize).coerceAtMost(animFiltered.size)
-                        val to = (from + pageSize).coerceAtMost(animFiltered.size)
-                        animFiltered.subList(from, to)
+                },
+                modifier = Modifier.fillMaxSize(),
+                label = "solidex_page_flip"
+            ) { (animCat, animUnlockFilter, animPage) ->
+                val animFiltered = remember(animCat, animUnlockFilter, discovered) {
+                    allPerks.filter { perk ->
+                        val catOk = animCat == "全部" || perk.category == animCat
+                        val unlockOk = when (animUnlockFilter) {
+                            "已解锁" -> perk in discovered
+                            "未发现" -> perk !in discovered
+                            else -> true
+                        }
+                        catOk && unlockOk
                     }
+                }
+                val animPagePerks = remember(animFiltered, animPage) {
+                    val from = (animPage * pageSize).coerceAtMost(animFiltered.size)
+                    val to = (from + pageSize).coerceAtMost(animFiltered.size)
+                    animFiltered.subList(from, to)
+                }
+                if (animPagePerks.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (animUnlockFilter == "已解锁") "该分类暂无已解锁技能卡" else "该分类已全部解锁！",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                } else {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (animPagePerks.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 64.dp),
-                                contentAlignment = Alignment.Center
+                        animPagePerks.chunked(4).forEach { rowPerks ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = if (animUnlockFilter == "已解锁") "该分类暂无已解锁技能卡" else "该分类已全部解锁！",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SolitaireDialogMutedInk
-                                )
-                            }
-                        } else {
-                            animPagePerks.chunked(4).forEach { rowPerks ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowPerks.forEach { perk ->
-                                        val unlocked = previewAll || (perk in discovered)
-                                        val isNewlyFound = perk in recentlyDiscovered
-                                        val newGlowAlpha = if (isNewlyFound && !reduceMotion) {
-                                            val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "solidex_new_${perk.name}")
-                                            inf.animateFloat(
-                                                initialValue = 0.42f,
-                                                targetValue = 1f,
-                                                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                                    animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
-                                                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                                                ),
-                                                label = "solidex_new_alpha_${perk.name}"
-                                            ).value
-                                        } else if (isNewlyFound) 0.85f else 0f
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(0.72f)
-                                                .then(
-                                                    if (isNewlyFound) {
-                                                        Modifier
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .border(1.8.dp, SolitaireGlowYellow.copy(alpha = newGlowAlpha), RoundedCornerShape(10.dp))
-                                                    } else Modifier
-                                                )
-                                                .clickable { onInspectPerk(perk) }
-                                        ) {
-                                            SolitairePerkArtCard(
-                                                perk = perk,
-                                                unlocked = unlocked,
-                                                showLabel = true,
-                                                cornerRadius = 10.dp,
-                                                modifier = Modifier.fillMaxSize()
+                                rowPerks.forEach { perk ->
+                                    val unlocked = previewAll || (perk in discovered)
+                                    val isNewlyFound = perk in recentlyDiscovered
+                                    val newGlowAlpha = if (isNewlyFound && !reduceMotion) {
+                                        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "solidex_new_${perk.name}")
+                                        inf.animateFloat(
+                                            initialValue = 0.42f,
+                                            targetValue = 1f,
+                                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                                animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+                                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                                            ),
+                                            label = "solidex_new_alpha_${perk.name}"
+                                        ).value
+                                    } else if (isNewlyFound) 0.85f else 0f
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(0.72f)
+                                            .then(
+                                                if (isNewlyFound) {
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .border(1.8.dp, SolitaireGlowYellow.copy(alpha = newGlowAlpha), RoundedCornerShape(10.dp))
+                                                } else Modifier
                                             )
-                                            if (isNewlyFound) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(top = 3.dp, end = 3.dp)
-                                                        .graphicsLayer { alpha = newGlowAlpha }
-                                                        .clip(CircleShape)
-                                                        .background(Color(0xFFEF3455))
-                                                        .border(0.8.dp, SolitaireGlowYellow, CircleShape)
-                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "NEW",
-                                                        fontSize = 6.5.sp,
-                                                        fontWeight = FontWeight.Black,
-                                                        color = Color.White
-                                                    )
-                                                }
+                                            .clickable { onInspectPerk(perk) }
+                                    ) {
+                                        SolitairePerkArtCard(
+                                            perk = perk,
+                                            unlocked = unlocked,
+                                            showLabel = true,
+                                            cornerRadius = 10.dp,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        if (isNewlyFound) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(top = 3.dp, end = 3.dp)
+                                                    .graphicsLayer { alpha = newGlowAlpha }
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFEF3455))
+                                                    .border(0.8.dp, SolitaireGlowYellow, CircleShape)
+                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = "NEW",
+                                                    fontSize = 6.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = Color.White
+                                                )
                                             }
                                         }
                                     }
-                                    repeat(4 - rowPerks.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                                }
+                                repeat(4 - rowPerks.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
                     }
                 }
             }
+        }
 
-            // Storybook page-flip controls & page indicator dots
-            if (totalPages > 1) {
-                Row(
+        // Bottom-pinned pagination controls
+        if (totalPages > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val hasPrev = currentPage > 0
+                val hasNext = currentPage < totalPages - 1
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(if (hasPrev) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.05f))
+                        .border(
+                            width = 1.dp,
+                            color = if (hasPrev) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = hasPrev) { currentPage-- }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "‹ 上一页",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasPrev) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.34f)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val hasPrev = currentPage > 0
-                    val hasNext = currentPage < totalPages - 1
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (hasPrev) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
-                            .border(
-                                width = 0.8.dp,
-                                color = if (hasPrev) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
-                                shape = CircleShape
-                            )
-                            .clickable(enabled = hasPrev) { currentPage-- }
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = "‹ 上一页",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hasPrev) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.35f)
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (totalPages <= 9) {
-                            repeat(totalPages) { idx ->
-                                val active = idx == currentPage
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = if (active) 16.dp else 6.dp, height = 6.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (active) SolitaireDialogInkDark else Color(0xFFBFA880).copy(alpha = 0.55f)
-                                        )
-                                        .clickable { currentPage = idx }
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = "第 ${currentPage + 1} / $totalPages 页",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                    if (totalPages <= 7) {
+                        repeat(totalPages) { idx ->
+                            val active = idx == currentPage
+                            Box(
+                                modifier = Modifier
+                                    .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.28f)
+                                    )
+                                    .clickable { currentPage = idx }
                             )
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (hasNext) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
-                            .border(
-                                width = 0.8.dp,
-                                color = if (hasNext) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
-                                shape = CircleShape
-                            )
-                            .clickable(enabled = hasNext) { currentPage++ }
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
+                    } else {
                         Text(
-                            text = "下一页 ›",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hasNext) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.35f)
+                            text = "第 ${currentPage + 1} / $totalPages 页",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
                         )
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(if (hasNext) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.05f))
+                        .border(
+                            width = 1.dp,
+                            color = if (hasNext) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = hasNext) { currentPage++ }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "下一页 ›",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasNext) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.34f)
+                    )
+                }
             }
-
-            Spacer(
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .height(20.dp)
-            )
         }
     }
 }
@@ -1028,10 +1001,10 @@ internal fun SolitaireAchievementsScene(
                                     .weight(1f)
                                     .heightIn(min = 162.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (unlocked) SolitaireDialogPaperSurface else Color.Black.copy(alpha = 0.24f))
+                                    .background(if (unlocked) Color(0xD81B222A) else Color.Black.copy(alpha = 0.24f))
                                     .border(
                                         width = if (unlocked) 1.3.dp else 0.8.dp,
-                                        color = if (unlocked) SolitaireGlowYellow else Color.White.copy(alpha = 0.14f),
+                                        color = if (unlocked) SolitaireGlowYellow.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(16.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1047,7 +1020,12 @@ internal fun SolitaireAchievementsScene(
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.14f)),
+                                            .background(if (unlocked) SolitaireGlowYellow.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.12f))
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (unlocked) SolitaireGlowYellow.copy(alpha = 0.55f) else Color.Transparent,
+                                                shape = CircleShape
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (unlocked) {
@@ -1065,14 +1043,14 @@ internal fun SolitaireAchievementsScene(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .clip(CircleShape)
-                                            .background(if (unlocked) Color(0xFFE7DFCF) else Color.White.copy(alpha = 0.12f))
+                                            .background(if (unlocked) SolitaireGlowYellow.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.12f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = ach.category,
                                             fontSize = 8.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.65f)
+                                            color = if (unlocked) SolitaireGlowYellow else Color.White.copy(alpha = 0.65f)
                                         )
                                     }
                                 }
@@ -1086,7 +1064,7 @@ internal fun SolitaireAchievementsScene(
                                         text = ach.title,
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (unlocked) SolitaireDialogInkDark else Color.White.copy(alpha = 0.88f),
+                                        color = if (unlocked) Color.White else Color.White.copy(alpha = 0.84f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1094,7 +1072,7 @@ internal fun SolitaireAchievementsScene(
                                         text = ach.desc,
                                         fontSize = 10.sp,
                                         lineHeight = 13.sp,
-                                        color = if (unlocked) SolitaireDialogMutedInk else Color.White.copy(alpha = 0.60f),
+                                        color = if (unlocked) Color.White.copy(alpha = 0.74f) else Color.White.copy(alpha = 0.56f),
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -1155,21 +1133,21 @@ internal fun SolitaireAchievementsScene(
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(if (unlocked) Color(0xFF047857).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.10f))
+                                            .background(if (unlocked) Color(0xFF10B981).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
                                             .padding(horizontal = 7.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = if (unlocked) "已达成" else "未解锁",
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (unlocked) Color(0xFF047857) else Color.White.copy(alpha = 0.56f)
+                                            color = if (unlocked) Color(0xFF6EE7B7) else Color.White.copy(alpha = 0.56f)
                                         )
                                     }
                                     Text(
                                         text = "+$reward XP",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (unlocked) SolitaireDialogInkDark.copy(alpha = 0.68f) else SolitaireGlowYellow.copy(alpha = 0.82f)
+                                        color = if (unlocked) SolitaireGlowYellow else SolitaireGlowYellow.copy(alpha = 0.72f)
                                     )
                                 }
                             }
@@ -1232,7 +1210,7 @@ internal fun SolitaireGlossaryDialog(
         Triple("魔术图腾", Color(0xFF9333EA), "衍生图腾：结算该牌 +8 底分，并有 30% 概率往左下角道具栏塞 1 张随机道具。"),
         Triple("复制图腾", Color(0xFF0D9488), "衍生图腾：结算该牌 +10 底分；若为本列长链终点，额外复制 1 张背面且无图腾的同点数牌进牌库。"),
         Triple("幸运图腾", Color(0xFFE11D48), "衍生图腾：结算该牌 +6 底分，并有 35% 概率额外 +3 金币且永久强化本局所有同点数牌 +4 底分。"),
-        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行右侧的黄金暂存位，默认 1 格。可拖入或点击暂存单张顶牌，随时取回破局。"),
+        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行的黄金暂存位（默认 0 格，可通过特定初始牌组、技能卡或王冠祝福解锁，最多 3 格）。可拖入或点击暂存单张顶牌，随时取回破局。"),
         Triple("爆分（×N）", Color(0xFFD97706), "本关累计或预览得分达到目标分数的 2 倍及以上时在进度条右侧出现的视觉提示，×N 为达到目标分的整数倍（纯爽感反馈，无额外金币奖励）。"),
         Triple("百搭牌（「百」）", Color(0xFF059669), "经百搭改造并带翡翠绿边框的牌：可叠放在任意牌或空列上，也可承接任意牌，轻松衔接长链。"),
         Triple("改色牌（「换」）", Color(0xFFEC4899), "经「反转红黑」改造后带「换」角标的牌：红黑接龙属性永久反转，但保留原本花色判定。"),
@@ -1241,8 +1219,8 @@ internal fun SolitaireGlossaryDialog(
         Triple("完整接龙与全盘完美", Color(0xFFD97706), "单叠链长达到 13 张触发「完整接龙 ×1.5」（多条叠加赏金币）；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美 ×1.25 与 +3 金币」。"),
         Triple("点数强化卡", Color(0xFF0F766E), "商店专属永久成长货位，购买后永久提升指定点数牌的底分或计分倍率，持续整局生效。"),
         Triple("焚毁删牌", Color(0xFFDC2626), "消耗道具将选中牌永久移出本局牌库，精简卡组以提高核心牌上手率（牌库不少于 6 张时可用）。"),
-        Triple("皇冠赐福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如扩容暂存/弃置格、商店刷新减价等）。"),
-        Triple("商店盲包", Color(0xFF6366F1), "商店可购买 3 选 1 技能盲包或道具盲包，放弃领取可返还部分金币。"),
+        Triple("王冠祝福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如解锁或扩容暂存/弃置格、商店刷新减价等）。"),
+        Triple("盲盒卡包", Color(0xFF6366F1), "商店可购买 3 选 1 盲盒卡包，放弃领取可返还部分金币。"),
         Triple("皇家经验（XP）", Color(0xFFB45309), "每局结算与每日目标累计的局外经验值，自动提升「皇家等级」（Lv.1–10），用于解锁流派卡组与段位称号，不破坏单局公平开局数值。")
     )
     SolitaireFullScreenOverlay(
@@ -1452,7 +1430,7 @@ internal fun SolitaireDeckViewerDialog(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = "⚒ 永久锻造底分：$forgedSummary",
+                    text = "▲ 永久锻造底分：$forgedSummary",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = SolitaireGlowYellow

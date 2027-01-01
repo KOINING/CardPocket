@@ -304,14 +304,7 @@ internal fun SolitaireRoguelikeScreen(
     var fastMode by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_FAST_MODE, false)) }
     var vfxEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_VFX_ENABLED, true)) }
     var reducedVfx by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_REDUCED_VFX, false)) }
-    var compactLargeUnits by remember {
-        mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_COMPACT_UNITS, false)).also {
-            SolitaireRoguelikeEngine.useCompactLargeUnits = it.value
-        }
-    }
-    var antiMisclickSubmit by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_ANTI_MISCLICK, true)) }
     var instantSkipEval by remember { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_INSTANT_SKIP_EVAL, false)) }
-    var showMisclickSubmitConfirm by remember { mutableStateOf(false) }
     var tableTheme by remember {
         val savedName = prefs.getString(KEY_SOLITAIRE_TABLE_THEME, SolitaireTableTheme.AUTO.name)
         val parsed = SolitaireTableTheme.entries.firstOrNull { it.name == savedName } ?: SolitaireTableTheme.AUTO
@@ -663,7 +656,6 @@ internal fun SolitaireRoguelikeScreen(
             }
             showScoreDetail -> showScoreDetail = false
             showStageInfo -> showStageInfo = false
-            showMisclickSubmitConfirm -> showMisclickSubmitConfirm = false
             showRedrawConfirm -> showRedrawConfirm = false
             showMusicDialog -> showMusicDialog = false
             showThemeDialog -> showThemeDialog = false
@@ -696,11 +688,9 @@ internal fun SolitaireRoguelikeScreen(
             AnimatedContent(
                 targetState = route,
                 transitionSpec = {
-                    val inDur = if (fastMode) 130 else 280
-                    val scaleDur = if (fastMode) 140 else 300
-                    val outDur = if (fastMode) 100 else 200
-                    (fadeIn(animationSpec = tween(inDur)) + scaleIn(initialScale = 0.975f, animationSpec = tween(scaleDur)))
-                        .togetherWith(fadeOut(animationSpec = tween(outDur)))
+                    val dur = if (fastMode) 120 else 230
+                    (fadeIn(tween(dur)) + slideInVertically(tween(dur)) { it / 28 }) togetherWith
+                        (fadeOut(tween((dur * 0.72f).toInt())) + slideOutVertically(tween((dur * 0.72f).toInt())) { -it / 42 })
                 },
                 label = "solitaire_route"
             ) { current ->
@@ -1070,7 +1060,7 @@ internal fun SolitaireRoguelikeScreen(
                                     item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> "当前没有可重洗的废牌"
                                     item in SolitaireRoguelikeEngine.SWITCHER_TYPES &&
                                         !SolitaireRoguelikeEngine.canUseSwitcher(run, item) ->
-                                        "金币不足，「${item.shortTitle}」需 🪙${SolitaireRoguelikeEngine.switcherCoinCost(run, item)}"
+                                        "金币不足，「${item.shortTitle}」需 ${SolitaireRoguelikeEngine.switcherCoinCost(run, item)} 金币"
                                     item == SolitaireRoguelikeEngine.PowerItemType.BURN_CARD &&
                                         run.masterDeck.isNotEmpty() && run.masterDeck.size <= 6 ->
                                         "牌库至少需保留 6 张牌，无法继续焚毁"
@@ -1151,16 +1141,6 @@ internal fun SolitaireRoguelikeScreen(
                             val (preview, scoreTrace) = SolitaireRoguelikeEngine.evaluateScoreWithTrace(run)
                             val canSubmit = preview.totalScore > 0.0
                             if (canSubmit) {
-                                val remainingTarget = (run.targetScore - run.currentScore).coerceAtLeast(0.0)
-                                if (antiMisclickSubmit &&
-                                    !showMisclickSubmitConfirm &&
-                                    undoStack.isEmpty() &&
-                                    preview.totalScore < remainingTarget &&
-                                    SolitaireRoguelikeEngine.findHintMove(run) != null
-                                ) {
-                                    showMisclickSubmitConfirm = true
-                                    return@SolitaireTableScene
-                                }
                                 markGuideDone(SolitaireGuideStep.SUBMIT)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 val preChains = SolitaireRoguelikeEngine.extractScoringChains(run)
@@ -1186,7 +1166,8 @@ internal fun SolitaireRoguelikeScreen(
                                         steps = evalSteps,
                                         finalBaseChips = breakdown.baseChips,
                                         finalBonusMult = breakdown.bonusMult,
-                                        finalTotalScore = breakdown.totalScore
+                                        finalTotalScore = breakdown.totalScore,
+                                        scoreBeforeEval = run.currentScore
                                     )
                                 }
                                 val stepLabels = listOf(
@@ -1208,7 +1189,9 @@ internal fun SolitaireRoguelikeScreen(
                                     val bonus = claimedGoals.sumOf { it.rewardCoins }
                                     achievementToastText = "今日目标达成：${claimedGoals.first().title} (+$bonus XP)"
                                 }
-                                scoringBanner = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)} 分！"
+                                if (instantSkipEval) {
+                                    scoringBanner = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)} 分！"
+                                }
                                 sfxPlayer.play(SolitaireSfx.SCORE)
                                 val targetRoute = when (nextRun.phase) {
                                     SolitaireRoguelikeEngine.Phase.SHOP ->
@@ -1478,6 +1461,7 @@ internal fun SolitaireRoguelikeScreen(
                         onReroll = {
                             SolitaireRoguelikeEngine.rerollShop(run)?.let { rerolled ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sfxPlayer.play(SolitaireSfx.SHUFFLE)
                                 run = rerolled
                                 persistRun(rerolled)
                             }
@@ -1538,6 +1522,7 @@ internal fun SolitaireRoguelikeScreen(
                             }
                         },
                         onSkipStage = {
+                            val skipBonus = SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage)
                             SolitaireRoguelikeEngine.skipToNextStage(run)?.let { skipped ->
                                 sfxPlayer.play(SolitaireSfx.BUY)
                                 undoStack = emptyList()
@@ -1556,7 +1541,7 @@ internal fun SolitaireRoguelikeScreen(
                                         achievementToastText = "今日目标达成：${claimedGoals.first().title} (+$bonus XP)"
                                     }
                                 }
-                                scoringBanner = "已跳过普通关 +4 金币！"
+                                scoringBanner = "已跳过普通关 +$skipBonus 金币！"
                                 route = SolitaireRoute.TABLE
                             }
                         },
@@ -1816,34 +1801,60 @@ internal fun SolitaireRoguelikeScreen(
                 }
             }
 
-            // Floating toast pill (warm cream solitaire(ish) style)
+            // Floating toast pill (unified dark translucent glass style)
             scoringBanner?.let { banner ->
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .safeDrawingPadding()
                         .padding(top = 64.dp)
-                        .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.24f))
+                        .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.34f), spotColor = Color.Black.copy(alpha = 0.40f))
                         .clip(CircleShape)
-                        .background(Color(0xF7FAF6EE))
-                        .border(1.dp, Color.White.copy(alpha = 0.90f), CircleShape)
+                        .background(Color(0xE614171F))
+                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.45f), CircleShape)
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = banner,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = SolitaireInkDark,
+                        color = Color.White,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
             }
 
-            // Pause menu overlay (true full-screen edge-to-edge scrim)
-            if (showPauseMenu) {
+            // Pause menu overlay (unified dark bottom sheet)
+            AnimatedVisibility(
+                visible = showPauseMenu,
+                enter = fadeIn(tween(170)),
+                exit = fadeOut(tween(140)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(110f)
+            ) {
                 SolitairePauseMenuOverlay(
                     fastMode = fastMode,
+                    instantSkipEval = instantSkipEval,
+                    onSelectScoringPace = { fast, skip ->
+                        fastMode = fast
+                        instantSkipEval = skip
+                        prefs.edit()
+                            .putBoolean(KEY_SOLITAIRE_FAST_MODE, fast)
+                            .putBoolean(KEY_SOLITAIRE_INSTANT_SKIP_EVAL, skip)
+                            .apply()
+                    },
+                    vfxEnabled = vfxEnabled,
+                    reducedVfx = reducedVfx,
+                    onSelectVisualMotion = { vfx, reduced ->
+                        vfxEnabled = vfx
+                        reducedVfx = reduced
+                        prefs.edit()
+                            .putBoolean(KEY_SOLITAIRE_VFX_ENABLED, vfx)
+                            .putBoolean(KEY_SOLITAIRE_REDUCED_VFX, reduced)
+                            .apply()
+                    },
                     onResume = { showPauseMenu = false },
                     onOpenTheme = {
                         showPauseMenu = false
@@ -1853,43 +1864,9 @@ internal fun SolitaireRoguelikeScreen(
                         showPauseMenu = false
                         showMusicDialog = true
                     },
-                    onToggleFast = {
-                        fastMode = !fastMode
-                        prefs.edit().putBoolean(KEY_SOLITAIRE_FAST_MODE, fastMode).apply()
-                    },
-                    vfxEnabled = vfxEnabled,
-                    onToggleVfxEnabled = {
-                        vfxEnabled = !vfxEnabled
-                        prefs.edit().putBoolean(KEY_SOLITAIRE_VFX_ENABLED, vfxEnabled).apply()
-                    },
-                    reducedVfx = reducedVfx,
-                    onToggleReducedVfx = {
-                        reducedVfx = !reducedVfx
-                        prefs.edit().putBoolean(KEY_SOLITAIRE_REDUCED_VFX, reducedVfx).apply()
-                    },
-                    compactLargeUnits = compactLargeUnits,
-                    onToggleCompactLargeUnits = {
-                        compactLargeUnits = !compactLargeUnits
-                        SolitaireRoguelikeEngine.useCompactLargeUnits = compactLargeUnits
-                        prefs.edit().putBoolean(KEY_SOLITAIRE_COMPACT_UNITS, compactLargeUnits).apply()
-                    },
-                    antiMisclickSubmit = antiMisclickSubmit,
-                    onToggleAntiMisclickSubmit = {
-                        antiMisclickSubmit = !antiMisclickSubmit
-                        prefs.edit().putBoolean(KEY_SOLITAIRE_ANTI_MISCLICK, antiMisclickSubmit).apply()
-                    },
-                    instantSkipEval = instantSkipEval,
-                    onToggleInstantSkipEval = {
-                        instantSkipEval = !instantSkipEval
-                        prefs.edit().putBoolean(KEY_SOLITAIRE_INSTANT_SKIP_EVAL, instantSkipEval).apply()
-                    },
                     onOpenRules = {
                         showPauseMenu = false
                         showRules = true
-                    },
-                    onOpenGlossary = {
-                        showPauseMenu = false
-                        showGlossary = true
                     },
                     onResetGuides = {
                         resetGuides()
@@ -2307,25 +2284,28 @@ internal fun SolitaireRoguelikeScreen(
             }
         }
     }
-    }
 
-    // Appearance picker sheet (solitaire(ish)-inspired Customise overlay with live tabletop + card preview)
-    if (showThemeDialog) {
+    // Appearance picker sheet (in-window bottom sheet matching Lobby Settings sheet, full edge-to-edge)
+    AnimatedVisibility(
+        visible = showThemeDialog,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(150)),
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(120f)
+    ) {
         val previewColors = tableTheme.resolveForStage(run.stage)
-        Dialog(
-            onDismissRequest = { showThemeDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+        BackHandler { showThemeDialog = false }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.56f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { showThemeDialog = false },
+            contentAlignment = Alignment.BottomCenter
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showThemeDialog = false },
-                contentAlignment = Alignment.BottomCenter
-            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2465,11 +2445,17 @@ internal fun SolitaireRoguelikeScreen(
                     }
                 }
             }
-        }
     }
 
-    // Music picker full-screen dark overlay (Solitaire(ish) cardless style)
-    if (showMusicDialog) {
+    // Audio picker sheet (unified dark bottom sheet matching Lobby Settings / Theme / Pause Menu)
+    AnimatedVisibility(
+        visible = showMusicDialog,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(150)),
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(120f)
+    ) {
         var lastActiveTrack by remember {
             mutableStateOf(
                 if (bgmTrack != SolitaireBgmTrack.OFF) bgmTrack else SolitaireBgmTrack.JAZZ_LOUNGE
@@ -2487,69 +2473,117 @@ internal fun SolitaireRoguelikeScreen(
             animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
             label = "mute_dot_offset"
         )
-        SolitaireFullScreenOverlay(
-            title = "音频设置",
-            subtitle = "背景音乐与牌桌操作音效",
-            onDismiss = { showMusicDialog = false },
-            headerTrailing = {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (isMuted) SolitaireGlowYellow.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.12f))
-                        .border(
-                            1.dp,
-                            if (isMuted) SolitaireGlowYellow.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
-                            CircleShape
-                        )
-                        .clickable {
-                            if (isMuted) {
-                                bgmTrack = lastActiveTrack
-                                prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, lastActiveTrack.name).apply()
-                            } else {
-                                lastActiveTrack = bgmTrack
-                                bgmTrack = SolitaireBgmTrack.OFF
-                                prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, SolitaireBgmTrack.OFF.name).apply()
-                            }
-                        }
-                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        text = "静音",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isMuted) SolitaireGlowYellow else Color.White.copy(alpha = 0.90f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(30.dp)
-                            .height(16.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f))
-                            .padding(2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = dotOffset)
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(if (isMuted) SolitaireGlowYellow else Color.White.copy(alpha = 0.85f))
-                        )
-                    }
-                }
-            },
-            bottomBar = {
-                SolitaireOverlayPillButton(text = "完成", primary = true, onClick = { showMusicDialog = false })
-            }
+        BackHandler { showMusicDialog = false }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.56f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { showMusicDialog = false },
+            contentAlignment = Alignment.BottomCenter
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(Color(0xFF171A21))
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.24f))
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "音频设置",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "背景音乐与牌桌操作音效",
+                            fontSize = 11.5.sp,
+                            color = Color.White.copy(alpha = 0.60f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (isMuted) SolitaireGlowYellow.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.12f))
+                            .border(
+                                1.dp,
+                                if (isMuted) SolitaireGlowYellow.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
+                                CircleShape
+                            )
+                            .clickable {
+                                if (isMuted) {
+                                    bgmTrack = lastActiveTrack
+                                    prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, lastActiveTrack.name).apply()
+                                } else {
+                                    lastActiveTrack = bgmTrack
+                                    bgmTrack = SolitaireBgmTrack.OFF
+                                    prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, SolitaireBgmTrack.OFF.name).apply()
+                                }
+                            }
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            text = "静音",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isMuted) SolitaireGlowYellow else Color.White.copy(alpha = 0.90f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(30.dp)
+                                .height(16.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .padding(2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = dotOffset)
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isMuted) SolitaireGlowYellow else Color.White.copy(alpha = 0.85f))
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 // 2x2 grid for built-in tracks
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     builtInTracks.chunked(2).forEach { rowTracks ->
@@ -2768,6 +2802,24 @@ internal fun SolitaireRoguelikeScreen(
                             )
                         }
                     }
+                }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(CircleShape)
+                        .background(SolitaireGlowYellow)
+                        .clickable { showMusicDialog = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "完成",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        color = SolitaireInkDark
+                    )
                 }
             }
         }
@@ -3054,15 +3106,9 @@ internal fun SolitaireRoguelikeScreen(
                                     fontWeight = FontWeight.Black,
                                     color = Color.White
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     repeat(coinPips) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(10.dp)
-                                                .clip(CircleShape)
-                                                .background(SolitaireGlowYellow)
-                                                .border(1.dp, Color(0xFFB45309), CircleShape)
-                                        )
+                                        SolitaireCoinIcon(size = 12.dp)
                                     }
                                 }
                             }
@@ -3095,9 +3141,9 @@ internal fun SolitaireRoguelikeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("目标分", fontSize = 11.sp, color = Color.White.copy(alpha = 0.62f))
+                        Text("当前得分", fontSize = 11.sp, color = Color.White.copy(alpha = 0.62f))
                         Text(
-                            text = SolitaireRoguelikeEngine.formatScore(run.targetScore),
+                            text = SolitaireRoguelikeEngine.formatScore(run.currentScore),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White
@@ -3125,9 +3171,9 @@ internal fun SolitaireRoguelikeScreen(
                     }
                 }
 
-                // Active rules (only non-trivial lines)
-                val hasSpecialRules = run.activeChallenges.isNotEmpty() || run.powerCards.isNotEmpty() || run.limitReshuffles
-                if (hasSpecialRules) {
+                // Extra active rules (Boss challenges are already shown in the journey header above)
+                val hasExtraRules = run.powerCards.isNotEmpty() || run.limitReshuffles
+                if (hasExtraRules) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3137,19 +3183,11 @@ internal fun SolitaireRoguelikeScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "本关生效规则",
+                            text = "本局附加规则",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
-                        run.activeChallenges.forEach { ch ->
-                            Text(
-                                text = "• 【${ch.title}】${ch.desc}",
-                                fontSize = 12.sp,
-                                color = Color(0xFFFCA5A5),
-                                lineHeight = 17.sp
-                            )
-                        }
                         if (run.powerCards.isNotEmpty()) {
                             Text(
                                 text = "• 破规能力：${run.powerCards.joinToString("、") { it.title }}",
@@ -3256,34 +3294,6 @@ internal fun SolitaireRoguelikeScreen(
         )
     }
 
-    if (showMisclickSubmitConfirm) {
-        SolitaireConfirmDialog(
-            title = "防误触提示",
-            message = "本轮尚未移动牌张，且牌桌仍有可继续拼接的牌链，确定现在结算吗？",
-            confirmText = "仍要结算",
-            onConfirm = {
-                showMisclickSubmitConfirm = false
-                val (nextRun, breakdown, nextMeta) = SolitaireRoguelikeEngine.submitScoreHand(run, meta)
-                val (dailyMeta, _) = SolitaireRoguelikeEngine.applyDailyGoalRewards(nextRun, nextMeta)
-                run = nextRun
-                meta = dailyMeta
-                undoStack = emptyList()
-                selection = null
-                selectedHoldIndex = null
-                persistRun(nextRun)
-                persistMeta(dailyMeta)
-                scoringBanner = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)} 分！"
-                sfxPlayer.play(SolitaireSfx.SCORE)
-                if (nextRun.phase == SolitaireRoguelikeEngine.Phase.SHOP) {
-                    route = if (nextRun.lastStageReward != null) SolitaireRoute.STAGE_CLEAR else SolitaireRoute.SHOP
-                } else if (nextRun.phase == SolitaireRoguelikeEngine.Phase.GAME_OVER) {
-                    route = SolitaireRoute.GAME_OVER
-                }
-            },
-            onDismiss = { showMisclickSubmitConfirm = false }
-        )
-    }
-
     // Rules dialog
     if (showProfileDialog) {
         val slotMetas = remember(profileVersion, activeProfileSlot, meta, run.perks) {
@@ -3345,9 +3355,9 @@ internal fun SolitaireRoguelikeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val ruleSections = buildList {
-                    add("核心玩法与胜负" to "用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店购置技能卡、点数强化卡、道具或 3 选 1 盲包（也可跳过非国王关直接 +4 金币），每 3 关迎战国王并在击败后领取「皇冠赐福 3 选 1」；通过第 12 关可选择「荣誉结算」或继续「无尽模式」冲榜，次数耗尽未达标则结束并累计「皇家经验（XP）」。")
+                    add("核心玩法与胜负" to "用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店购置技能卡、点数强化卡、道具或 3 选 1 盲盒卡包（也可跳过非国王关直接领 +4~6 金币），每 3 关迎战国王并在击败后领取「王冠祝福 3 选 1」；通过第 12 关可选择「荣誉结算」或继续「无尽模式」冲榜，次数耗尽未达标则结束并累计「皇家经验（XP）」。")
                     add("底分与算分公式" to "逐叠独立结算：总分 = Σ (单叠基础分 × 单叠奖励倍率)（无合法牌链时为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（点数锻造与商店点数强化卡可永久叠加同点数底分或倍率）。\n• 叠牌高度倍率（Stack Bonus）：2 连 ×1、3 连 ×1.5、4 连 ×2.5、5 连 ×4、6 连 ×7、7 连 ×11、8 连 ×16、9 连 ×22、10 连起 ×30（每多 1 张 +8）；牌桌虚线标示 4/6/8 张关键档位。\n• 完整接龙与全盘完美：单叠 ≥ 13 张触发「完整接龙 ×1.5」；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美 ×1.25 与 +3 金币」。\n• 成长连乘与复触：点数成长卡每次触发都会永久提升自身倍率，并在该叠结算时按当前倍率连乘 1 次，是后期爆分核心。\n• 图腾效果：金边 +10 底分/+1 金币，铁盾 +20 底分，玻璃倍率 ×1.35，回响额外复触 1 次；魔术 30% 产道具，复制在链尾复制同点数入牌库，幸运 35% +3 金币并永久强化同点数 +4 底分。")
-                    add("核心术语速览" to "• 持久牌库与焚毁删牌：图腾、改点、变色、百搭与复制进牌库的牌均会跨关永久保留；「焚毁删牌」可将无用牌永久移出整局牌库。\n• 虚拟牌（「虚」）：青蓝幽灵边框的本关临时实体牌，可正常叠牌计分或弃置，过关后自动消散，不污染永久牌库。\n• 清叠留散：回合结算后，已计分的有效牌叠清入废牌堆（下方暗牌自动翻开，空列补发 1 张新牌），未成叠的散牌留在桌上继续衔接。\n• 破规能力卡：规则类能力卡不占用 5 个核心技能槽，购买后收口在牌桌右上角关卡徽章的 ✦N 标识中。\n• 国王多规则叠加：第 9 关起国王关同时叠加 2 条规则，无尽 21 关起最多叠加 3 条。\n• 改牌卡堆（Switchers）：牌桌右下 3 叠改牌卡（升一点 / 变色 / 降一点）消耗库存使用，可在商店 3 金补货。\n• 暂存槽（HOLD）与弃置格（DROP）：第二行右侧分别用于暂存顶牌与弃置卡手牌并翻开暗牌（均可扩至 3 格）。")
+                    add("核心术语速览" to "• 持久牌库与焚毁删牌：图腾、改点、变色、百搭与复制进牌库的牌均会跨关永久保留；「焚毁删牌」可将无用牌永久移出整局牌库。\n• 虚拟牌（「虚」）：青蓝幽灵边框的本关临时实体牌，可正常叠牌计分或弃置，过关后自动消散，不污染永久牌库。\n• 清叠留散：回合结算后，已计分的有效牌叠清入废牌堆（下方暗牌自动翻开，空列补发 1 张新牌），未成叠的散牌留在桌上继续衔接。\n• 破规技能卡：规则类技能卡不占用 5 个核心技能槽，购买后收口在牌桌右上角关卡徽章的 ✦N 标识中。\n• 国王多规则叠加：第 9 关起国王关同时叠加 2 条规则，无尽 21 关起最多叠加 3 条。\n• 改牌卡堆（Switchers）：牌桌右下 3 叠改牌卡（升一点 / 变色 / 降一点）优先消耗免费次数，用完后可在牌桌直接扣金币递增使用，拖拽至任意明牌即可生效。\n• 暂存槽（HOLD）与弃置格（DROP）：牌桌第二行用于暂存顶牌与弃置卡手牌并翻开暗牌；默认不开启暂存槽，可通过特定初始牌组、技能卡或王冠祝福解锁并扩容（最多 3 格）。")
                     if (route == SolitaireRoute.LOBBY) {
                         add("经典接龙模式" to "大厅提供独立「经典接龙」入口：标准 7 列 + 4 花色基础堆（A→K 升序），支持抽 1 / 抽 3、提示、撤销与自动收牌，并记录专属胜场与成就。")
                     }
@@ -3382,6 +3392,7 @@ internal fun SolitaireRoguelikeScreen(
 
     if (showGlossary) {
         SolitaireGlossaryDialog(onDismiss = { showGlossary = false })
+    }
     }
 }
 

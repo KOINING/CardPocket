@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1067,7 +1069,7 @@ internal fun SolitaireShopScene(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "♛ 王冠祝福 · 三选一",
+                        text = "♛ 王冠祝福 · 3 选 1",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFF1F2422)
@@ -1135,6 +1137,7 @@ internal fun SolitaireShopScene(
                 tick = packOpenTick,
                 slotsFull = slotsFull,
                 fastMode = fastMode,
+                reduceMotion = reduceMotion,
                 onPick = { choice ->
                     if (packActionHandled) return@BoosterPackPickerDialog
                     val claimed = SolitaireRoguelikeEngine.claimBoosterChoice(run, choice)
@@ -1208,12 +1211,18 @@ private fun BoosterPackTile(
                     color = Color.White,
                     maxLines = 1
                 )
-                Text(
-                    text = "${cost}金",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    color = accentColor
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    SolitaireCoinIcon(size = 12.dp)
+                    Text(
+                        text = "$cost",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = accentColor
+                    )
+                }
             }
             Text(
                 text = packType.subtitle,
@@ -1397,25 +1406,34 @@ private fun BoosterPackPickerDialog(
     tick: Int,
     slotsFull: Boolean,
     fastMode: Boolean,
+    reduceMotion: Boolean = false,
     onPick: (SolitaireRoguelikeEngine.BoosterChoice) -> Unit,
     onSkip: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false
-        )
+    BackHandler(enabled = true) {}
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(115f)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
     ) {
-        val tearProgress = remember(tick) { Animatable(0f) }
-        var packOpened by remember(tick) { mutableStateOf(false) }
-        LaunchedEffect(tick) {
-            packOpened = false
-            tearProgress.snapTo(0f)
-            val tearMs = if (fastMode) 220 else 420
-            tearProgress.animateTo(1f, tween(durationMillis = tearMs, easing = LinearEasing))
-            packOpened = true
+        val tearProgress = remember(tick, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
+        var packOpened by remember(tick, reduceMotion) { mutableStateOf(reduceMotion) }
+        LaunchedEffect(tick, reduceMotion) {
+            if (reduceMotion) {
+                tearProgress.snapTo(1f)
+                packOpened = true
+            } else {
+                packOpened = false
+                tearProgress.snapTo(0f)
+                val tearMs = if (fastMode) 220 else 420
+                tearProgress.animateTo(1f, tween(durationMillis = tearMs, easing = LinearEasing))
+                packOpened = true
+            }
         }
         Box(
             modifier = Modifier
@@ -1457,41 +1475,56 @@ private fun BoosterPackPickerDialog(
                     verticalAlignment = Alignment.Top
                 ) {
                     choices.forEachIndexed { idx, choice ->
-                        val popAnim = remember(tick, choice.id) { Animatable(0f) }
+                        val popAnim = remember(tick, choice.id, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
                         val fanStartRot = when (idx) {
                             0 -> -10f
                             2 -> 10f
                             else -> 0f
                         }
-                        LaunchedEffect(tick, choice.id, packOpened) {
+                        LaunchedEffect(tick, choice.id, packOpened, reduceMotion) {
                             if (!packOpened) {
                                 popAnim.snapTo(0f)
                                 return@LaunchedEffect
                             }
-                            delay(idx * if (fastMode) 35L else 70L)
-                            popAnim.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 350f))
+                            if (reduceMotion) {
+                                popAnim.snapTo(1f)
+                            } else {
+                                delay(idx * if (fastMode) 35L else 70L)
+                                popAnim.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 350f))
+                            }
                         }
                         val blocked = choice.perk != null && slotsFull && !SolitaireRoguelikeEngine.isPowerCard(choice.perk)
+                        val cardPressSource = remember { MutableInteractionSource() }
+                        val isCardPressed by cardPressSource.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (isCardPressed && !blocked && !reduceMotion) 0.95f else 1f,
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+                            label = "pack_choice_press"
+                        )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .graphicsLayer {
                                     val p = popAnim.value
                                     alpha = p.coerceIn(0f, 1f)
-                                    val s = 0.62f + 0.38f * p
+                                    val s = (0.62f + 0.38f * p) * pressScale
                                     scaleX = s
                                     scaleY = s
                                     translationY = (1f - p) * 34f
                                     rotationZ = fanStartRot * (1f - p)
                                 }
-                                .clickable(enabled = packOpened && !blocked) { onPick(choice) },
+                                .clickable(
+                                    interactionSource = cardPressSource,
+                                    indication = null,
+                                    enabled = packOpened && !blocked
+                                ) { onPick(choice) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(142.dp)
+                                    .aspectRatio(0.70f)
                                     .shadow(14.dp, RoundedCornerShape(12.dp))
                                     .clip(RoundedCornerShape(12.dp))
                                     .then(
@@ -1806,7 +1839,7 @@ private fun SolitaireShopTotemAttachOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFACC15)))
+                        SolitaireCoinIcon(size = 13.dp)
                         Text("${offer.cost}", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFFFEF08A))
                     }
                     Box(
@@ -2322,12 +2355,27 @@ private fun SolitaireShopBottomHandPreview(
                             )
                         }
                     }
-                    Text(
-                        text = if (freeStock > 0) "×$freeStock" else "🪙$coinCost",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (freeStock > 0) Color(0xFF86EFAC) else Color(0xFFFDE047)
-                    )
+                    if (freeStock > 0) {
+                        Text(
+                            text = "×$freeStock",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF86EFAC)
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            SolitaireCoinIcon(size = 10.dp)
+                            Text(
+                                text = "$coinCost",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFDE047)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2350,66 +2398,42 @@ private fun SolitaireShopBottomSystemBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp),
+            .height(48.dp)
+            .padding(horizontal = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Frameless gold coin counter (matches gameplay table bottom-left)
+        // Left: Frameless solitaire(ish) gold coin counter (matches gameplay table bottom-left)
         Row(
             modifier = Modifier.graphicsLayer {
                 scaleX = coinPulse
                 scaleY = coinPulse
             },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFFACC15))
-                    .border(1.5.dp, Color(0xFFCA8A04), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("I", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color(0xFF713F12))
-            }
+            SolitaireCoinIcon(size = 24.dp)
             Text(
                 text = "${run.coins}",
-                fontSize = 18.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
                 color = Color(0xFFFDE047)
             )
         }
 
-        // Right: Back circle + Reroll pill + optional +4 skip + Wide ▶ Next Stage pill
+        // Right: Reroll pill + optional +4 skip + Wide ▶ Next Stage pill
         Row(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .border(1.2.dp, Color.White.copy(alpha = 0.50f), CircleShape)
-                    .clickable(onClick = onBackToLobby),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回大厅",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
             Row(
                 modifier = Modifier
-                    .height(34.dp)
+                    .height(40.dp)
                     .clip(CircleShape)
                     .background(if (canReroll) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.22f))
                     .border(1.2.dp, Color.White.copy(alpha = if (canReroll) 0.58f else 0.22f), CircleShape)
                     .clickable(enabled = canReroll, onClick = onReroll)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -2417,11 +2441,12 @@ private fun SolitaireShopBottomSystemBar(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = "刷新",
                     tint = if (canReroll) Color.White else Color.White.copy(alpha = 0.40f),
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(17.dp)
                 )
+                SolitaireCoinIcon(size = 14.dp, alpha = if (canReroll) 1f else 0.40f)
                 Text(
-                    text = "🪙${run.rerollCost}",
-                    fontSize = 11.sp,
+                    text = "${run.rerollCost}",
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (canReroll) Color(0xFFFDE047) else Color.White.copy(alpha = 0.40f)
                 )
@@ -2430,17 +2455,17 @@ private fun SolitaireShopBottomSystemBar(
             if (!nextIsBoss) {
                 Box(
                     modifier = Modifier
-                        .height(34.dp)
+                        .height(40.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF065F46).copy(alpha = 0.82f))
                         .border(1.2.dp, Color(0xFF34D399).copy(alpha = 0.72f), CircleShape)
                         .clickable(onClick = onSkipStage)
-                        .padding(horizontal = 9.dp),
+                        .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "跳过+4",
-                        fontSize = 11.sp,
+                        text = "跳过+${SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage)}",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFA7F3D0)
                     )
@@ -2449,7 +2474,7 @@ private fun SolitaireShopBottomSystemBar(
 
             Row(
                 modifier = Modifier
-                    .height(36.dp)
+                    .height(42.dp)
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
                     .background(if (nextIsBoss) Color(0xFF991B1B) else Color(0xFF1F2422))
@@ -2461,7 +2486,7 @@ private fun SolitaireShopBottomSystemBar(
             ) {
                 Text(
                     text = if (nextIsBoss) "♛ 第${nextStage}关" else "第${nextStage}关",
-                    fontSize = 12.5.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )
@@ -2469,7 +2494,7 @@ private fun SolitaireShopBottomSystemBar(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "下一关",
                     tint = if (nextIsBoss) Color(0xFFFDE047) else SolitaireGlowYellow,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
@@ -2517,16 +2542,10 @@ private fun SolitaireShopPriceTongue(
                 maxLines = 1
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .size(13.dp)
-                    .clip(CircleShape)
-                    .background(if (affordable) Color(0xFFFACC15) else Color(0xFFFACC15).copy(alpha = 0.45f))
-                    .border(1.dp, Color(0xFFCA8A04), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("I", fontSize = 7.5.sp, fontWeight = FontWeight.Black, color = Color(0xFF713F12))
-            }
+            SolitaireCoinIcon(
+                size = 14.dp,
+                alpha = if (affordable) 1f else 0.45f
+            )
             Text(
                 text = "$cost",
                 fontSize = 12.sp,
@@ -2572,7 +2591,7 @@ private fun SolitaireShopSoldOutSlot(
  * Pure-art vertical Booster Pack card matching solitaire(ish) rainbow star pack / emerald pack.
  */
 @Composable
-private fun SolitaireBoosterPackArtCard(
+internal fun SolitaireBoosterPackArtCard(
     isPerkPack: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -2751,7 +2770,7 @@ internal fun buildHighlightedCardDesc(desc: String): AnnotatedString {
     val greenKeywords = listOf(
         "虚拟牌", "百搭牌", "回响", "金边", "幸运", "玻璃", "铁盾", "魔术", "复制", "刷新", "谜题",
         "锻造", "电击", "全息", "箔金", "蜕变", "图腾", "最短牌列", "最长牌列", "空列", "牌列",
-        "重触发", "再次触发", "双倍", "永久", "突破槽位上限", "切换器", "国王", "王冠"
+        "重触发", "再次触发", "双倍", "永久", "突破槽位上限", "改牌卡", "切换器", "国王", "王冠祝福", "王冠"
     )
     val regex = Regex(
         "(" + greenKeywords.joinToString("|") { Regex.escape(it) } + "|[+×xX]\\d+(?:\\.\\d+)?%?)"
@@ -2800,8 +2819,8 @@ private fun SolitaireShopSpecialInspectOverlay(
                 if (isPerk) Color(0xFF7C3AED) else Color(0xFF0D9488),
                 cell.packType.title,
                 "盲盒卡包",
-                if (isPerk) "拖入下方虚线框撕开卡包，从 3 张随机技能卡中任选 1 张收入槽位（也可跳过退回 +${cell.packType.skipRefund} 金币）。"
-                else "拖入下方虚线框撕开卡包，从 3 张随机图腾或主动道具卡中任选 1 张（也可跳过退回 +${cell.packType.skipRefund} 金币）。"
+                if (isPerk) "从 3 张随机技能卡中任选 1 张收入槽位（也可跳过退回 +${cell.packType.skipRefund} 金币）。"
+                else "从 3 张随机图腾或主动道具卡中任选 1 张（也可跳过退回 +${cell.packType.skipRefund} 金币）。"
             )
         }
         is ShopGridCell.PointCard -> listOf(
@@ -2809,14 +2828,14 @@ private fun SolitaireShopSpecialInspectOverlay(
             Color(0xFF2563EB),
             cell.offer.title,
             "永久强化",
-            cell.offer.desc + "（拖入下方虚线框立即购买并永久生效）"
+            cell.offer.desc
         )
         is ShopGridCell.Duplicator -> listOf(
             "×2 特权券",
             Color(0xFFD97706),
             "特权复制券",
             "稀有券",
-            "拖入下方虚线框使用：随机复制 1 张已装备技能卡并突破槽位上限（每轮商店限购 1 次）。"
+            "随机复制 1 张已装备技能卡并突破槽位上限（每轮商店限购 1 次）。"
         )
         is ShopGridCell.Offer -> return
     }

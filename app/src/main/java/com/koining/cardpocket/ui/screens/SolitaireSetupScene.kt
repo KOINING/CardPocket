@@ -24,7 +24,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -123,7 +129,7 @@ internal fun SolitaireSetupScene(
 
     val entries = remember {
         buildList<SetupCarouselEntry> {
-            SolitaireRoguelikeEngine.StarterDeck.entries.forEach { add(SetupCarouselEntry.Starter(it)) }
+            SolitaireRoguelikeEngine.StarterDeck.entries.sortedBy { SolitaireRoguelikeEngine.requiredRankForDeck(it) }.forEach { add(SetupCarouselEntry.Starter(it)) }
             add(SetupCarouselEntry.Daily)
             add(SetupCarouselEntry.Classic)
         }
@@ -187,7 +193,8 @@ internal fun SolitaireSetupScene(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -312,8 +319,8 @@ internal fun SolitaireSetupScene(
                     }
                     val desc = when (currentEntry) {
                         is SetupCarouselEntry.Starter -> currentEntry.deck.desc
-                        SetupCarouselEntry.Daily -> "使用当日固定牌序开局，达成今日目标领取额外皇家经验"
-                        SetupCarouselEntry.Classic -> "纯正四花色收牌规则，支持抽1/抽3切换、无限撤销与自动收尾"
+                        SetupCarouselEntry.Daily -> "每日固定牌序，完成目标领额外经验"
+                        SetupCarouselEntry.Classic -> "经典四花色收牌，支持抽1/抽3与自动收尾"
                     }
 
                     Text(
@@ -563,7 +570,7 @@ internal fun SolitaireSetupScene(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {}
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -1004,7 +1011,7 @@ private fun SetupBigDeckCard(
                             }
                         }
                         SolitaireRoguelikeEngine.StarterDeck.ALCHEMIST -> {
-                            Text("🪙", fontSize = 52.sp)
+                            SolitaireCoinIcon(size = 56.dp)
                         }
                         SolitaireRoguelikeEngine.StarterDeck.TRICKSTER -> {
                             Text("✦", fontSize = 54.sp, fontWeight = FontWeight.Black, color = accentColor)

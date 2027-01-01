@@ -237,7 +237,8 @@ internal data class EvalPlaybackSnapshot(
     val steps: List<EvalStep> = emptyList(),
     val finalBaseChips: Double = 0.0,
     val finalBonusMult: Double = 1.0,
-    val finalTotalScore: Double = 0.0
+    val finalTotalScore: Double = 0.0,
+    val scoreBeforeEval: Double = 0.0
 )
 
 internal fun evalMetricColor(metric: EvalMetricColor): Color = when (metric) {
@@ -577,56 +578,61 @@ internal fun SolitaireEvalFloatingText(
     isEmphasis: Boolean = false,
     overrideFontSizeSp: Float? = null
 ) {
-    val density = LocalDensity.current
-    val (baseSizeSp, fontFamily, fontStyle, tiltDeg, fillBrush, outlineColor) = when (metric) {
-        EvalMetricColor.CHIPS -> EvalTextStyleSpec(
-            sizeSp = if (compact) 18.5f else if (isEmphasis) 24.5f else 21.5f,
-            fontFamily = FontFamily.SansSerif,
-            fontStyle = FontStyle.Normal,
-            tiltDeg = -3.5f,
-            fillBrush = Brush.verticalGradient(listOf(Color(0xFFF0F9FF), Color(0xFF38BDF8))),
-            outlineColor = Color(0xFF082F49)
+    val (baseSizeSp, tiltDeg, textColor, borderColor, borderWidthDp) = when (metric) {
+        EvalMetricColor.CHIPS -> EvalPillStyleSpec(
+            sizeSp = if (compact) 15.5f else if (isEmphasis) 21.0f else 18.5f,
+            tiltDeg = -2.5f,
+            textColor = Color.White,
+            borderColor = Color.White.copy(alpha = 0.94f),
+            borderWidthDp = 1.7f
         )
-        EvalMetricColor.MULT -> EvalTextStyleSpec(
-            sizeSp = if (compact) 20.5f else 24.5f,
-            fontFamily = FontFamily.SansSerif,
-            fontStyle = FontStyle.Italic,
-            tiltDeg = 5.5f,
-            fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFE4E6), Color(0xFFFF3358))),
-            outlineColor = Color(0xFF4C0519)
+        EvalMetricColor.MULT -> EvalPillStyleSpec(
+            sizeSp = if (compact) 16.5f else 20.0f,
+            tiltDeg = 4.0f,
+            textColor = Color(0xFFFFD6E0),
+            borderColor = Color(0xFFFF5C8A),
+            borderWidthDp = 1.9f
         )
-        EvalMetricColor.XMULT -> EvalTextStyleSpec(
-            sizeSp = if (compact) 22.5f else 28.5f,
-            fontFamily = FontFamily.Serif,
-            fontStyle = FontStyle.Italic,
+        EvalMetricColor.XMULT -> EvalPillStyleSpec(
+            sizeSp = if (compact) 17.5f else 22.5f,
             tiltDeg = -4.5f,
-            fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFDE047), Color(0xFFF97316))),
-            outlineColor = Color(0xFF431407)
+            textColor = Color(0xFFFDE047),
+            borderColor = Color(0xFFFDE047),
+            borderWidthDp = 2.2f
         )
-        EvalMetricColor.GROWTH -> EvalTextStyleSpec(
-            sizeSp = if (compact) 19.5f else 23.0f,
-            fontFamily = FontFamily.Monospace,
-            fontStyle = FontStyle.Normal,
-            tiltDeg = 0f,
-            fillBrush = Brush.verticalGradient(listOf(Color(0xFFECFDF5), Color(0xFF10B981))),
-            outlineColor = Color(0xFF022C22)
+        EvalMetricColor.GROWTH -> EvalPillStyleSpec(
+            sizeSp = if (compact) 16.0f else 19.5f,
+            tiltDeg = -2.0f,
+            textColor = Color(0xFF6EE7B7),
+            borderColor = Color(0xFF34D399),
+            borderWidthDp = 1.9f
         )
-        EvalMetricColor.GOLD -> EvalTextStyleSpec(
-            sizeSp = if (compact) 20.5f else 24.5f,
-            fontFamily = FontFamily.Serif,
-            fontStyle = FontStyle.Normal,
-            tiltDeg = 3.0f,
-            fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFFEF0), Color(0xFFFACC15), Color(0xFFD97706))),
-            outlineColor = Color(0xFF422006)
+        EvalMetricColor.GOLD -> EvalPillStyleSpec(
+            sizeSp = if (compact) 17.0f else 21.5f,
+            tiltDeg = 3.2f,
+            textColor = Color(0xFFFDE047),
+            borderColor = Color(0xFFFACC15),
+            borderWidthDp = 2.0f
         )
     }
-    val finalSizeSp = overrideFontSizeSp ?: baseSizeSp
-    val strokeWidthPx = with(density) { (if (finalSizeSp >= 26f) 4.4.dp else 3.6.dp).toPx() }
-    val shadowOffsetPx = with(density) { 2.dp.toPx() }
-    val shadowBlurPx = with(density) { 6.dp.toPx() }
+    val finalSizeSp = overrideFontSizeSp?.let { (it * 0.78f).coerceAtLeast(15f) } ?: baseSizeSp
+    val pillShape = RoundedCornerShape(10.dp)
+    val hPad = if (compact) 9.dp else 13.dp
+    val vPad = if (compact) 4.dp else 6.dp
 
     Box(
-        modifier = modifier.graphicsLayer { rotationZ = tiltDeg },
+        modifier = modifier
+            .graphicsLayer { rotationZ = tiltDeg }
+            .shadow(
+                elevation = if (isEmphasis || metric == EvalMetricColor.XMULT) 10.dp else 6.dp,
+                shape = pillShape,
+                ambientColor = Color.Black.copy(alpha = 0.55f),
+                spotColor = Color.Black.copy(alpha = 0.65f)
+            )
+            .clip(pillShape)
+            .background(Color(0xF60B0D12))
+            .border(borderWidthDp.dp, borderColor, pillShape)
+            .padding(horizontal = hPad, vertical = vPad),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -636,41 +642,21 @@ internal fun SolitaireEvalFloatingText(
             style = TextStyle(
                 fontSize = finalSizeSp.sp,
                 fontWeight = FontWeight.Black,
-                fontFamily = fontFamily,
-                fontStyle = fontStyle,
-                color = outlineColor,
-                drawStyle = Stroke(width = strokeWidthPx, join = StrokeJoin.Round),
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.70f),
-                    offset = Offset(0f, shadowOffsetPx),
-                    blurRadius = shadowBlurPx
-                ),
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            )
-        )
-        Text(
-            text = text,
-            maxLines = 1,
-            softWrap = false,
-            style = TextStyle(
-                fontSize = finalSizeSp.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = fontFamily,
-                fontStyle = fontStyle,
-                brush = fillBrush,
+                fontFamily = FontFamily.SansSerif,
+                color = textColor,
+                letterSpacing = (-0.2).sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             )
         )
     }
 }
 
-private data class EvalTextStyleSpec(
+private data class EvalPillStyleSpec(
     val sizeSp: Float,
-    val fontFamily: FontFamily,
-    val fontStyle: FontStyle,
     val tiltDeg: Float,
-    val fillBrush: Brush,
-    val outlineColor: Color
+    val textColor: Color,
+    val borderColor: Color,
+    val borderWidthDp: Float
 )
 
 @Composable
@@ -681,11 +667,16 @@ internal fun BoxScope.SolitaireEvalCardPopupOverlay(
     cardCenter: Offset?,
     tick: Int,
     fallbackAlignment: Alignment,
+    reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val popAnim = remember(cardId, labelText, tick) { Animatable(0f) }
-    LaunchedEffect(cardId, labelText, tick) {
-        popAnim.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 360f))
+    val popAnim = remember(cardId, labelText, tick) { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(cardId, labelText, tick, reduceMotion) {
+        if (reduceMotion) {
+            popAnim.snapTo(1f)
+        } else {
+            popAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 720f))
+        }
     }
     var measuredWidthPx by remember(cardId, labelText, tick) { mutableIntStateOf(0) }
     val isChainOrBig = labelText.contains("连") || metric == EvalMetricColor.XMULT
@@ -699,9 +690,10 @@ internal fun BoxScope.SolitaireEvalCardPopupOverlay(
                 val rawX = cardCenter.x - halfW
                 val maxX = (maxWidthPx - (halfW * 2f) - edgePadPx).coerceAtLeast(edgePadPx)
                 val clampedX = rawX.coerceIn(edgePadPx, maxX)
+                val liftPx = if (reduceMotion) 18.dp.toPx() else (20.dp.toPx() + 18.dp.toPx() * popAnim.value)
                 IntOffset(
                     clampedX.roundToInt(),
-                    (cardCenter.y - 24.dp.toPx() - (22.dp.toPx() * popAnim.value)).roundToInt()
+                    (cardCenter.y - liftPx).roundToInt()
                 )
             }
         } else {
@@ -714,11 +706,15 @@ internal fun BoxScope.SolitaireEvalCardPopupOverlay(
             modifier = anchoredMod
                 .onSizeChanged { measuredWidthPx = it.width }
                 .graphicsLayer {
-                    val baseScale = if (metric == EvalMetricColor.XMULT) 0.68f else 0.72f
-                    val targetBump = if (metric == EvalMetricColor.XMULT) 0.44f else 0.34f
-                    val s = baseScale + targetBump * popAnim.value
-                    scaleX = s
-                    scaleY = s
+                    if (reduceMotion) {
+                        alpha = popAnim.value
+                    } else {
+                        val baseScale = if (metric == EvalMetricColor.XMULT) 0.72f else 0.78f
+                        val targetBump = if (metric == EvalMetricColor.XMULT) 0.36f else 0.26f
+                        val s = baseScale + targetBump * popAnim.value
+                        scaleX = s
+                        scaleY = s
+                    }
                 }
         )
     }

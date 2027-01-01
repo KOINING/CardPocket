@@ -27,6 +27,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.remember
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
 
 internal val SolitaireDialogPaperSurface = Color(0xFFF5F2EB)
@@ -48,9 +55,20 @@ internal fun SolitaireConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(135f)
+            .background(Color.Black.copy(alpha = 0.66f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
@@ -65,6 +83,11 @@ internal fun SolitaireConfirmDialog(
                 .clip(shape)
                 .background(Color(0xFF171A21))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
         ) {
             Column(
                 modifier = Modifier
