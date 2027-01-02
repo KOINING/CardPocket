@@ -51,7 +51,8 @@ object ClassicSolitaireEngine {
         val moves: Int = 0,
         val score: Int = 0,
         val elapsedSec: Int = 0,
-        val won: Boolean = false
+        val won: Boolean = false,
+        val recycleCount: Int = 0
     ) {
         val foundationCount: Int get() = foundations.sumOf { it.size }
     }
@@ -143,7 +144,7 @@ object ClassicSolitaireEngine {
         return if (pile.isEmpty()) card.rank == 1 else card.rank == pile.last().rank + 1
     }
 
-    fun draw(state: State): State {
+    fun draw(state: State, waiveRecyclePenalty: Boolean = false): State {
         if (state.won) return state
         return if (state.stock.isNotEmpty()) {
             val takeCount = minOf(state.drawCount, state.stock.size)
@@ -154,10 +155,22 @@ object ClassicSolitaireEngine {
                 moves = state.moves + 1
             )
         } else if (state.waste.isNotEmpty()) {
+            val nextRecycle = state.recycleCount + 1
+            val recyclePenalty = if (waiveRecyclePenalty) {
+                0
+            } else if (state.drawCount <= 1) {
+                100
+            } else if (nextRecycle >= 4) {
+                20
+            } else {
+                0
+            }
             state.copy(
                 stock = state.waste.reversed().map { it.copy(faceUp = false) },
                 waste = emptyList(),
-                moves = state.moves + 1
+                moves = state.moves + 1,
+                score = (state.score - recyclePenalty).coerceAtLeast(0),
+                recycleCount = nextRecycle
             )
         } else {
             state
@@ -242,7 +255,7 @@ object ClassicSolitaireEngine {
                 if (!canMoveToTableau(card, destTop)) return null
                 pile.removeAt(pile.lastIndex)
                 dest.add(card.copy(faceUp = true))
-                scoreGain = -10
+                scoreGain = -15
             }
             selection.colIndex in state.tableau.indices -> {
                 if (selection.colIndex == targetCol) return null
@@ -486,9 +499,12 @@ object ClassicSolitaireEngine {
 
     fun isAutoCompletable(state: State): Boolean {
         if (state.won) return false
-        return state.stock.isEmpty() &&
-            state.waste.size <= 1 &&
-            state.tableau.flatten().all { it.faceUp }
+        if (!state.tableau.flatten().all { it.faceUp }) return false
+        return if (state.drawCount <= 1) {
+            true
+        } else {
+            state.stock.isEmpty() && state.waste.size <= 1
+        }
     }
 
     fun autoCompleteStep(state: State): State? {
@@ -519,7 +535,16 @@ object ClassicSolitaireEngine {
                 }
             }
         }
-        if (bestFoundation == -1) return null
+        if (bestFoundation == -1) {
+            // In Draw-1 mode, every stock/waste card is reachable; draw/recycle if an eligible card waits there
+            if (state.drawCount <= 1 && (state.stock.isNotEmpty() || state.waste.size > 1)) {
+                val hasEligibleHidden = (state.stock + state.waste.dropLast(1)).any { card ->
+                    (0..3).any { f -> canMoveToFoundation(card, f, state.foundations) }
+                }
+                if (hasEligibleHidden) return draw(state, waiveRecyclePenalty = true)
+            }
+            return null
+        }
         return if (bestFromWaste) {
             moveToFoundation(state, Selection(fromWaste = true), bestFoundation)
         } else {

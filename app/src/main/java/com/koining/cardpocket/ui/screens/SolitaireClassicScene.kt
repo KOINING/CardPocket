@@ -62,6 +62,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -101,6 +103,7 @@ internal fun SolitaireClassicScene(
     var isAutoCompleting by remember { mutableStateOf(false) }
     val latestState by rememberUpdatedState(state)
     var pendingDrawSwitch by remember { mutableStateOf<Int?>(null) }
+    var pendingNewGameConfirm by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     var globalDragPosInRoot by remember { mutableStateOf<Offset?>(null) }
 
@@ -119,8 +122,8 @@ internal fun SolitaireClassicScene(
     }
 
     // Timer ticks only after first move, while foregrounded, and not paused by modal confirmation
-    LaunchedEffect(state.won, isAutoCompleting, state.moves > 0, pendingDrawSwitch != null, isResumed) {
-        while (!state.won && !isAutoCompleting && state.moves > 0 && pendingDrawSwitch == null && isResumed) {
+    LaunchedEffect(state.won, isAutoCompleting, state.moves > 0, pendingDrawSwitch != null, pendingNewGameConfirm, isResumed) {
+        while (!state.won && !isAutoCompleting && state.moves > 0 && pendingDrawSwitch == null && !pendingNewGameConfirm && isResumed) {
             delay(1000L)
             onTickSecond()
         }
@@ -136,7 +139,7 @@ internal fun SolitaireClassicScene(
     }
 
     // Step-by-step auto-complete playback
-    LaunchedEffect(isAutoCompleting, state.foundationCount) {
+    LaunchedEffect(isAutoCompleting, state.moves, state.foundationCount) {
         if (!isAutoCompleting) return@LaunchedEffect
         val next = ClassicSolitaireEngine.autoCompleteStep(state)
         if (next != null) {
@@ -182,6 +185,19 @@ internal fun SolitaireClassicScene(
     val isDeadEnd = remember(state) { !state.won && !ClassicSolitaireEngine.hasAnyValidMove(state) }
     val mins = state.elapsedSec / 60
     val secs = state.elapsedSec % 60
+    val foundationBounds = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    val tableauColBounds = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    var isDraggingWaste by remember { mutableStateOf(false) }
+    var wasteHoverCol by remember { mutableStateOf<Int?>(null) }
+    var draggingFoundationIdx by remember { mutableStateOf<Int?>(null) }
+    var foundationHoverCol by remember { mutableStateOf<Int?>(null) }
+    var dragHoverFoundation by remember { mutableStateOf<Int?>(null) }
+    val findFoundationAt: (Offset) -> Int? = { pt ->
+        foundationBounds.entries.firstOrNull { it.value.inflate(18f).contains(pt) }?.key
+    }
+    val findTableauColAt: (Offset) -> Int? = { pt ->
+        tableauColBounds.entries.firstOrNull { it.value.inflate(10f).contains(pt) }?.key
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -241,7 +257,8 @@ internal fun SolitaireClassicScene(
                 Box(
                     modifier = Modifier
                         .height(38.dp)
-                        .solitairePressable(scaleDown = 0.94f) {
+                        .graphicsLayer { alpha = if (isAutoCompleting) 0.45f else 1f }
+                        .solitairePressable(enabled = !isAutoCompleting, scaleDown = 0.94f) {
                             if (state.moves > 0 && !state.won) {
                                 pendingDrawSwitch = nextDraw
                             } else {
@@ -283,17 +300,19 @@ internal fun SolitaireClassicScene(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp),
+                    .height(68.dp)
+                    .zIndex(if (isDraggingWaste || draggingFoundationIdx != null) 40f else 1f),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Stock pile
+                    // Stock pile (disabled when both stock & waste are empty)
+                    val canDrawOrRecycle = state.stock.isNotEmpty() || state.waste.isNotEmpty()
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 64.dp)
                             .solitairePressable(
-                                enabled = !isAutoCompleting && !state.won,
+                                enabled = !isAutoCompleting && !state.won && canDrawOrRecycle,
                                 scaleDown = 0.93f
                             ) {
                                 selection = null
@@ -314,25 +333,40 @@ internal fun SolitaireClassicScene(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.22f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(8.dp)),
+                                    .background(Color.Black.copy(alpha = if (canDrawOrRecycle) 0.22f else 0.14f))
+                                    .border(
+                                        1.dp,
+                                        Color.White.copy(alpha = if (canDrawOrRecycle) 0.30f else 0.12f),
+                                        RoundedCornerShape(8.dp)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
                                     contentDescription = "回收",
-                                    tint = Color.White.copy(alpha = 0.85f),
+                                    tint = Color.White.copy(alpha = if (canDrawOrRecycle) 0.85f else 0.28f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
 
-                    // Waste pile (slide-in + 3D flip on deal)
-                    val wasteTop = state.waste.lastOrNull()
+                    // Waste pile: standard 3-card fan in Draw-3 mode + drag-and-drop for top card
+                    val visibleWaste = remember(state.waste, state.drawCount) {
+                        if (state.drawCount == 3) state.waste.takeLast(3)
+                        else listOfNotNull(state.waste.lastOrNull())
+                    }
+                    val wasteTop = visibleWaste.lastOrNull()
                     val isWasteSel = selection?.fromWaste == true
+                    val wasteFanStep = 13.dp
+                    val wasteSlotWidth = if (state.drawCount == 3) 46.dp + wasteFanStep * 2 else 46.dp
                     val wasteSlideX = remember { Animatable(0f) }
                     val wasteFlipY = remember { Animatable(0f) }
+                    val wasteDragX = remember { Animatable(0f) }
+                    val wasteDragY = remember { Animatable(0f) }
+                    val wasteDragScale = remember { Animatable(1f) }
+                    var wasteTopPosInRoot by remember { mutableStateOf(Offset.Zero) }
+                    val wasteDragScope = rememberCoroutineScope()
                     LaunchedEffect(wasteTop?.id, reduceMotion) {
                         if (wasteTop != null && !reduceMotion) {
                             val stiff = if (fastMode) 900f else 420f
@@ -344,46 +378,178 @@ internal fun SolitaireClassicScene(
                     }
                     Box(
                         modifier = Modifier
-                            .size(width = 46.dp, height = 64.dp)
-                            .zIndex(if (isWasteSel) 10f else 0f)
-                            .clickable(
-                                enabled = wasteTop != null && !isAutoCompleting && !state.won,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                val sel = ClassicSolitaireEngine.Selection(fromWaste = true)
-                                if (isWasteSel) {
-                                    val moved = ClassicSolitaireEngine.autoMoveSelection(state, sel)
-                                    if (moved != null) applyMove(moved) else selection = null
-                                } else {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selection = sel
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                            .size(width = wasteSlotWidth, height = 64.dp)
+                            .zIndex(if (isDraggingWaste || isWasteSel) 30f else 0f),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        if (wasteTop != null) {
-                            SolitairePlayingCardFace(
-                                card = wasteTop,
-                                isSelected = isWasteSel,
-                                backColor = cardBackColor,
-                                eyeTargetInRoot = globalDragPosInRoot,
-                                reduceMotion = reduceMotion,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        translationX = wasteSlideX.value
-                                        rotationY = wasteFlipY.value
-                                        cameraDistance = 12f * density.density
-                                    }
-                            )
-                        } else {
+                        if (visibleWaste.isEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .size(width = 46.dp, height = 64.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color.Black.copy(alpha = 0.14f))
                             )
+                        } else {
+                            visibleWaste.forEachIndexed { idx, wCard ->
+                                val isTop = idx == visibleWaste.lastIndex
+                                val xOff = if (state.drawCount == 3) wasteFanStep * idx else 0.dp
+                                if (!isTop) {
+                                    SolitairePlayingCardFace(
+                                        card = wCard,
+                                        isSelected = false,
+                                        backColor = cardBackColor,
+                                        reduceMotion = reduceMotion,
+                                        modifier = Modifier
+                                            .offset(x = xOff)
+                                            .size(width = 46.dp, height = 64.dp)
+                                            .zIndex(idx.toFloat())
+                                    )
+                                } else {
+                                    SolitairePlayingCardFace(
+                                        card = wCard,
+                                        isSelected = isWasteSel || isDraggingWaste,
+                                        backColor = cardBackColor,
+                                        eyeTargetInRoot = globalDragPosInRoot,
+                                        reduceMotion = reduceMotion,
+                                        modifier = Modifier
+                                            .offset(x = xOff)
+                                            .size(width = 46.dp, height = 64.dp)
+                                            .zIndex(if (isDraggingWaste) 100f else idx.toFloat() + 1f)
+                                            .onGloballyPositioned { coords ->
+                                                wasteTopPosInRoot = coords.positionInRoot()
+                                            }
+                                            .graphicsLayer {
+                                                translationX = wasteSlideX.value + wasteDragX.value
+                                                translationY = wasteDragY.value
+                                                rotationZ = (wasteDragX.value * 0.035f).coerceIn(-10f, 10f)
+                                                scaleX = wasteDragScale.value
+                                                scaleY = wasteDragScale.value
+                                                rotationY = wasteFlipY.value
+                                                cameraDistance = 12f * density.density
+                                            }
+                                            .pointerInput(wCard.id, isAutoCompleting, state.won) {
+                                                if (isAutoCompleting || state.won) return@pointerInput
+                                                var rawOffset = Offset.Zero
+                                                var startLocal = Offset.Zero
+                                                detectDragGestures(
+                                                    onDragStart = { start ->
+                                                        startLocal = start
+                                                        rawOffset = Offset.Zero
+                                                        isDraggingWaste = true
+                                                        selection = ClassicSolitaireEngine.Selection(fromWaste = true)
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        globalDragPosInRoot = wasteTopPosInRoot + start
+                                                        wasteDragScope.launch {
+                                                            wasteDragX.snapTo(0f)
+                                                            wasteDragY.snapTo(0f)
+                                                            if (reduceMotion) {
+                                                                wasteDragScale.snapTo(1f)
+                                                            } else {
+                                                                wasteDragScale.animateTo(
+                                                                    1.06f,
+                                                                    spring(dampingRatio = 0.65f, stiffness = 700f)
+                                                                )
+                                                            }
+                                                        }
+                                                    },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        rawOffset += amount
+                                                        wasteDragScope.launch {
+                                                            wasteDragX.snapTo(rawOffset.x)
+                                                            wasteDragY.snapTo(rawOffset.y)
+                                                        }
+                                                        val curPt = wasteTopPosInRoot + startLocal + rawOffset
+                                                        globalDragPosInRoot = curPt
+                                                        val hitF = findFoundationAt(curPt)
+                                                        dragHoverFoundation = hitF
+                                                        wasteHoverCol = if (hitF == null) findTableauColAt(curPt) else null
+                                                    },
+                                                    onDragEnd = {
+                                                        val endPt = wasteTopPosInRoot + startLocal + rawOffset
+                                                        val curState = latestState
+                                                        val sel = ClassicSolitaireEngine.Selection(fromWaste = true)
+                                                        val hitF = findFoundationAt(endPt)
+                                                        val hitCol = if (hitF == null) findTableauColAt(endPt) else null
+                                                        dragHoverFoundation = null
+                                                        wasteHoverCol = null
+                                                        globalDragPosInRoot = null
+                                                        var moved: ClassicSolitaireEngine.State? = null
+                                                        var attemptedDrop = false
+                                                        if (hitF != null) {
+                                                            attemptedDrop = true
+                                                            moved = ClassicSolitaireEngine.moveToFoundation(curState, sel, hitF)
+                                                        } else if (hitCol != null) {
+                                                            attemptedDrop = true
+                                                            moved = ClassicSolitaireEngine.moveToTableau(curState, sel, hitCol)
+                                                        }
+                                                        if (moved != null) {
+                                                            isDraggingWaste = false
+                                                            wasteDragScope.launch {
+                                                                wasteDragX.snapTo(0f)
+                                                                wasteDragY.snapTo(0f)
+                                                                wasteDragScale.snapTo(1f)
+                                                            }
+                                                            applyMove(moved)
+                                                        } else {
+                                                            if (attemptedDrop) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                onPlaySfx(SolitaireSfx.ERROR)
+                                                            }
+                                                            wasteDragScope.launch {
+                                                                if (reduceMotion) {
+                                                                    wasteDragX.snapTo(0f)
+                                                                    wasteDragY.snapTo(0f)
+                                                                    wasteDragScale.snapTo(1f)
+                                                                } else {
+                                                                    val posSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.5f)
+                                                                    val scaleSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.004f)
+                                                                    launch { wasteDragX.animateTo(0f, posSpec) }
+                                                                    launch { wasteDragScale.animateTo(1f, scaleSpec) }
+                                                                    wasteDragY.animateTo(0f, posSpec)
+                                                                }
+                                                                isDraggingWaste = false
+                                                            }
+                                                        }
+                                                    },
+                                                    onDragCancel = {
+                                                        dragHoverFoundation = null
+                                                        wasteHoverCol = null
+                                                        globalDragPosInRoot = null
+                                                        wasteDragScope.launch {
+                                                            if (reduceMotion) {
+                                                                wasteDragX.snapTo(0f)
+                                                                wasteDragY.snapTo(0f)
+                                                                wasteDragScale.snapTo(1f)
+                                                            } else {
+                                                                val posSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.5f)
+                                                                val scaleSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.004f)
+                                                                launch { wasteDragX.animateTo(0f, posSpec) }
+                                                                launch { wasteDragScale.animateTo(1f, scaleSpec) }
+                                                                wasteDragY.animateTo(0f, posSpec)
+                                                            }
+                                                            isDraggingWaste = false
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            .clickable(
+                                                enabled = !isAutoCompleting && !state.won,
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                val sel = ClassicSolitaireEngine.Selection(fromWaste = true)
+                                                if (isWasteSel) {
+                                                    val moved = ClassicSolitaireEngine.autoMoveSelection(state, sel)
+                                                    if (moved != null) applyMove(moved) else selection = null
+                                                } else {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    selection = sel
+                                                }
+                                            }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -396,7 +562,14 @@ internal fun SolitaireClassicScene(
                         val isSel = selection?.fromFoundation == fIdx
                         val canReceive = selectedCard != null &&
                             ClassicSolitaireEngine.canMoveToFoundation(selectedCard, fIdx, state.foundations)
+                        val isDragHoverF = dragHoverFoundation == fIdx && canReceive
                         val isHintTarget = activeHint?.toFoundation == fIdx
+                        val isDraggingThisF = draggingFoundationIdx == fIdx
+                        val fDragScope = rememberCoroutineScope()
+                        val fDragX = remember(fIdx) { Animatable(0f) }
+                        val fDragY = remember(fIdx) { Animatable(0f) }
+                        val fDragScale = remember(fIdx) { Animatable(1f) }
+                        var fCardPosInRoot by remember(fIdx) { mutableStateOf(Offset.Zero) }
                         val foundationPulse = remember(fIdx) { Animatable(1f) }
                         LaunchedEffect(pile.size, reduceMotion) {
                             if (pile.isNotEmpty() && !reduceMotion) {
@@ -407,7 +580,10 @@ internal fun SolitaireClassicScene(
                         Box(
                             modifier = Modifier
                                 .size(width = 46.dp, height = 64.dp)
-                                .zIndex(if (isSel) 10f else 0f)
+                                .onGloballyPositioned { coords ->
+                                    foundationBounds[fIdx] = coords.boundsInRoot()
+                                }
+                                .zIndex(if (isDraggingThisF) 60f else if (isSel || isDragHoverF) 10f else 0f)
                                 .graphicsLayer {
                                     scaleX = foundationPulse.value
                                     scaleY = foundationPulse.value
@@ -479,12 +655,128 @@ internal fun SolitaireClassicScene(
                                 }
                             }
                             if (top != null) {
+                                val underCard = if (pile.size >= 2) pile[pile.lastIndex - 1] else null
+                                if (isDraggingThisF && underCard != null) {
+                                    SolitairePlayingCardFace(
+                                        card = underCard,
+                                        isSelected = false,
+                                        backColor = cardBackColor,
+                                        eyeTargetInRoot = globalDragPosInRoot,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                                 SolitairePlayingCardFace(
                                     card = top,
-                                    isSelected = isSel,
+                                    isSelected = isSel && !isDraggingThisF,
                                     backColor = cardBackColor,
                                     eyeTargetInRoot = globalDragPosInRoot,
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { coords ->
+                                            fCardPosInRoot = coords.positionInRoot()
+                                        }
+                                        .graphicsLayer {
+                                            translationX = fDragX.value
+                                            translationY = fDragY.value
+                                            rotationZ = (fDragX.value * 0.035f).coerceIn(-10f, 10f)
+                                            scaleX = fDragScale.value
+                                            scaleY = fDragScale.value
+                                        }
+                                        .pointerInput(top.id, fIdx, isAutoCompleting, state.won) {
+                                            if (isAutoCompleting || state.won) return@pointerInput
+                                            var rawOffset = Offset.Zero
+                                            var startLocal = Offset.Zero
+                                            detectDragGestures(
+                                                onDragStart = { start ->
+                                                    startLocal = start
+                                                    rawOffset = Offset.Zero
+                                                    draggingFoundationIdx = fIdx
+                                                    selection = ClassicSolitaireEngine.Selection(fromFoundation = fIdx)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    globalDragPosInRoot = fCardPosInRoot + start
+                                                    fDragScope.launch {
+                                                        fDragX.snapTo(0f)
+                                                        fDragY.snapTo(0f)
+                                                        if (reduceMotion) {
+                                                            fDragScale.snapTo(1f)
+                                                        } else {
+                                                            fDragScale.animateTo(
+                                                                1.06f,
+                                                                spring(dampingRatio = 0.65f, stiffness = 700f)
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    rawOffset += amount
+                                                    fDragScope.launch {
+                                                        fDragX.snapTo(rawOffset.x)
+                                                        fDragY.snapTo(rawOffset.y)
+                                                    }
+                                                    val curPt = fCardPosInRoot + startLocal + rawOffset
+                                                    globalDragPosInRoot = curPt
+                                                    foundationHoverCol = findTableauColAt(curPt)
+                                                },
+                                                onDragEnd = {
+                                                    val endPt = fCardPosInRoot + startLocal + rawOffset
+                                                    val curState = latestState
+                                                    val sel = ClassicSolitaireEngine.Selection(fromFoundation = fIdx)
+                                                    val hitCol = findTableauColAt(endPt)
+                                                    foundationHoverCol = null
+                                                    globalDragPosInRoot = null
+                                                    val moved = if (hitCol != null) {
+                                                        ClassicSolitaireEngine.moveToTableau(curState, sel, hitCol)
+                                                    } else null
+                                                    if (moved != null) {
+                                                        draggingFoundationIdx = null
+                                                        fDragScope.launch {
+                                                            fDragX.snapTo(0f)
+                                                            fDragY.snapTo(0f)
+                                                            fDragScale.snapTo(1f)
+                                                        }
+                                                        applyMove(moved)
+                                                    } else {
+                                                        if (hitCol != null) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onPlaySfx(SolitaireSfx.ERROR)
+                                                        }
+                                                        fDragScope.launch {
+                                                            if (reduceMotion) {
+                                                                fDragX.snapTo(0f)
+                                                                fDragY.snapTo(0f)
+                                                                fDragScale.snapTo(1f)
+                                                            } else {
+                                                                val posSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.5f)
+                                                                val scaleSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.004f)
+                                                                launch { fDragX.animateTo(0f, posSpec) }
+                                                                launch { fDragScale.animateTo(1f, scaleSpec) }
+                                                                fDragY.animateTo(0f, posSpec)
+                                                            }
+                                                            draggingFoundationIdx = null
+                                                        }
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    foundationHoverCol = null
+                                                    globalDragPosInRoot = null
+                                                    fDragScope.launch {
+                                                        if (reduceMotion) {
+                                                            fDragX.snapTo(0f)
+                                                            fDragY.snapTo(0f)
+                                                            fDragScale.snapTo(1f)
+                                                        } else {
+                                                            val posSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.5f)
+                                                            val scaleSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 520f, visibilityThreshold = 0.004f)
+                                                            launch { fDragX.animateTo(0f, posSpec) }
+                                                            launch { fDragScale.animateTo(1f, scaleSpec) }
+                                                            fDragY.animateTo(0f, posSpec)
+                                                        }
+                                                        draggingFoundationIdx = null
+                                                    }
+                                                }
+                                            )
+                                        }
                                 )
                             }
                         }
@@ -526,13 +818,24 @@ internal fun SolitaireClassicScene(
                     state.tableau.forEachIndexed { colIdx, col ->
                         val isHintDst = activeHint?.toTableau == colIdx
                         val curDrag = dragSelection
-                        val isLegalHoverDst = hoverCol == colIdx && curDrag != null &&
+                        val isLegalHoverDst = (hoverCol == colIdx && curDrag != null &&
                             curDrag.colIndex != colIdx &&
-                            ClassicSolitaireEngine.moveToTableau(state, curDrag, colIdx) != null
+                            ClassicSolitaireEngine.moveToTableau(state, curDrag, colIdx) != null) ||
+                            (wasteHoverCol == colIdx && isDraggingWaste &&
+                                ClassicSolitaireEngine.moveToTableau(state, ClassicSolitaireEngine.Selection(fromWaste = true), colIdx) != null) ||
+                            (foundationHoverCol == colIdx && draggingFoundationIdx != null &&
+                                ClassicSolitaireEngine.moveToTableau(
+                                    state,
+                                    ClassicSolitaireEngine.Selection(fromFoundation = draggingFoundationIdx!!),
+                                    colIdx
+                                ) != null)
                         Box(
                             modifier = Modifier
                                 .width(colW)
                                 .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    tableauColBounds[colIdx] = coords.boundsInRoot()
+                                }
                                 .zIndex(if (dragSelection?.colIndex == colIdx) 50f else 0f)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -639,24 +942,36 @@ internal fun SolitaireClassicScene(
                                                             dragAnimX.snapTo(dragOffset.x)
                                                             dragAnimY.snapTo(dragOffset.y)
                                                         }
-                                                        globalDragPosInRoot = cardPosInRoot + change.position
+                                                        val curRootPt = cardPosInRoot + change.position
+                                                        globalDragPosInRoot = curRootPt
+                                                        val srcColNow = latestState.tableau.getOrNull(colIdx).orEmpty()
+                                                        val isTopCardNow = rowIdx == srcColNow.lastIndex && srcColNow.isNotEmpty()
+                                                        val hitF = if (isTopCardNow) findFoundationAt(curRootPt) else null
+                                                        dragHoverFoundation = hitF
                                                         val dst = (colIdx + (dragOffset.x / colStridePx).roundToInt()).coerceIn(0, 6)
-                                                        hoverCol = dst
+                                                        hoverCol = if (hitF == null) dst else null
                                                     },
                                                     onDragEnd = {
                                                         val curDrag = dragSelection
                                                         val dst = hoverCol
+                                                        val endRootPt = globalDragPosInRoot
                                                         val endDragY = dragOffset.y
                                                         val curState = latestState
                                                         hoverCol = null
+                                                        dragHoverFoundation = null
                                                         globalDragPosInRoot = null
                                                         var moved: ClassicSolitaireEngine.State? = null
                                                         var attemptedDrop = false
                                                         if (curDrag != null) {
                                                             val srcColNow = curState.tableau.getOrNull(colIdx).orEmpty()
                                                             val isTopCard = curDrag.startRow == srcColNow.lastIndex && srcColNow.isNotEmpty()
+                                                            val hitF = if (isTopCard && endRootPt != null) findFoundationAt(endRootPt) else null
+                                                            if (hitF != null) {
+                                                                attemptedDrop = true
+                                                                moved = ClassicSolitaireEngine.moveToFoundation(curState, curDrag, hitF)
+                                                            }
                                                             val draggedUpThresholdPx = with(density) { (-64).dp.toPx() }
-                                                            if (isTopCard && endDragY < draggedUpThresholdPx) {
+                                                            if (moved == null && isTopCard && endDragY < draggedUpThresholdPx) {
                                                                 attemptedDrop = true
                                                                 for (fIdx in 0..3) {
                                                                     moved = ClassicSolitaireEngine.moveToFoundation(curState, curDrag, fIdx)
@@ -701,6 +1016,7 @@ internal fun SolitaireClassicScene(
                                                     },
                                                     onDragCancel = {
                                                         hoverCol = null
+                                                        dragHoverFoundation = null
                                                         globalDragPosInRoot = null
                                                         dragOffset = Offset.Zero
                                                         dragScope.launch {
@@ -771,17 +1087,21 @@ internal fun SolitaireClassicScene(
                     highlighted = isDeadEnd,
                     enabled = true,
                     onClick = {
-                        selection = null
-                        activeHint = null
-                        isAutoCompleting = false
-                        onNewGame(state.drawCount)
+                        if (!state.won && state.moves > 0 && !isDeadEnd) {
+                            pendingNewGameConfirm = true
+                        } else {
+                            selection = null
+                            activeHint = null
+                            isAutoCompleting = false
+                            onNewGame(state.drawCount)
+                        }
                     }
                 )
                 ClassicBottomPill(
                     label = "提示",
                     icon = Icons.Outlined.Lightbulb,
                     highlighted = false,
-                    enabled = !state.won,
+                    enabled = !state.won && !isAutoCompleting,
                     onClick = {
                         val h = ClassicSolitaireEngine.findHint(state)
                         if (h != null) {
@@ -875,89 +1195,212 @@ internal fun SolitaireClassicScene(
             }
         }
 
-        // Victory overlay
+        // Victory overlay (sleek borderless-gold dark glass card matching CardPocket aesthetic)
         SolitaireAnimatedOverlay(visible = state.won, zIndex = 50f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f))
+                    .background(Color.Black.copy(alpha = 0.66f))
                     .zIndex(50f),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
+                val cardShape = RoundedCornerShape(26.dp)
+                val bestTimeStr = if (stats.bestTimeSec > 0) {
+                    String.format(java.util.Locale.US, "%02d:%02d", stats.bestTimeSec / 60, stats.bestTimeSec % 60)
+                } else "--:--"
+                val fewestMovesStr = if (stats.fewestMoves > 0) "${stats.fewestMoves}" else "--"
+                Box(
                     modifier = Modifier
-                        .padding(horizontal = 32.dp)
-                        .shadow(16.dp, RoundedCornerShape(24.dp))
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF171A21))
-                        .border(1.6.dp, SolitaireGlowYellow.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 26.dp)
+                        .shadow(22.dp, cardShape)
+                        .clip(cardShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF1F2330), Color(0xFF131620))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
                 ) {
-                    Text(
-                        text = "经典接龙胜利！",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SolitaireGlowYellow
+                    // Subtle ambient warm top glow
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(116.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        SolitaireGlowYellow.copy(alpha = 0.13f),
+                                        Color.Transparent
+                                    ),
+                                    radius = 320f
+                                )
+                            )
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("得分", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
-                            Text("${state.score}", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        // Four-suit crown emblem pill
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("♠", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("♥", fontSize = 12.sp, color = Color(0xFFFB7185))
+                            Text("♣", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("♦", fontSize = 12.sp, color = Color(0xFFFB7185))
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("步数", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
-                            Text("${state.moves}", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("用时", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                String.format(java.util.Locale.US, "%02d:%02d", mins, secs),
-                                fontSize = 18.sp,
+                                text = "经典接龙胜利",
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Black,
                                 color = Color.White
                             )
+                            Text(
+                                text = "抽 ${state.drawCount} 模式 · 本局通关",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.56f)
+                            )
                         }
-                    }
-                    val bestTimeStr = if (stats.bestTimeSec > 0) {
-                        String.format(java.util.Locale.US, "%02d:%02d", stats.bestTimeSec / 60, stats.bestTimeSec % 60)
-                    } else "--:--"
-                    val fewestMovesStr = if (stats.fewestMoves > 0) "${stats.fewestMoves}" else "--"
-                    Text(
-                        text = "累计胜场 ${stats.wins} · 连胜 ${stats.currentStreak} · 抽3胜 ${stats.draw3Wins}",
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.80f)
-                    )
-                    Text(
-                        text = "最佳用时 $bestTimeStr · 最少步数 $fewestMovesStr",
-                        fontSize = 11.sp,
-                        color = SolitaireGlowYellow.copy(alpha = 0.86f)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(
+
+                        // Primary KPI glass strip
+                        Row(
                             modifier = Modifier
-                                .solitairePressable(scaleDown = 0.95f, onClick = onBack)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f))
-                                .padding(horizontal = 18.dp, vertical = 10.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.055f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+                                .padding(vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("返回大厅", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text("得分", fontSize = 11.sp, color = Color.White.copy(alpha = 0.58f))
+                                Text(
+                                    text = "${state.score}",
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = SolitaireGlowYellow
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(28.dp)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text("步数", fontSize = 11.sp, color = Color.White.copy(alpha = 0.58f))
+                                Text(
+                                    text = "${state.moves}",
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color.White
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(28.dp)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text("用时", fontSize = 11.sp, color = Color.White.copy(alpha = 0.58f))
+                                Text(
+                                    text = String.format(java.util.Locale.US, "%02d:%02d", mins, secs),
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color.White
+                                )
+                            }
                         }
-                        Box(
+
+                        // Personal records strip
+                        Column(
                             modifier = Modifier
-                                .solitairePressable(
-                                    scaleDown = 0.95f,
-                                    hapticType = HapticFeedbackType.LongPress
-                                ) { onNewGame(state.drawCount) }
-                                .clip(CircleShape)
-                                .background(SolitaireGlowYellow)
-                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black.copy(alpha = 0.24f))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("再来一局", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1F2422))
+                            Text(
+                                text = "累计胜场 ${stats.wins} · 连胜 ${stats.currentStreak} · 抽3胜 ${stats.draw3Wins}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
+                            Text(
+                                text = "最佳用时 $bestTimeStr · 最少步数 $fewestMovesStr",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFFDE68A).copy(alpha = 0.82f)
+                            )
+                        }
+
+                        // Full-width pill action buttons
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .solitairePressable(scaleDown = 0.95f, onClick = onBack)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.09f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("返回大厅", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .solitairePressable(
+                                        scaleDown = 0.95f,
+                                        hapticType = HapticFeedbackType.LongPress
+                                    ) { onNewGame(state.drawCount) }
+                                    .clip(CircleShape)
+                                    .background(SolitaireGlowYellow)
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("再来一局", fontSize = 13.5.sp, fontWeight = FontWeight.Black, color = Color(0xFF181A20))
+                            }
                         }
                     }
                 }
@@ -982,6 +1425,23 @@ internal fun SolitaireClassicScene(
                     onNewGame(targetDraw)
                 },
                 onDismiss = { pendingDrawSwitch = null }
+            )
+        }
+
+        SolitaireAnimatedOverlay(visible = pendingNewGameConfirm, zIndex = 135f) {
+            SolitaireConfirmDialog(
+                title = "重新开始新局？",
+                message = "放弃当前进行中的牌局将重置本轮进度与当前连胜记录。",
+                confirmText = "重开新局",
+                destructive = true,
+                onConfirm = {
+                    pendingNewGameConfirm = false
+                    selection = null
+                    activeHint = null
+                    isAutoCompleting = false
+                    onNewGame(state.drawCount)
+                },
+                onDismiss = { pendingNewGameConfirm = false }
             )
         }
     }

@@ -85,6 +85,7 @@ internal fun SolitaireStageClearScene(
     fastMode: Boolean,
     reduceMotion: Boolean = false,
     showStage18VictoryChoice: Boolean = false,
+    nextChallenges: List<SolitaireRoguelikeEngine.KingChallenge> = emptyList(),
     onClaim: () -> Unit,
     onFinishHonor: (() -> Unit)? = null,
     onContinueEndless: (() -> Unit)? = null,
@@ -260,6 +261,7 @@ internal fun SolitaireStageClearScene(
             if (roadmapVisible) {
                 SolitaireStageRoadmapOverlay(
                     clearedStage = reward.stage,
+                    nextChallenges = nextChallenges,
                     fastMode = fastMode,
                     reduceMotion = reduceMotion,
                     onFinish = onClaim
@@ -288,9 +290,8 @@ internal fun SolitaireStageClearScene(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFFFDE047).copy(alpha = 0.18f))
-                            .border(1.dp, Color(0xFFFDE047).copy(alpha = 0.65f), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 2.dp)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .padding(horizontal = 11.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = "国王挑战通关",
@@ -428,8 +429,7 @@ internal fun SolitaireStageClearScene(
                                 scaleY = coinPillPulse.value
                             }
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.36f))
-                            .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.40f), CircleShape)
+                            .background(Color.Black.copy(alpha = 0.32f))
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -510,10 +510,10 @@ internal fun SolitaireStageClearScene(
                                 .clip(CircleShape)
                                 .background(
                                     Brush.horizontalGradient(
-                                        listOf(Color(0xFF3A1636), Color(0xFF5A1D50))
+                                        listOf(Color(0xFF4C1D45), Color(0xFF6D2860))
                                     )
                                 )
-                                .border(1.6.dp, SolitaireGlowYellow, CircleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
                                 .clickable(
                                     interactionSource = endlessInteraction,
                                     indication = null
@@ -551,8 +551,7 @@ internal fun SolitaireStageClearScene(
                                 scaleY = coinPillPulse.value
                             }
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.36f))
-                            .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.40f), CircleShape)
+                            .background(Color.Black.copy(alpha = 0.32f))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -585,10 +584,10 @@ internal fun SolitaireStageClearScene(
                             .clip(CircleShape)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF1F2422), Color(0xFF2E222D))
+                                    listOf(Color(0xFF242830), Color(0xFF322536))
                                 )
                             )
-                            .border(1.6.dp, SolitaireGlowYellow, CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
                             .clickable(
                                 enabled = !isClaiming,
                                 interactionSource = claimInteraction,
@@ -674,6 +673,7 @@ internal fun SolitaireStageClearScene(
 @Composable
 private fun SolitaireStageRoadmapOverlay(
     clearedStage: Int,
+    nextChallenges: List<SolitaireRoguelikeEngine.KingChallenge> = emptyList(),
     fastMode: Boolean,
     reduceMotion: Boolean,
     onFinish: () -> Unit
@@ -697,7 +697,7 @@ private fun SolitaireStageRoadmapOverlay(
     LaunchedEffect(clearedStage, reduceMotion) {
         if (reduceMotion) {
             climbProgress.snapTo(1f)
-            delay(480L)
+            delay(1200L)
         } else {
             climbProgress.animateTo(
                 targetValue = 1f,
@@ -707,7 +707,7 @@ private fun SolitaireStageRoadmapOverlay(
                 )
             )
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            delay(if (fastMode) 220L else 360L)
+            delay(if (fastMode) 1100L else 1800L)
         }
         finishOnce()
     }
@@ -753,11 +753,27 @@ private fun SolitaireStageRoadmapOverlay(
                     color = titlePink.copy(alpha = 0.90f)
                 )
                 Text(
-                    text = if (nextIsBoss) "国王挑战 · 第 $nextStage 关" else "第 $nextStage 关",
-                    fontSize = 24.sp,
+                    text = if (nextIsBoss && nextChallenges.isNotEmpty()) {
+                        "国王挑战 · ${nextChallenges.joinToString(" + ") { it.title }}"
+                    } else if (nextIsBoss) {
+                        "国王挑战 · 第 $nextStage 关"
+                    } else {
+                        "第 $nextStage 关"
+                    },
+                    fontSize = if (nextIsBoss && nextChallenges.isNotEmpty()) 21.sp else 24.sp,
                     fontWeight = FontWeight.Black,
                     color = if (nextIsBoss) SolitaireGlowYellow else Color.White
                 )
+                if (nextIsBoss && nextChallenges.isNotEmpty()) {
+                    Text(
+                        text = nextChallenges.joinToString("；") { it.desc },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
             }
 
             // Frameless vertical rolling ladder with a fixed center highlight slot.
@@ -856,7 +872,8 @@ private fun SolitaireStageRoadmapOverlay(
                             val isJustCleared = st == clearedStage
                             val isBoss = st % 3 == 0
                             val target = SolitaireRoguelikeEngine.targetScoreForStage(st)
-                            val coinCount = (2 + (if (isBoss) 2 else 0) + (st / 6)).coerceIn(1, 5)
+                            val baseReward = if (isBoss) 10 else 4
+                            val coinCount = if (isBoss) 5 else 4
                             val highlight = if (isNext) p else 0f
                             val accentColor = if (isBoss) SolitaireGlowYellow else titlePink
 
@@ -995,7 +1012,19 @@ private fun SolitaireStageRoadmapOverlay(
                                         )
                                     }
 
-                                    GoldCoinStrip(count = coinCount)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        GoldCoinStrip(count = coinCount)
+                                        Text(
+                                            text = "+$baseReward",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = SolitaireGlowYellow.copy(alpha = if (isNext) 1f else 0.78f),
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
                                 }
                             }
                         }

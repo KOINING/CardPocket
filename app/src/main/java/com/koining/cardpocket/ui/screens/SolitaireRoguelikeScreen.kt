@@ -859,10 +859,14 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             }
                         },
                         onNewGame = { drawCount ->
+                            val abandoned = !classicState.won && classicState.moves > 0
                             val fresh = ClassicSolitaireEngine.newGame(drawCount = drawCount)
                             classicUndoStack = emptyList()
                             classicState = fresh
-                            val nextStats = classicStats.copy(gamesPlayed = classicStats.gamesPlayed + 1)
+                            val nextStats = classicStats.copy(
+                                gamesPlayed = classicStats.gamesPlayed + 1,
+                                currentStreak = if (abandoned) 0 else classicStats.currentStreak
+                            )
                             classicStats = nextStats
                             persistClassicState(fresh)
                             persistClassicStats(nextStats)
@@ -947,9 +951,9 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = when {
-                                    run.stock.isEmpty() && run.waste.isEmpty() -> "已无抽牌次数"
+                                    run.stock.isEmpty() && run.waste.isEmpty() -> "牌库与弃牌堆已空"
                                     run.stock.isEmpty() && run.waste.size == 1 -> "牌库已空，无需重洗"
-                                    else -> "已无抽牌次数，金币不足无法重洗"
+                                    else -> "金币不足"
                                 }
                             } else {
                                 markGuideDone(SolitaireGuideStep.DRAW)
@@ -967,7 +971,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             val pickedCard = run.waste.getOrNull(wIdx)
                             if (wasSame && pickedCard != null) {
                                 val bestCol = (0 until 6)
-                                    .filter { it != run.lockedColumnIndex && SolitaireRoguelikeEngine.canStackOn(pickedCard, run.tableau[it].lastOrNull(), run.allPerks, run.activeChallenges) }
+                                    .filter { it != run.lockedColumnIndex && SolitaireRoguelikeEngine.canAutoStackOn(pickedCard, run.tableau[it].lastOrNull(), run.allPerks, run.activeChallenges) }
                                     .sortedByDescending { run.tableau[it].size }
                                     .firstOrNull()
                                 if (bestCol != null) {
@@ -1001,7 +1005,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                 val wasteCard = run.waste.lastOrNull()
                                 val bestCol = if (wasteCard != null) {
                                     (0 until 6)
-                                        .filter { it != run.lockedColumnIndex && SolitaireRoguelikeEngine.canStackOn(wasteCard, run.tableau[it].lastOrNull(), run.allPerks, run.activeChallenges) }
+                                        .filter { it != run.lockedColumnIndex && SolitaireRoguelikeEngine.canAutoStackOn(wasteCard, run.tableau[it].lastOrNull(), run.allPerks, run.activeChallenges) }
                                         .sortedByDescending { run.tableau[it].size }
                                         .firstOrNull()
                                 } else null
@@ -1063,7 +1067,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                     // Smart single-tap auto-move to the best legal target column (prefers non-empty stacks)
                                     val bestCol = if (srcCard != null) {
                                         (0 until 6)
-                                            .filter { it != colIdx && it != run.lockedColumnIndex && SolitaireRoguelikeEngine.canStackOn(srcCard, run.tableau[it].lastOrNull(), run.allPerks, run.activeChallenges) }
+                                            .filter { it != colIdx && it != run.lockedColumnIndex && SolitaireRoguelikeEngine.canAutoStackOn(srcCard, run.tableau[it].lastOrNull(), run.allPerks, run.activeChallenges) }
                                             .sortedByDescending { run.tableau[it].size }
                                             .firstOrNull()
                                     } else null
@@ -1128,6 +1132,22 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                         },
                         onUseItem = { item ->
                             if (evalPlayback != null || pendingPhaseRoute != null) return@SolitaireTableScene
+                            val currentStock = run.items[item] ?: 0
+                            if (item in SolitaireRoguelikeEngine.SWITCHER_TYPES && currentStock <= 0 && selection == null) {
+                                val bought = SolitaireRoguelikeEngine.buySwitcherOnTable(run, item)
+                                if (bought != null) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    sfxPlayer.play(SolitaireSfx.BUY)
+                                    run = bought
+                                    persistRun(bought)
+                                    scoringBanner = "已购买「${item.title}」，拖动到明牌即可施放"
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    sfxPlayer.play(SolitaireSfx.ERROR)
+                                    scoringBanner = "金币不足，「${item.shortTitle}」需 ${SolitaireRoguelikeEngine.switcherCoinCost(run, item)} 金币"
+                                }
+                                return@SolitaireTableScene
+                            }
                             val curSel = selection ?: if (item != SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE && run.waste.isNotEmpty()) {
                                 SolitaireRoguelikeEngine.Selection(fromWaste = true)
                             } else null
@@ -1160,15 +1180,18 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 val stock = run.items[item] ?: 0
+                                val rejectReason = SolitaireRoguelikeEngine.itemSelectionRejectionReason(run, item, curSel)
                                 scoringBanner = when {
-                                    stock <= 0 -> "「${item.title}」库存不足，可在商店购买补货"
-                                    item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> "当前没有可洗牌的卡牌"
                                     item in SolitaireRoguelikeEngine.SWITCHER_TYPES &&
                                         !SolitaireRoguelikeEngine.canUseSwitcher(run, item) ->
                                         "金币不足，「${item.shortTitle}」需 ${SolitaireRoguelikeEngine.switcherCoinCost(run, item)} 金币"
+                                    item !in SolitaireRoguelikeEngine.SWITCHER_TYPES && stock <= 0 ->
+                                        "「${item.title}」库存不足，可在商店购买补货"
+                                    item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> "当前没有可洗牌的卡牌"
                                     item == SolitaireRoguelikeEngine.PowerItemType.BURN_CARD &&
                                         run.masterDeck.isNotEmpty() && run.masterDeck.size <= 6 ->
                                         "牌库至少需保留 6 张牌，无法继续焚毁"
+                                    rejectReason != null -> rejectReason
                                     else -> "请先选中一张牌或翻开牌堆，再使用「${item.shortTitle}」"
                                 }
                             }
@@ -1199,10 +1222,11 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             } else {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
-                                scoringBanner = if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) {
-                                    "当前没有可洗牌的卡牌"
-                                } else {
-                                    "无法对该牌使用「${item.shortTitle}」"
+                                val rejectReason = SolitaireRoguelikeEngine.itemSelectionRejectionReason(run, item, targetSel)
+                                scoringBanner = when {
+                                    item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE -> "当前没有可洗牌的卡牌"
+                                    rejectReason != null -> rejectReason
+                                    else -> "无法对该牌使用「${item.shortTitle}」"
                                 }
                             }
                         },
@@ -1237,7 +1261,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             } else if (perk == SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
-                                scoringBanner = "请先取出暂存格中的牌后再出售额外暂存格"
+                                scoringBanner = "请先取出暂存格中的牌后再出售暂存扩容"
                             }
                         },
                         onToggleFast = {
@@ -1282,15 +1306,29 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                         onHoldSlotTap = {
                             if (evalPlayback != null || pendingPhaseRoute != null) return@SolitaireTableScene
                             val curSel = selection
-                            if (run.holdCards.size < run.maxHoldSlots && curSel != null && SolitaireRoguelikeEngine.canMoveToHold(run, curSel)) {
-                                val moved = SolitaireRoguelikeEngine.moveToHold(run, curSel)
-                                if (moved != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    sfxPlayer.play(SolitaireSfx.STACK)
-                                    selection = null
-                                    selectedHoldIndex = null
-                                    run = moved
-                                    persistRun(moved)
+                            if (curSel != null) {
+                                when {
+                                    run.holdCards.size >= run.maxHoldSlots -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sfxPlayer.play(SolitaireSfx.ERROR)
+                                        scoringBanner = "暂存槽已满（${run.holdCards.size}/${run.maxHoldSlots}）"
+                                    }
+                                    !SolitaireRoguelikeEngine.canMoveToHold(run, curSel) -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sfxPlayer.play(SolitaireSfx.ERROR)
+                                        scoringBanner = "暂存槽仅支持单张顶牌"
+                                    }
+                                    else -> {
+                                        val moved = SolitaireRoguelikeEngine.moveToHold(run, curSel)
+                                        if (moved != null) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            sfxPlayer.play(SolitaireSfx.STACK)
+                                            selection = null
+                                            selectedHoldIndex = null
+                                            run = moved
+                                            persistRun(moved)
+                                        }
+                                    }
                                 }
                             } else if (run.holdCards.isNotEmpty()) {
                                 selection = null
@@ -1404,12 +1442,15 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                         val reward = run.lastStageReward
                         if (reward != null) {
                             val showVictoryChoice = run.honorCleared18 && !run.isEndless && reward.stage == SolitaireRoguelikeEngine.HONOR_CLEAR_STAGE
+                            val nextPreview = SolitaireRoguelikeEngine.previewNextStage(run)
+                            val nextBossChallenges = listOfNotNull(nextPreview.kingChallenge) + nextPreview.extraKingChallenges
                             SolitaireStageClearScene(
                                 reward = reward,
                                 totalCoins = run.coins,
                                 fastMode = fastMode,
                                 reduceMotion = reducedVfx,
                                 showStage18VictoryChoice = showVictoryChoice,
+                                nextChallenges = nextBossChallenges,
                                 onClaim = {
                                     sfxPlayer.play(SolitaireSfx.BUY)
                                     route = SolitaireRoute.SHOP
@@ -1605,7 +1646,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             }
                         },
                         onSkipStage = {
-                            val skipBonus = SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage)
+                            val skipBonus = SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage + 1)
                             SolitaireRoguelikeEngine.skipToNextStage(run)?.let { skipped ->
                                 sfxPlayer.play(SolitaireSfx.BUY)
                                 selection = null
@@ -1648,7 +1689,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             } else if (perk == SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
-                                scoringBanner = "请先取出暂存格中的牌后再出售额外暂存格"
+                                scoringBanner = "请先取出暂存格中的牌后再出售暂存扩容"
                             }
                         },
                         onOpenDeckViewer = { showDeckViewer = true },
@@ -1830,15 +1871,33 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                 Box(
                     modifier = Modifier
                         .solitairePressable(scaleDown = 0.96f) { newlyUnlockedPerk = null }
-                        .shadow(16.dp, RoundedCornerShape(20.dp))
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xF01B1622))
-                        .border(1.8.dp, SolitaireGlowYellow, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 24.dp, vertical = 18.dp)
+                        .shadow(22.dp, RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xFF212432), Color(0xFF141722))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(22.dp))
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        SolitaireGlowYellow.copy(alpha = 0.15f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(300f, 0f),
+                                    radius = 380f
+                                )
+                            )
+                    )
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 20.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2172,6 +2231,8 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     val stageBadge = if (inspectedPerkUnlocked) SolitaireRoguelikeEngine.perkStageBadge(perk) else null
+                    val growthSpec = if (inspectedPerkUnlocked) SolitaireRoguelikeEngine.growthPerkSpec(perk) else null
+                    val growthOwned = inspectedPerkCanSell || (inspectedShopOfferId == null && route != SolitaireRoute.SOLIDEX && perk in run.allPerks)
                     Box {
                         Box(
                             modifier = Modifier
@@ -2209,6 +2270,42 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                     fontSize = 36.sp,
                                     fontWeight = FontWeight.Black,
                                     color = Color.White
+                                )
+                            }
+                        }
+                        if (growthSpec != null) {
+                            val multVal = if (growthOwned) {
+                                SolitaireRoguelikeEngine.currentGrowthMult(run, perk)
+                            } else {
+                                growthSpec.first
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 12.dp, y = 12.dp)
+                                    .shadow(12.dp, CircleShape)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color(0xFF1F2433), Color(0xFF111520))
+                                        )
+                                    )
+                                    .border(1.2.dp, SolitaireGlowYellow.copy(alpha = 0.55f), CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (growthOwned) "当前" else "初始",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                                Text(
+                                    text = "${SolitaireRoguelikeEngine.formatMult(multVal)}x",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = SolitaireGlowYellow
                                 )
                             }
                         }
@@ -2376,6 +2473,12 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                         sfxPlayer.play(SolitaireSfx.SELL)
                                         run = sold
                                         persistRun(sold)
+                                        val (achMeta, newlyUnlocked) = SolitaireRoguelikeEngine.applyAchievementRewards(sold, meta)
+                                        if (achMeta != meta) {
+                                            meta = achMeta
+                                            persistMeta(achMeta)
+                                            notifyAchievements(newlyUnlocked)
+                                        }
                                         scoringBanner = "已出售「${perk.title}」+$refund 金币"
                                         dismissOverlay()
                                     } else if (blockedByExtraSlot) {
@@ -2385,7 +2488,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                                     } else if (blockedByExtraHold) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         sfxPlayer.play(SolitaireSfx.ERROR)
-                                        scoringBanner = "请先移出暂存区卡牌后再出售额外暂存格"
+                                        scoringBanner = "请先移出暂存区卡牌后再出售暂存扩容"
                                     }
                                 }
                                 .clip(CircleShape)
@@ -2900,20 +3003,14 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             fontWeight = FontWeight.Bold,
                             color = if (sliderEnabled) Color.White else Color.White.copy(alpha = 0.45f)
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "${(bgmVolume * 100).roundToInt()}%",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = if (sliderEnabled) SolitaireGlowYellow else Color.White.copy(alpha = 0.45f)
-                            )
-                        }
+                        Text(
+                            text = "${(bgmVolume * 100).roundToInt()}%",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (sliderEnabled) SolitaireGlowYellow else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.widthIn(min = 34.dp)
+                        )
                         Box(modifier = Modifier.weight(1f)) {
                             SolitaireVolumeSlider(
                                 value = bgmVolume,
@@ -3006,14 +3103,13 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
 
     SolitaireAnimatedOverlay(visible = showRedrawConfirm, zIndex = 135f) {
         SolitaireConfirmDialog(
-            title = "确认弃牌重整？",
-            message = "当前只剩最后 1 次结算机会且场上无计分链。弃牌重整后本局将直接结束结算！",
-            confirmText = "确认弃牌",
+            title = "确认结束本局？",
+            message = "当前仅剩最后 1 次结算机会且场上无可计分牌链，继续操作将直接结束本局结算。",
+            confirmText = "确认结束",
             destructive = true,
             onConfirm = {
                 showRedrawConfirm = false
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                sfxPlayer.play(SolitaireSfx.SHUFFLE)
                 val (redrawn, nextMeta) = SolitaireRoguelikeEngine.redrawBoardOnZeroScore(run, meta)
                 run = redrawn
                 meta = nextMeta
@@ -3025,6 +3121,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                     sfxPlayer.play(SolitaireSfx.ERROR)
                     route = SolitaireRoute.GAME_OVER
                 } else {
+                    sfxPlayer.play(SolitaireSfx.SHUFFLE)
                     scoringBanner = "已弃牌重整牌桌"
                 }
             },
@@ -3111,6 +3208,16 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                     )
                     ScoreDetailLine("合计基础底分", SolitaireRoguelikeEngine.formatScore(breakdown.baseChips))
                     ScoreDetailLine("综合奖励倍率", "${SolitaireRoguelikeEngine.formatMult(breakdown.bonusMult)}x", accent = Color(0xFFC084FC))
+                    if (breakdown.solitaireCount > 0) {
+                        ScoreDetailLine(
+                            "完整接龙（${breakdown.solitaireCount} 条）",
+                            if (breakdown.solitaireCount >= 2) "列倍率 1.5x · +${breakdown.solitaireCount * 2} 金" else "列倍率 1.5x",
+                            accent = SolitaireGlowYellow
+                        )
+                    }
+                    if (breakdown.isPerfectBoard) {
+                        ScoreDetailLine("全盘完美匹配", "总分 1.25x · +3 金", accent = Color(0xFF6EE7B7))
+                    }
                     if (breakdown.bonusCoins > 0) {
                         ScoreDetailLine("额外金币", "+${breakdown.bonusCoins} 金币", accent = SolitaireGlowYellow)
                     }
@@ -3540,23 +3647,15 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (activeChallenges.isNotEmpty()) Color(0xFF7F1D1D).copy(alpha = 0.42f)
-                                else Color.White.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (activeChallenges.isNotEmpty()) Color(0xFFF87171).copy(alpha = 0.50f) else Color.White.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(14.dp)
-                            )
+                            .background(Color.White.copy(alpha = 0.06f))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = if (activeChallenges.isNotEmpty()) "本关生效规则（${activeChallenges.size}）" else "本关生效规则",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (activeChallenges.isNotEmpty()) Color(0xFFFCA5A5) else SolitaireGlowYellow
+                            color = if (activeChallenges.isNotEmpty()) Color(0xFFFCA5A5) else Color(0xFF7DD3FC)
                         )
                         if (activeChallenges.isEmpty()) {
                             Text(
@@ -3581,8 +3680,14 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                     val rankChips = run.rankBonusChips.filterValues { it > 0 }
                     val rankMults = run.rankMultBonuses.filterValues { it > 0.001 }
                     val enhancedRanks = (rankChips.keys + rankMults.keys).sorted()
-                    val activeGrowths = run.perkGrowthMults.entries
-                        .filter { it.key in run.allPerks && it.value > 1.001 }
+                    val activeGrowths = run.allPerks
+                        .distinct()
+                        .mapNotNull { p ->
+                            SolitaireRoguelikeEngine.growthPerkSpec(p)?.let {
+                                p to SolitaireRoguelikeEngine.currentGrowthMult(run, p)
+                            }
+                        }
+                        .filter { it.second > 1.001 }
                     val activePowers = run.powerCards
                     val deckCards = run.masterDeck.ifEmpty { run.tableau.flatten() + run.stock + run.waste + run.holdCards }
                     val totemCounts = deckCards
@@ -3664,7 +3769,7 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                             }
                             if (activeGrowths.isNotEmpty()) {
                                 val growthText = activeGrowths.joinToString("  ·  ") { (perk, mult) ->
-                                    "${perk.title} ×${SolitaireRoguelikeEngine.formatMult(mult)}"
+                                    "${perk.title} ${SolitaireRoguelikeEngine.formatMult(mult)}x"
                                 }
                                 Text(
                                     text = "• 成长倍率：$growthText",
@@ -3687,18 +3792,36 @@ markGuideDone(SolitaireGuideStep.SUBMIT)
                     }
                 }
                 val ruleSections = if (route == SolitaireRoute.TABLE) {
+                    val scorePreview = remember(run) { SolitaireRoguelikeEngine.calculateScorePreview(run) }
+                    val liveSolitaireStatus = buildString {
+                        if (scorePreview.solitaireCount > 0) {
+                            append("【当前牌面已达成 ${scorePreview.solitaireCount} 条】")
+                        } else if (run.maxSolitairesInHand > 0) {
+                            append("（本局单手最高 ${run.maxSolitairesInHand} 条）")
+                        }
+                    }
+                    val livePerfectStatus = buildString {
+                        if (scorePreview.isPerfectBoard) {
+                            append("【当前牌面已达成！】")
+                        } else if (run.perfectBoardsCount > 0) {
+                            append("（本局已触发 ${run.perfectBoardsCount} 次）")
+                        }
+                    }
                     listOf(
-                        "算分速查" to "• 总分 = Σ (单叠底分 × 单叠倍率) · A=15、J/Q/K=12、2~10=点数+2\n• 高度倍率：4/6/8/10/12 张累加 +1.2x/+1.5x/+2x/+4x/+8x（满 12 张 17.7x）\n• 额外奖励：≥13 张该列 ×1.5；全盘完美（≥8 张且无暗牌散牌）总分 ×1.25、+3 金"
+                        "算分速查" to "• 总分 = Σ (单叠底分 × 单叠倍率) · A=15、J/Q/K=12、2~10=点数+2\n• 高度倍率：4/6/8/10/12 张累加 +1.2x/+1.5x/+2x/+4x/+8x（满 12 张 17.7x）",
+                        "特殊触发奖励（完整接龙 · 全盘完美）" to "• 完整接龙$liveSolitaireStatus：单列合法牌链达到 ≥13 张时触发，该列倍率独立连乘 1.5x；同一次结算达成 ≥2 条完整接龙，额外再赏每条 +2 金币（如 2 条 +4 金）。\n• 全盘完美$livePerfectStatus：结算时全桌计分牌 ≥8 张，且桌上无任何暗牌与未成链散牌时触发，本次全桌总分连乘 1.25x 并额外 +3 金币。",
+                        "图腾与镀膜速查" to "• 图腾（9 种）：金边 +10分/+1金｜铁盾 +20分｜玻璃 1.35x倍率｜回响 复触1次｜魔术 +8分且30%产道具｜复制 +10分且链尾复制同点数入库｜幸运 +6分且35%得+3金与同点永久+4分｜刷新 +6分、返1次免费重洗并翻1张暗牌｜谜题 随机复刻金边/玻璃/铁盾/幸运。\n• 镀膜（4 种，与图腾共存）：箔金 +15底分｜全息 +0.35x倍率｜电击 相邻牌各+12底分｜蜕变 参与结算后点数永久+1（K→A）。",
+                        "操作与术语速查" to "• 改牌卡堆（Switchers）：右下「升一点 / 变色 / 降一点」仅本关临时生效，不污染下关永久牌库；免费次用完可单击暗槽花金币买出 1 张白卡，或直接拖到明牌扣费（本关 2 金起递增，封顶 5 金）。\n• 神秘主动卡（?）：左下暗槽可花金币盲抽 1 张随机主动道具卡。\n• 虚影牌（「虚」）：本关临时实体牌，过关消散，不可施加永久图腾/镀膜。\n• 破规卡：不占核心技能槽，收口于右上关卡徽章 ✦N 中。"
                     )
                 } else {
                     buildList {
                         add("核心玩法与胜负" to "用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店购置技能卡、点数强化卡、道具或 3 选 1 盲盒卡包（也可跳过非国王关直接领 +4~6 金币），每 3 关迎战国王并在击败后领取「王冠祝福 3 选 1」；通过第 12 关可选择「荣誉结算」或继续「无尽模式」冲榜，次数耗尽未达标则结束并累计「皇家经验（XP）」。")
-                        add("底分与算分公式" to "逐叠独立结算：总分 = Σ (单叠基础分 × 单叠奖励倍率)（无合法牌链时为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（点数锻造与商店点数强化卡可永久叠加同点数底分或倍率）。\n• 叠牌高度倍率（5 档越线累加）：起手 1x，单列每越过牌桌右侧虚线（4 / 6 / 8 / 10 / 12 张）依次往该列倍率累加 +1.2x / +1.5x / +2x / +4x / +8x（满 12 张累计 17.7x）。\n• 完整接龙与全盘完美：单叠 ≥ 13 张触发「完整接龙（该列倍率 ×1.5）」；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 ×1.25 与 +3 金币）」。\n• 成长连乘与复触：点数成长卡每次触发都会永久提升自身倍率，并在该叠结算时按当前倍率连乘 1 次，是后期爆分核心。\n• 图腾效果：金边 +10 底分/+1 金币，铁盾 +20 底分，玻璃倍率 ×1.35，回响额外复触 1 次；魔术 30% 产道具，复制在链尾复制同点数入牌库，幸运 35% +3 金币并永久强化同点数 +4 底分。")
-                        add("核心术语速览" to "• 持久牌库与焚毁删牌：图腾、改点、变色、百搭与复制进牌库的牌均会跨关永久保留；「焚毁删牌」可将无用牌永久移出整局牌库。\n• 虚拟牌（「虚」）：青蓝幽灵边框的本关临时实体牌，可正常叠牌计分或弃置，过关后自动消散，不污染永久牌库。\n• 清叠留散：回合结算后，已计分的有效牌叠清入废牌堆（下方暗牌自动翻开，空列补发 1 张新牌），未成叠的散牌留在桌上继续衔接。\n• 破规技能卡：规则类技能卡不占用 5 个核心技能槽，购买后收口在牌桌右上角关卡徽章的 ✦N 标识中。\n• 国王多规则叠加：第 9 关起国王关同时叠加 2 条规则，无尽 21 关起最多叠加 3 条。\n• 改牌卡堆（Switchers）：牌桌右下 3 叠改牌卡（升一点 / 变色 / 降一点）优先消耗免费次数，用完后可在牌桌直接扣金币递增使用，拖拽至任意明牌即可生效。\n• 暂存槽（HOLD）与弃置格（DROP）：牌桌第二行用于暂存顶牌与弃置卡手牌并翻开暗牌；默认不开启暂存槽，可通过特定初始牌组、技能卡或王冠祝福解锁并扩容（最多 3 格）。")
+                        add("底分与算分公式" to "逐叠独立结算：总分 = Σ (单叠基础分 × 单叠奖励倍率)（无合法牌链时为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（点数锻造与商店点数强化卡可永久叠加同点数底分或倍率）。\n• 叠牌高度倍率（5 档越线累加）：起手 1x，单列每越过牌桌右侧虚线（4 / 6 / 8 / 10 / 12 张）依次往该列倍率累加 +1.2x / +1.5x / +2x / +4x / +8x（满 12 张累计 17.7x）。\n• 完整接龙与全盘完美：单叠 ≥ 13 张触发「完整接龙（该列倍率连乘 1.5x；同手 ≥ 2 条额外每条 +2 金币）」；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分连乘 1.25x 并 +3 金币）」。\n• 成长连乘与复触：点数成长卡每次触发都会永久提升自身倍率，并在该叠结算时按当前倍率连乘 1 次，是后期爆分核心。\n• 图腾效果（9 种）：金边 +10 底分/+1 金币，铁盾 +20 底分，玻璃倍率 1.35x，回响额外复触 1 次，魔术 +8 底分并 30% 产道具，复制 +10 底分并在链尾复制同点数入牌库，幸运 +6 底分并 35% 得 +3 金币与永久强化同点数 +4 底分，刷新 +6 底分并返还 1 次免费重洗与翻开 1 张暗牌，谜题随机复刻金边/玻璃/铁盾/幸运。\n• 镀膜效果（4 种，与图腾独立共存）：箔金 +15 底分，全息 +0.35x 倍率，电击令相邻计分牌各 +12 底分，蜕变每次结算后点数永久 +1（K→A）。")
+                        add("核心术语速览" to "• 持久牌库与焚毁删牌：图腾、镀膜、花色印章、百搭与复制进牌库的牌均会跨关永久保留；「焚毁删牌」可将无用牌永久移出整局牌库。\n• 虚影牌（「虚」）：青蓝幽灵边框的本关临时实体牌，可正常叠牌计分，过关后自动消散，不可施加永久图腾/镀膜。\n• 清叠留散：回合结算后，已计分的有效牌叠清入废牌堆（下方暗牌自动翻开，空列补发 1 张新牌），未成叠的散牌留在桌上继续衔接。\n• 破规技能卡：规则类技能卡不占用 5 个核心技能槽，购买后收口在牌桌右上角关卡徽章的 ✦N 标识中。\n• 国王多规则叠加：第 9 关起国王关同时叠加 2 条规则，无尽 21 关起最多叠加 3 条。\n• 改牌卡堆（Switchers）与神秘卡（?）：右下 3 叠改牌卡（升一点 / 变色 / 降一点）仅本关临时生效，不污染下关牌库；免费次用完后可单击暗槽花金币买出 1 张白卡，或直接拖到明牌扣费使用（本关 2 金起递增，封顶 5 金）。左下 ? 暗槽可花金币随机抽取 1 张主动道具卡。\n• 翻牌落位格与暂存槽（HOLD）：左上翻牌区默认 1 格（可通过「翻牌扩容」技能卡或「翻牌暗格」王冠祝福扩至最多 3 格同时展示多张翻开牌）；顶栏右侧暂存槽默认未解锁，可通过「暂存扩容」技能卡或「黄金暗袋」王冠祝福解锁并扩容（最多 3 格，每格可暂存 1 张顶牌）。")
                         if (route == SolitaireRoute.LOBBY) {
                             add("经典接龙模式" to "大厅提供独立「经典接龙」入口：标准 7 列 + 4 花色基础堆（A→K 升序），支持抽 1 / 抽 3、提示、撤销与自动收牌，并记录专属胜场与成就。")
                         }
-                        add("牌桌与操作指南" to "中央 6 列支持单击智能走牌、点击选中落位以及整叠拖拽移牌（空列放 K）；拖移时合法列实时高亮，非法操作与锁定列提供抖动反馈。底栏提供金币余额、菜单设置、规则信息与右下 ▶ 结算按钮（预览 0 分时变为「弃牌重整」，耗 1 次出牌重洗牌桌）。")
+                        add("牌桌与操作指南" to "中央 6 列支持单击智能走牌、点击选中落位以及整叠拖拽移牌（空列放 K，升序国王关放 A；万能连接牌需手动选列或拖拽落位防误触）。底栏提供金币余额、菜单设置、规则信息与右下 ▶ 结算按钮（预览 0 分时变为「重发」，耗 1 次出牌重洗牌桌）。")
                     }
                 }
                 ruleSections.forEach { (heading, body) ->

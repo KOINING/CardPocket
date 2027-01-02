@@ -103,6 +103,17 @@ import kotlinx.coroutines.launch
  * compact owned perk strip, and reroll/next-stage controls.
  */
 @OptIn(ExperimentalFoundationApi::class)
+private data class ReturningShopGhost(
+    val offer: SolitaireRoguelikeEngine.ShopOffer? = null,
+    val specialCell: ShopGridCell? = null,
+    val ownedPerk: SolitaireRoguelikeEngine.PerkId? = null,
+    val ownedPerkIndex: Int? = null,
+    val startInRoot: Offset,
+    val endInRoot: Offset,
+    val startTilt: Float,
+    val tick: Int
+)
+
 @Composable
 internal fun SolitaireShopScene(
     run: SolitaireRoguelikeEngine.RunState,
@@ -154,7 +165,37 @@ internal fun SolitaireShopScene(
     var inspectedSpecialCell by remember { mutableStateOf<ShopGridCell?>(null) }
     var draggingOwnedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
     var draggingOwnedPerkIndex by remember { mutableStateOf<Int?>(null) }
+    var dragStartInRoot by remember { mutableStateOf(Offset.Zero) }
     var dragPosInRoot by remember { mutableStateOf(Offset.Zero) }
+    var returningShopGhost by remember { mutableStateOf<ReturningShopGhost?>(null) }
+    var returningShopTick by remember { mutableStateOf(0) }
+    val triggerShopReturn: (
+        SolitaireRoguelikeEngine.ShopOffer?,
+        ShopGridCell?,
+        SolitaireRoguelikeEngine.PerkId?,
+        Int?,
+        Offset,
+        Offset,
+        Float
+    ) -> Unit = { rOffer, rSpecial, rPerk, rPerkIdx, startPos, endPos, startTilt ->
+        if (!reduceMotion && startPos != Offset.Zero && endPos != Offset.Zero) {
+            val dx = startPos.x - endPos.x
+            val dy = startPos.y - endPos.y
+            if (dx * dx + dy * dy > 36f) {
+                returningShopTick++
+                returningShopGhost = ReturningShopGhost(
+                    offer = rOffer,
+                    specialCell = rSpecial,
+                    ownedPerk = rPerk,
+                    ownedPerkIndex = rPerkIdx,
+                    startInRoot = startPos,
+                    endInRoot = endPos,
+                    startTilt = startTilt,
+                    tick = returningShopTick
+                )
+            }
+        }
+    }
     var rootOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     var dropZoneTopY by remember { mutableStateOf(Float.MAX_VALUE) }
     var perkDockTargetInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -236,16 +277,20 @@ internal fun SolitaireShopScene(
                 perkDockBounce = perkDockBounce.value,
                 draggingOwnedPerk = draggingOwnedPerk,
                 draggingOwnedPerkIndex = draggingOwnedPerkIndex,
+                returningOwnedPerk = returningShopGhost?.ownedPerk,
+                returningOwnedPerkIndex = returningShopGhost?.ownedPerkIndex,
                 latestDropZoneTopY = latestDropZoneTopY,
                 onDockPositioned = { offset -> perkDockTargetInRoot = offset },
                 onOpenDeckViewer = onOpenDeckViewer,
                 onInspectPerk = onInspectPerk,
                 onDragStart = { idx, perk, center ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    returningShopGhost = null
                     draggingOffer = null
                     draggingSpecialCell = null
                     draggingOwnedPerk = perk
                     draggingOwnedPerkIndex = idx
+                    dragStartInRoot = center
                     dragPosInRoot = center
                     rawDragTilt = 0f
                 },
@@ -257,19 +302,38 @@ internal fun SolitaireShopScene(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onReorderPerk(fromIdx, toIdx)
                 },
-                onDragEnd = { shouldSell, target ->
+                onDragEnd = { shouldSell, didReorder, target ->
+                    val endPos = dragPosInRoot
+                    val originPos = dragStartInRoot
+                    val startTilt = rawDragTilt
+                    val prevIdx = draggingOwnedPerkIndex
                     draggingOwnedPerk = null
                     draggingOwnedPerkIndex = null
                     rawDragTilt = 0f
                     if (shouldSell && target != null) {
+                        val blockedSlotSell = target == SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT &&
+                            latestRun.perks.size > (latestRun.maxPerkSlots - 1).coerceAtLeast(1)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         latestOnSellPerk(target)
+                        if (blockedSlotSell) {
+                            triggerShopReturn(null, null, target, prevIdx, endPos, originPos, startTilt)
+                        }
+                    } else if (!didReorder && target != null) {
+                        triggerShopReturn(null, null, target, prevIdx, endPos, originPos, startTilt)
                     }
                 },
                 onDragCancel = {
+                    val target = draggingOwnedPerk
+                    val prevIdx = draggingOwnedPerkIndex
+                    val endPos = dragPosInRoot
+                    val originPos = dragStartInRoot
+                    val startTilt = rawDragTilt
                     draggingOwnedPerk = null
                     draggingOwnedPerkIndex = null
                     rawDragTilt = 0f
+                    if (target != null) {
+                        triggerShopReturn(null, null, target, prevIdx, endPos, originPos, startTilt)
+                    }
                 }
             )
 
@@ -443,13 +507,21 @@ internal fun SolitaireShopScene(
                                             modifier = Modifier.width(cardW)
                                         )
                                     } else {
+                                        val offerInteraction = remember(offer.id) { MutableInteractionSource() }
+                                        val isOfferPressed by offerInteraction.collectIsPressedAsState()
+                                        val isOfferLifted = draggingOffer?.id == offer.id || returningShopGhost?.offer?.id == offer.id
+                                        val offerPressScale by animateFloatAsState(
+                                            targetValue = if (isOfferPressed && !isOfferLifted) 0.94f else 1f,
+                                            animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.58f, stiffness = 520f),
+                                            label = "shop_offer_press"
+                                        )
                                         Column(
                                             modifier = Modifier
                                                 .width(cardW)
                                                 .graphicsLayer {
-                                                    alpha = offerAlpha.value * (if (draggingOffer?.id == offer.id) 0.25f else 1f)
-                                                    scaleX = offerScale.value
-                                                    scaleY = offerScale.value
+                                                    alpha = offerAlpha.value * (if (isOfferLifted) 0.25f else 1f)
+                                                    scaleX = offerScale.value * offerPressScale
+                                                    scaleY = offerScale.value * offerPressScale
                                                     translationY = offerSlide.value
                                                 }
                                                 .onGloballyPositioned { coords ->
@@ -465,9 +537,11 @@ internal fun SolitaireShopScene(
                                                     detectDragGestures(
                                                         onDragStart = {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            returningShopGhost = null
                                                             draggingOwnedPerk = null
                                                             draggingSpecialCell = null
                                                             draggingOffer = offer
+                                                            dragStartInRoot = offerCenterInRoot
                                                             dragPosInRoot = offerCenterInRoot
                                                             rawDragTilt = 0f
                                                         },
@@ -477,7 +551,9 @@ internal fun SolitaireShopScene(
                                                             rawDragTilt = (dragAmount.x * 1.15f).coerceIn(-16f, 16f)
                                                         },
                                                         onDragEnd = {
-                                                            val shouldBuy = dragPosInRoot.y >= latestDropZoneTopY - 28.dp.toPx()
+                                                            val endPos = dragPosInRoot
+                                                            val startTilt = rawDragTilt
+                                                            val shouldBuy = endPos.y >= latestDropZoneTopY - 28.dp.toPx()
                                                             val target = draggingOffer
                                                             draggingOffer = null
                                                             rawDragTilt = 0f
@@ -489,7 +565,7 @@ internal fun SolitaireShopScene(
                                                                     if (SolitaireRoguelikeEngine.isDirectDeckAttachItem(target.item)) {
                                                                         pendingAttachOffer = target
                                                                     } else {
-                                                                        target.perk?.let { triggerPerkFlight(it, dragPosInRoot) }
+                                                                        target.perk?.let { triggerPerkFlight(it, endPos) }
                                                                         latestOnBuy(target.id)
                                                                     }
                                                                 } else {
@@ -502,17 +578,26 @@ internal fun SolitaireShopScene(
                                                                             else -> "金币不足，购买需要 ${target.cost} 金币"
                                                                         }
                                                                     )
+                                                                    triggerShopReturn(target, null, null, null, endPos, offerCenterInRoot, startTilt)
                                                                 }
+                                                            } else if (target != null) {
+                                                                triggerShopReturn(target, null, null, null, endPos, offerCenterInRoot, startTilt)
                                                             }
                                                         },
                                                         onDragCancel = {
+                                                            val target = draggingOffer
+                                                            val endPos = dragPosInRoot
+                                                            val startTilt = rawDragTilt
                                                             draggingOffer = null
                                                             rawDragTilt = 0f
+                                                            if (target != null) {
+                                                                triggerShopReturn(target, null, null, null, endPos, offerCenterInRoot, startTilt)
+                                                            }
                                                         }
                                                     )
                                                 }
                                                 .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    interactionSource = offerInteraction,
                                                     indication = null
                                                 ) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -590,11 +675,21 @@ internal fun SolitaireShopScene(
                                         run.coins >= cell.cost
                                     }
                                     var cellCenterInRoot by remember(cell.packType) { mutableStateOf(Offset.Zero) }
+                                    val cellInteraction = remember(cell.packType) { MutableInteractionSource() }
+                                    val isCellPressed by cellInteraction.collectIsPressedAsState()
+                                    val isCellLifted = draggingSpecialCell == cell || returningShopGhost?.specialCell == cell
+                                    val cellPressScale by animateFloatAsState(
+                                        targetValue = if (isCellPressed && !isCellLifted) 0.94f else 1f,
+                                        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.58f, stiffness = 520f),
+                                        label = "shop_booster_press"
+                                    )
                                     Column(
                                         modifier = Modifier
                                             .width(cardW)
                                             .graphicsLayer {
-                                                alpha = if (draggingSpecialCell == cell) 0.25f else 1f
+                                                alpha = if (isCellLifted) 0.25f else 1f
+                                                scaleX = cellPressScale
+                                                scaleY = cellPressScale
                                             }
                                             .onGloballyPositioned { coords ->
                                                 val pos = coords.positionInRoot()
@@ -607,9 +702,11 @@ internal fun SolitaireShopScene(
                                                 detectDragGestures(
                                                     onDragStart = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        returningShopGhost = null
                                                         draggingOffer = null
                                                         draggingOwnedPerk = null
                                                         draggingSpecialCell = cell
+                                                        dragStartInRoot = cellCenterInRoot
                                                         dragPosInRoot = cellCenterInRoot
                                                         rawDragTilt = 0f
                                                     },
@@ -619,7 +716,9 @@ internal fun SolitaireShopScene(
                                                         rawDragTilt = (dragAmount.x * 1.15f).coerceIn(-16f, 16f)
                                                     },
                                                     onDragEnd = {
-                                                        val shouldBuy = dragPosInRoot.y >= latestDropZoneTopY - 28.dp.toPx()
+                                                        val endPos = dragPosInRoot
+                                                        val startTilt = rawDragTilt
+                                                        val shouldBuy = endPos.y >= latestDropZoneTopY - 28.dp.toPx()
                                                         draggingSpecialCell = null
                                                         rawDragTilt = 0f
                                                         if (shouldBuy) {
@@ -635,20 +734,29 @@ internal fun SolitaireShopScene(
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 latestOnPlaySfx(SolitaireSfx.ERROR)
                                                                 latestOnShowBanner(
-                                                                    if (latestCoins < cell.cost) "金币不足，卡包需要 ${cell.cost} 金币"
-                                                                    else "技能槽位已满，请先出售一张技能卡"
+                                                                    when {
+                                                                        latestCoins < cell.cost -> "金币不足，卡包需要 ${cell.cost} 金币"
+                                                                        latestRun.perks.size >= latestRun.maxPerkSlots -> "技能槽位已满，请先出售一张技能卡"
+                                                                        else -> "当前已无更多可获取的技能卡"
+                                                                    }
                                                                 )
+                                                                triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                             }
+                                                        } else {
+                                                            triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                         }
                                                     },
                                                     onDragCancel = {
+                                                        val endPos = dragPosInRoot
+                                                        val startTilt = rawDragTilt
                                                         draggingSpecialCell = null
                                                         rawDragTilt = 0f
+                                                        triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                     }
                                                 )
                                             }
                                             .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
+                                                interactionSource = cellInteraction,
                                                 indication = null
                                             ) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -681,11 +789,21 @@ internal fun SolitaireShopScene(
                                     } else {
                                         val canBuyPt = run.coins >= ptOffer.cost
                                         var cellCenterInRoot by remember(ptOffer.title) { mutableStateOf(Offset.Zero) }
+                                        val ptInteraction = remember(ptOffer.title) { MutableInteractionSource() }
+                                        val isPtPressed by ptInteraction.collectIsPressedAsState()
+                                        val isPtLifted = draggingSpecialCell == cell || returningShopGhost?.specialCell == cell
+                                        val ptPressScale by animateFloatAsState(
+                                            targetValue = if (isPtPressed && !isPtLifted) 0.94f else 1f,
+                                            animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.58f, stiffness = 520f),
+                                            label = "shop_pt_press"
+                                        )
                                         Column(
                                             modifier = Modifier
                                                 .width(cardW)
                                                 .graphicsLayer {
-                                                    alpha = if (draggingSpecialCell == cell) 0.25f else 1f
+                                                    alpha = if (isPtLifted) 0.25f else 1f
+                                                    scaleX = ptPressScale
+                                                    scaleY = ptPressScale
                                                 }
                                                 .onGloballyPositioned { coords ->
                                                     val pos = coords.positionInRoot()
@@ -698,9 +816,11 @@ internal fun SolitaireShopScene(
                                                     detectDragGestures(
                                                         onDragStart = {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            returningShopGhost = null
                                                             draggingOffer = null
                                                             draggingOwnedPerk = null
                                                             draggingSpecialCell = cell
+                                                            dragStartInRoot = cellCenterInRoot
                                                             dragPosInRoot = cellCenterInRoot
                                                             rawDragTilt = 0f
                                                         },
@@ -710,7 +830,9 @@ internal fun SolitaireShopScene(
                                                             rawDragTilt = (dragAmount.x * 1.15f).coerceIn(-16f, 16f)
                                                         },
                                                         onDragEnd = {
-                                                            val shouldBuy = dragPosInRoot.y >= latestDropZoneTopY - 28.dp.toPx()
+                                                            val endPos = dragPosInRoot
+                                                            val startTilt = rawDragTilt
+                                                            val shouldBuy = endPos.y >= latestDropZoneTopY - 28.dp.toPx()
                                                             draggingSpecialCell = null
                                                             rawDragTilt = 0f
                                                             if (shouldBuy) {
@@ -726,17 +848,23 @@ internal fun SolitaireShopScene(
                                                                         if (latestCoins < ptOffer.cost) "金币不足，点数强化需要 ${ptOffer.cost} 金币"
                                                                         else "该点数强化已购买"
                                                                     )
+                                                                    triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                                 }
+                                                            } else {
+                                                                triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                             }
                                                         },
                                                         onDragCancel = {
+                                                            val endPos = dragPosInRoot
+                                                            val startTilt = rawDragTilt
                                                             draggingSpecialCell = null
                                                             rawDragTilt = 0f
+                                                            triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                         }
                                                     )
                                                 }
                                                 .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    interactionSource = ptInteraction,
                                                     indication = null
                                                 ) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -771,11 +899,21 @@ internal fun SolitaireShopScene(
                                     } else {
                                         val canBuyDup = run.perks.isNotEmpty() && run.coins >= cell.cost
                                         var cellCenterInRoot by remember(cell.cost) { mutableStateOf(Offset.Zero) }
+                                        val dupInteraction = remember(cell.cost) { MutableInteractionSource() }
+                                        val isDupPressed by dupInteraction.collectIsPressedAsState()
+                                        val isDupLifted = draggingSpecialCell == cell || returningShopGhost?.specialCell == cell
+                                        val dupPressScale by animateFloatAsState(
+                                            targetValue = if (isDupPressed && !isDupLifted) 0.94f else 1f,
+                                            animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.58f, stiffness = 520f),
+                                            label = "shop_dup_press"
+                                        )
                                         Column(
                                             modifier = Modifier
                                                 .width(cardW)
                                                 .graphicsLayer {
-                                                    alpha = if (draggingSpecialCell == cell) 0.25f else 1f
+                                                    alpha = if (isDupLifted) 0.25f else 1f
+                                                    scaleX = dupPressScale
+                                                    scaleY = dupPressScale
                                                 }
                                                 .onGloballyPositioned { coords ->
                                                     val pos = coords.positionInRoot()
@@ -788,9 +926,11 @@ internal fun SolitaireShopScene(
                                                     detectDragGestures(
                                                         onDragStart = {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            returningShopGhost = null
                                                             draggingOffer = null
                                                             draggingOwnedPerk = null
                                                             draggingSpecialCell = cell
+                                                            dragStartInRoot = cellCenterInRoot
                                                             dragPosInRoot = cellCenterInRoot
                                                             rawDragTilt = 0f
                                                         },
@@ -800,7 +940,9 @@ internal fun SolitaireShopScene(
                                                             rawDragTilt = (dragAmount.x * 1.15f).coerceIn(-16f, 16f)
                                                         },
                                                         onDragEnd = {
-                                                            val shouldBuy = dragPosInRoot.y >= latestDropZoneTopY - 28.dp.toPx()
+                                                            val endPos = dragPosInRoot
+                                                            val startTilt = rawDragTilt
+                                                            val shouldBuy = endPos.y >= latestDropZoneTopY - 28.dp.toPx()
                                                             draggingSpecialCell = null
                                                             rawDragTilt = 0f
                                                             if (shouldBuy) {
@@ -820,17 +962,23 @@ internal fun SolitaireShopScene(
                                                                             else -> "本轮商店已使用过复制券"
                                                                         }
                                                                     )
+                                                                    triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                                 }
+                                                            } else {
+                                                                triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                             }
                                                         },
                                                         onDragCancel = {
+                                                            val endPos = dragPosInRoot
+                                                            val startTilt = rawDragTilt
                                                             draggingSpecialCell = null
                                                             rawDragTilt = 0f
+                                                            triggerShopReturn(null, cell, null, null, endPos, cellCenterInRoot, startTilt)
                                                         }
                                                     )
                                                 }
                                                 .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    interactionSource = dupInteraction,
                                                     indication = null
                                                 ) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -840,7 +988,7 @@ internal fun SolitaireShopScene(
                                         ) {
                                             SolitaireSpecialTicketArtCard(
                                                 title = "复制券",
-                                                badge = "×2",
+                                                badge = "2x",
                                                 isTicket = true,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -991,7 +1139,84 @@ internal fun SolitaireShopScene(
                     )
                     activeGhostSpecial is ShopGridCell.Duplicator -> SolitaireSpecialTicketArtCard(
                         title = "复制券",
-                        badge = "×2",
+                        badge = "2x",
+                        isTicket = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        // Spring-return flying ghost when shop drag is cancelled or fails validation
+        val activeReturn = returningShopGhost
+        if (activeReturn != null && !isDraggingAnything) {
+            val returnProgress = remember(activeReturn.tick) { Animatable(0f) }
+            LaunchedEffect(activeReturn.tick) {
+                returnProgress.snapTo(0f)
+                returnProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+                )
+                if (returningShopGhost?.tick == activeReturn.tick) {
+                    returningShopGhost = null
+                }
+            }
+            val t = returnProgress.value.coerceIn(0f, 1f)
+            val ghostW = if (activeReturn.ownedPerk != null) 44.dp else 74.dp
+            val ghostH = if (activeReturn.ownedPerk != null) 60.dp else 104.dp
+            val curX = activeReturn.startInRoot.x + (activeReturn.endInRoot.x - activeReturn.startInRoot.x) * t
+            val curY = activeReturn.startInRoot.y + (activeReturn.endInRoot.y - activeReturn.startInRoot.y) * t
+            val gx = (curX - rootOriginInWindow.x - with(density) { ghostW.toPx() } / 2f).roundToInt()
+            val gy = (curY - rootOriginInWindow.y - with(density) { ghostH.toPx() } / 2f).roundToInt()
+            val rScale = 1.05f - 0.05f * t
+            val rTilt = activeReturn.startTilt * (1f - t)
+            Box(
+                modifier = Modifier
+                    .zIndex(90f)
+                    .offset { IntOffset(gx, gy) }
+                    .width(ghostW)
+                    .height(ghostH)
+                    .graphicsLayer {
+                        scaleX = rScale
+                        scaleY = rScale
+                        rotationZ = rTilt
+                        shadowElevation = 14f * (1f - t)
+                    }
+                    .clip(RoundedCornerShape(10.dp))
+            ) {
+                val rOffer = activeReturn.offer
+                val rPerk = activeReturn.ownedPerk
+                val rSpecial = activeReturn.specialCell
+                when {
+                    rPerk != null -> SolitairePerkArtCard(
+                        perk = rPerk,
+                        unlocked = true,
+                        showLabel = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    rOffer?.perk != null -> SolitairePerkArtCard(
+                        perk = rOffer.perk,
+                        unlocked = true,
+                        showLabel = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    rOffer?.item != null -> SolitairePowerItemArtCard(
+                        item = rOffer.item,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    rSpecial is ShopGridCell.BoosterPack -> SolitaireBoosterPackArtCard(
+                        isPerkPack = rSpecial.packType == SolitaireRoguelikeEngine.BoosterPackType.PERK_PACK,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    rSpecial is ShopGridCell.PointCard -> SolitaireSpecialTicketArtCard(
+                        title = rSpecial.offer.title,
+                        badge = "+分",
+                        isTicket = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    rSpecial is ShopGridCell.Duplicator -> SolitaireSpecialTicketArtCard(
+                        title = "复制券",
+                        badge = "2x",
                         isTicket = true,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1082,6 +1307,8 @@ internal fun SolitaireShopScene(
             SolitaireShopTotemAttachOverlay(
                 run = run,
                 offer = attachOffer,
+                fastMode = fastMode,
+                reduceMotion = reduceMotion,
                 onAttach = { targetCardId ->
                     onBuyAndAttachToDeck(attachOffer.id, targetCardId)
                     pendingAttachOffer = null
@@ -1270,10 +1497,26 @@ internal fun SolitaireShopScene(
 
         SolitaireAnimatedOverlay(visible = showSkipStageConfirm, zIndex = 115f) {
             val skipStageNum = run.stage + 1
-            val skipCoins = SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage)
+            val destStageNum = skipStageNum + 1
+            val destIsBoss = destStageNum % 3 == 0
+            val bossOrder = if (run.bossOrder.size == SolitaireRoguelikeEngine.KingChallenge.entries.size) {
+                run.bossOrder
+            } else {
+                SolitaireRoguelikeEngine.KingChallenge.entries
+            }
+            val destChallenges = if (destIsBoss) {
+                SolitaireRoguelikeEngine.kingChallengesForStage(destStageNum, bossOrder)
+            } else {
+                emptyList()
+            }
+            val skipCoins = SolitaireRoguelikeEngine.skipStageRewardCoins(skipStageNum)
             SolitaireFullScreenOverlay(
                 title = "跳过第 $skipStageNum 关？",
-                subtitle = "直接领取 +$skipCoins 金币并进入下一关",
+                subtitle = if (destIsBoss && destChallenges.isNotEmpty()) {
+                    "领取 +$skipCoins 金币，直入第 $destStageNum 关国王战（${destChallenges.joinToString(" + ") { it.title }}）"
+                } else {
+                    "直接领取 +$skipCoins 金币并进入第 $destStageNum 关"
+                },
                 onDismiss = { showSkipStageConfirm = false },
                 bottomBar = {
                     SolitaireOverlayPillButton(
@@ -1281,8 +1524,8 @@ internal fun SolitaireShopScene(
                         onClick = { showSkipStageConfirm = false }
                     )
                     SolitaireOverlayPillButton(
-                        text = "确认跳过",
-                        accentBg = Color(0xFF065F46),
+                        text = if (destIsBoss) "确认直入国王关" else "确认跳过",
+                        accentBg = if (destIsBoss) Color(0xFF991B1B) else Color(0xFF065F46),
                         onClick = {
                             showSkipStageConfirm = false
                             onSkipStage()
@@ -1290,12 +1533,39 @@ internal fun SolitaireShopScene(
                     )
                 }
             ) {
-                Text(
-                    text = "跳过后本关不进行牌桌结算，也不会触发成长型技能卡加成或翻牌奖励。确认直接领金币跳过吗？",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = Color.White.copy(alpha = 0.88f)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "跳过后第 $skipStageNum 关不进行牌桌结算，也不会触发成长型技能卡加成或翻牌奖励。",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                    if (destIsBoss && destChallenges.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFEF4444).copy(alpha = 0.14f))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "⚠ 跳过后将直接面对第 $destStageNum 关国王挑战",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFCA5A5)
+                            )
+                            destChallenges.forEach { ch ->
+                                Text(
+                                    text = "· ${ch.title}：${ch.desc}",
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    color = Color.White.copy(alpha = 0.88f)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1726,7 +1996,7 @@ private fun BoosterPackPickerDialog(
                 val skipPackInteraction = remember { MutableInteractionSource() }
                 val skipPackPressed by skipPackInteraction.collectIsPressedAsState()
                 val skipPackScale by animateFloatAsState(
-                    targetValue = if (skipPackPressed) 0.95f else 1f,
+                    targetValue = if (skipPackPressed && packOpened && !reduceMotion) 0.95f else 1f,
                     animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
                     label = "pack_skip_press"
                 )
@@ -1737,11 +2007,13 @@ private fun BoosterPackPickerDialog(
                         .graphicsLayer {
                             scaleX = skipPackScale
                             scaleY = skipPackScale
+                            alpha = if (packOpened) 1f else 0.45f
                         }
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f))
                         .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                         .clickable(
+                            enabled = packOpened,
                             interactionSource = skipPackInteraction,
                             indication = null
                         ) {
@@ -1816,6 +2088,8 @@ private fun BoosterPackPickerDialog(
 private fun SolitaireShopTotemAttachOverlay(
     run: SolitaireRoguelikeEngine.RunState,
     offer: SolitaireRoguelikeEngine.ShopOffer,
+    fastMode: Boolean = false,
+    reduceMotion: Boolean = false,
     onAttach: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1840,6 +2114,13 @@ private fun SolitaireShopTotemAttachOverlay(
     val stampProgress = remember { Animatable(0f) }
     val burstProgress = remember { Animatable(0f) }
     var stampCommitted by remember { mutableStateOf(false) }
+    var attachHint by remember(offer.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(attachHint) {
+        if (attachHint != null) {
+            delay(1800)
+            attachHint = null
+        }
+    }
 
     val cancelInteraction = remember { MutableInteractionSource() }
     val cancelPressed by cancelInteraction.collectIsPressedAsState()
@@ -1849,29 +2130,42 @@ private fun SolitaireShopTotemAttachOverlay(
         label = "totem_cancel_press"
     )
 
-    LaunchedEffect(imprintingCard?.id) {
+    LaunchedEffect(imprintingCard?.id, fastMode, reduceMotion) {
         val target = imprintingCard ?: return@LaunchedEffect
+        if (reduceMotion) {
+            flyProgress.snapTo(1f)
+            stampCommitted = true
+            stampProgress.snapTo(1f)
+            burstProgress.snapTo(1f)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            delay(160)
+            onAttach(target.id)
+            return@LaunchedEffect
+        }
         stampCommitted = false
         flyProgress.snapTo(0f)
         stampProgress.snapTo(0f)
         burstProgress.snapTo(0f)
         // Phase 1: Fly target card from its deck column to screen center
+        val flyMs = if (fastMode) 160 else 320
+        val burstMs = if (fastMode) 260 else 520
+        val holdMs = if (fastMode) 220L else 480L
         flyProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = flyMs, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         )
         // Phase 2: Stamp the totem/coating badge onto the centered card
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         stampCommitted = true
         launch {
-            burstProgress.animateTo(1f, tween(durationMillis = 520))
+            burstProgress.animateTo(1f, tween(durationMillis = burstMs))
         }
         stampProgress.animateTo(
             targetValue = 1f,
             animationSpec = spring(dampingRatio = 0.56f, stiffness = 420f)
         )
         // Phase 3: Hold briefly so player clearly sees the imprinted card
-        delay(480)
+        delay(holdMs)
         onAttach(target.id)
     }
 
@@ -1914,14 +2208,14 @@ private fun SolitaireShopTotemAttachOverlay(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = if (totem != null) "图腾印刻 · 选择目标牌" else "镀层附着 · 选择目标牌",
+                        text = if (totem != null) "图腾印刻 · 选择目标牌" else "镀膜附着 · 选择目标牌",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White,
                         maxLines = 1
                     )
                     Text(
-                        text = "点选任意目标牌即可永久印刻",
+                        text = "点选目标牌永久附魔 · 标「换」将替换原效果",
                         fontSize = 11.5.sp,
                         color = Color.White.copy(alpha = 0.72f),
                         maxLines = 1
@@ -2027,6 +2321,21 @@ private fun SolitaireShopTotemAttachOverlay(
                 }
             }
 
+            attachHint?.let { hint ->
+                Text(
+                    text = hint,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFFDE68A),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF7F1D1D).copy(alpha = 0.72f))
+                        .border(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+
             // Scrollable Deck Cards stack browser (tap-only)
             Column(
                 modifier = Modifier
@@ -2038,12 +2347,36 @@ private fun SolitaireShopTotemAttachOverlay(
                     run = run,
                     cards = deckCards,
                     highlightTargetCardId = imprintingCard?.id,
+                    isCardDisabled = { card ->
+                        (totem != null && card.totem == totem) ||
+                            (coating != null && card.coating == coating)
+                    },
+                    cardBadgeText = { card ->
+                        val same = (totem != null && card.totem == totem) ||
+                            (coating != null && card.coating == coating)
+                        val replace = !same && (
+                            (totem != null && card.totem != null) ||
+                                (coating != null && card.coating != null)
+                            )
+                        if (replace) "换" else null
+                    },
                     onCardBoundsChanged = { id, rect -> cardBoundsMap[id] = rect },
                     onCardClick = { card ->
                         if (imprintingCard == null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            imprintStartRect = cardBoundsMap[card.id]
-                            imprintingCard = card
+                            val same = (totem != null && card.totem == totem) ||
+                                (coating != null && card.coating == coating)
+                            if (same) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                attachHint = if (totem != null) {
+                                    "该牌已有「${totem.title}」图腾，请选择其他牌"
+                                } else {
+                                    "该牌已有「${coating?.title}」镀膜，请选择其他牌"
+                                }
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                imprintStartRect = cardBoundsMap[card.id]
+                                imprintingCard = card
+                            }
                         }
                     }
                 )
@@ -2101,7 +2434,7 @@ private fun SolitaireShopTotemAttachOverlay(
                 val cardScale = 0.36f + (1f - 0.36f) * fp + if (stampCommitted && bp < 0.35f) (1f - bp / 0.35f) * 0.08f else 0f
 
                 // Golden expanding shockwave ring at stamp impact
-                if (stampCommitted && bp < 1f) {
+                if (stampCommitted && !reduceMotion && bp < 1f) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val fade = (1f - bp).coerceIn(0f, 1f)
                         drawCircle(
@@ -2227,6 +2560,8 @@ private fun SolitaireShopTopRow(
     perkDockBounce: Float,
     draggingOwnedPerk: SolitaireRoguelikeEngine.PerkId?,
     draggingOwnedPerkIndex: Int?,
+    returningOwnedPerk: SolitaireRoguelikeEngine.PerkId?,
+    returningOwnedPerkIndex: Int?,
     latestDropZoneTopY: Float,
     onDockPositioned: (Offset) -> Unit,
     onOpenDeckViewer: () -> Unit,
@@ -2234,7 +2569,7 @@ private fun SolitaireShopTopRow(
     onDragStart: (Int, SolitaireRoguelikeEngine.PerkId, Offset) -> Unit,
     onDragDelta: (Float, Float) -> Unit,
     onReorderPerk: (Int, Int) -> Unit,
-    onDragEnd: (Boolean, SolitaireRoguelikeEngine.PerkId?) -> Unit,
+    onDragEnd: (Boolean, Boolean, SolitaireRoguelikeEngine.PerkId?) -> Unit,
     onDragCancel: () -> Unit
 ) {
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
@@ -2305,6 +2640,15 @@ private fun SolitaireShopTopRow(
                         var perkCenterInRoot by remember(idx, perk) { mutableStateOf(Offset.Zero) }
                         var curDragX by remember(idx, perk) { mutableStateOf(0f) }
                         var curDragY by remember(idx, perk) { mutableStateOf(0f) }
+                        val ownedPerkInteraction = remember(idx, perk) { MutableInteractionSource() }
+                        val isOwnedPerkPressed by ownedPerkInteraction.collectIsPressedAsState()
+                        val isOwnedPerkLifted = (draggingOwnedPerkIndex == idx && draggingOwnedPerk == perk) ||
+                            (returningOwnedPerkIndex == idx && returningOwnedPerk == perk)
+                        val ownedPerkPressScale by animateFloatAsState(
+                            targetValue = if (isOwnedPerkPressed && !isOwnedPerkLifted) 0.94f else 1f,
+                            animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.58f, stiffness = 520f),
+                            label = "shop_owned_perk_press"
+                        )
                         SolitairePerkArtCard(
                             perk = perk,
                             unlocked = true,
@@ -2314,7 +2658,9 @@ private fun SolitaireShopTopRow(
                                 .width(44.dp)
                                 .height(60.dp)
                                 .graphicsLayer {
-                                    alpha = if (draggingOwnedPerkIndex == idx && draggingOwnedPerk == perk) 0.25f else 1f
+                                    alpha = if (isOwnedPerkLifted) 0.25f else 1f
+                                    scaleX = ownedPerkPressScale
+                                    scaleY = ownedPerkPressScale
                                 }
                                 .onGloballyPositioned { coords ->
                                     val pos = coords.positionInRoot()
@@ -2337,21 +2683,23 @@ private fun SolitaireShopTopRow(
                                         },
                                         onDragEnd = {
                                             val shouldSell = curDragY >= latestDropY - 28.dp.toPx()
+                                            var didReorder = false
                                             if (!shouldSell && latestPerksSize >= 2 && kotlin.math.abs(curDragX - perkCenterInRoot.x) > 16.dp.toPx()) {
                                                 val toIdx = (0 until latestPerksSize).minByOrNull { slot ->
                                                     kotlin.math.abs((perkCenterXs[slot] ?: perkCenterInRoot.x) - curDragX)
                                                 } ?: idx
                                                 if (toIdx != idx) {
+                                                    didReorder = true
                                                     latestOnReorder(idx, toIdx)
                                                 }
                                             }
-                                            latestOnDragEnd(shouldSell, perk)
+                                            latestOnDragEnd(shouldSell, didReorder, perk)
                                         },
                                         onDragCancel = { onDragCancel() }
                                     )
                                 }
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = ownedPerkInteraction,
                                     indication = null
                                 ) {
                                     topBarHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2842,7 +3190,7 @@ private fun SolitaireShopBottomSystemBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "跳过+${SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage)}",
+                        text = "跳过+${SolitaireRoguelikeEngine.skipStageRewardCoins(run.stage + 1)}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFA7F3D0)
@@ -2861,7 +3209,11 @@ private fun SolitaireShopBottomSystemBar(
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
                     .background(if (nextIsBoss) Color(0xFF991B1B) else Color(0xFF1F2422))
-                    .border(1.6.dp, if (nextIsBoss) Color(0xFFFCA5A5) else SolitaireGlowYellow, CircleShape)
+                    .border(
+                        width = if (nextIsBoss) 1.5.dp else 1.dp,
+                        color = if (nextIsBoss) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.28f),
+                        shape = CircleShape
+                    )
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -3151,12 +3503,12 @@ private fun SolitaireSpecialTicketArtCard(
  */
 internal fun buildHighlightedCardDesc(desc: String): AnnotatedString {
     val greenKeywords = listOf(
-        "虚拟牌", "百搭牌", "回响", "金边", "幸运", "玻璃", "铁盾", "魔术", "复制", "刷新", "谜题",
+        "虚影牌", "百搭牌", "回响", "金边", "幸运", "玻璃", "铁盾", "魔术", "复制", "刷新", "谜题",
         "锻造", "电击", "全息", "箔金", "蜕变", "图腾", "最短牌列", "最长牌列", "空列", "牌列",
         "重触发", "再次触发", "双倍", "永久", "突破槽位上限", "改牌卡", "切换器", "国王", "王冠祝福", "王冠"
     )
     val regex = Regex(
-        "(" + greenKeywords.joinToString("|") { Regex.escape(it) } + "|[+×xX]\\d+(?:\\.\\d+)?%?)"
+        "(" + greenKeywords.joinToString("|") { Regex.escape(it) } + "|[+×xX]\\d+(?:\\.\\d+)?[xX%]?|\\d+(?:\\.\\d+)?[xX%])"
     )
     return buildAnnotatedString {
         var lastIdx = 0
@@ -3165,7 +3517,7 @@ internal fun buildHighlightedCardDesc(desc: String): AnnotatedString {
                 append(desc.substring(lastIdx, match.range.first))
             }
             val token = match.value
-            val isNumericBonus = token.startsWith("+") || token.startsWith("×") || token.startsWith("x") || token.startsWith("X")
+            val isNumericBonus = token.startsWith("+") || token.startsWith("×") || token.startsWith("x") || token.startsWith("X") || token.firstOrNull()?.isDigit() == true
             pushStyle(
                 SpanStyle(
                     color = if (isNumericBonus) Color(0xFFFDE047) else Color(0xFF4ADE80),
@@ -3214,7 +3566,7 @@ private fun SolitaireShopSpecialInspectOverlay(
             cell.offer.desc
         )
         is ShopGridCell.Duplicator -> listOf(
-            "×2 特权券",
+            "2x 特权券",
             Color(0xFFD97706),
             "特权复制券",
             "稀有券",
@@ -3289,7 +3641,7 @@ private fun SolitaireShopSpecialInspectOverlay(
                     )
                     is ShopGridCell.Duplicator -> SolitaireSpecialTicketArtCard(
                         title = "复制券",
-                        badge = "×2",
+                        badge = "2x",
                         isTicket = true,
                         modifier = Modifier.fillMaxSize()
                     )

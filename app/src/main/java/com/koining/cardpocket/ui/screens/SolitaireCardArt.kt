@@ -522,6 +522,11 @@ internal fun SolitairePlayingCardFace(
                         softWrap = false
                     )
                 }
+                card.coating?.let { coating ->
+                    Canvas(modifier = Modifier.size(8.5.dp)) {
+                        drawCoatingHeaderGlyph(coating)
+                    }
+                }
                 when {
                     card.totem != null -> {
                         Canvas(modifier = Modifier.size(13.dp)) {
@@ -629,13 +634,6 @@ internal fun SolitairePlayingCardFace(
                     }
                 }
 
-                // Orthogonal CardCoating rendered as pure surface material texture (zero corner badges)
-                card.coating?.let { coating ->
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCardCoatingOverlay(coating)
-                    }
-                }
-
                 // Main center face graphic
                 when {
                     card.wild -> Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
@@ -724,6 +722,13 @@ internal fun SolitairePlayingCardFace(
                         )
                     }
                 }
+            }
+        }
+
+        // Full-card material coating finish spanning both exposed header strip and lower card body
+        card.coating?.let { coating ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCardCoatingOverlay(coating)
             }
         }
     }
@@ -916,69 +921,171 @@ internal fun DrawScope.drawTotemBadgeGlyph(
 }
 
 /**
- * Orthogonal CardCoating surface material layer rendered directly onto the card body
- * (replaces top-left square badges so card corners stay clean and readable).
+ * Full-card surface material coating finish spanning both the exposed top header strip and
+ * the lower card body so coated cards feel like cohesive foil/holo/plasma materials and stay
+ * visually distinct even when stacked in a chain.
  */
 internal fun DrawScope.drawCardCoatingOverlay(coating: SolitaireRoguelikeEngine.CardCoating) {
     val w = size.width
     val h = size.height
     when (coating) {
         SolitaireRoguelikeEngine.CardCoating.FOIL -> {
-            // Diagonal metallic gold sheen ribbon
-            val sheen = Path().apply {
-                moveTo(w * 0.15f, 0f)
-                lineTo(w * 0.48f, 0f)
-                lineTo(0f, h * 0.52f)
-                lineTo(0f, h * 0.20f)
-                close()
-            }
-            drawPath(sheen, Color(0xFFF59E0B).copy(alpha = 0.22f))
-            drawLine(
-                color = Color(0xFFFDE047).copy(alpha = 0.55f),
-                start = Offset(w * 0.62f, h),
-                end = Offset(w, h * 0.58f),
-                strokeWidth = 2.dp.toPx()
-            )
-        }
-        SolitaireRoguelikeEngine.CardCoating.HOLO -> {
-            // Subtle iridescent diagonal band
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF38BDF8).copy(alpha = 0.18f),
-                        Color(0xFFA855F7).copy(alpha = 0.20f),
-                        Color(0xFFF472B6).copy(alpha = 0.18f)
+                        Color(0xFFFDE047).copy(alpha = 0.24f),
+                        Color(0xFFF59E0B).copy(alpha = 0.06f),
+                        Color(0xFFFEF08A).copy(alpha = 0.26f),
+                        Color(0xFFD97706).copy(alpha = 0.10f)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(w, h)
                 )
             )
+            // Crisp diagonal metallic specular ribbon crossing both header and body
+            val sheen = Path().apply {
+                moveTo(w * 0.22f, 0f)
+                lineTo(w * 0.50f, 0f)
+                lineTo(0f, h * 0.44f)
+                lineTo(0f, h * 0.20f)
+                close()
+            }
+            drawPath(sheen, Color(0xFFFEF9C3).copy(alpha = 0.28f))
+        }
+        SolitaireRoguelikeEngine.CardCoating.HOLO -> {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.26f),
+                        Color(0xFFA855F7).copy(alpha = 0.24f),
+                        Color(0xFFF472B6).copy(alpha = 0.24f),
+                        Color(0xFF22D3EE).copy(alpha = 0.20f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            )
+            val prismBand = Path().apply {
+                moveTo(w * 0.34f, 0f)
+                lineTo(w * 0.62f, 0f)
+                lineTo(w * 0.10f, h)
+                lineTo(0f, h * 0.78f)
+                close()
+            }
+            drawPath(prismBand, Color.White.copy(alpha = 0.18f))
         }
         SolitaireRoguelikeEngine.CardCoating.ELECTRIC -> {
-            // Crisp cyan electric arc along side edge
-            val bolt = Path().apply {
-                moveTo(w * 0.84f, h * 0.12f)
-                lineTo(w * 0.68f, h * 0.46f)
-                lineTo(w * 0.82f, h * 0.50f)
-                lineTo(w * 0.66f, h * 0.86f)
-            }
-            drawPath(
-                bolt,
-                color = Color(0xFF0EA5E9).copy(alpha = 0.68f),
-                style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.28f),
+                        Color(0xFF0EA5E9).copy(alpha = 0.08f),
+                        Color(0xFF7DD3FC).copy(alpha = 0.24f),
+                        Color(0xFF0284C7).copy(alpha = 0.12f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            )
+            // Subtle top-edge plasma highlight visible in stacked chains
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFBAE6FD).copy(alpha = 0.30f),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = h * 0.22f
+                )
             )
         }
         SolitaireRoguelikeEngine.CardCoating.SHIFTER -> {
-            // Subtle emerald ascending chevron along bottom-right
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF34D399).copy(alpha = 0.26f),
+                        Color(0xFF10B981).copy(alpha = 0.07f),
+                        Color(0xFF6EE7B7).copy(alpha = 0.24f),
+                        Color(0xFF059669).copy(alpha = 0.12f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            )
+            val sheen = Path().apply {
+                moveTo(w * 0.45f, 0f)
+                lineTo(w * 0.74f, 0f)
+                lineTo(w * 0.18f, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(sheen, Color(0xFFD1FAE5).copy(alpha = 0.20f))
+        }
+    }
+}
+
+/**
+ * Minimalist high-contrast micro-glyph rendered in the center of the top exposed header strip
+ * so coated cards remain immediately identifiable even when stacked deep in a chain or paired
+ * with a Totem.
+ */
+internal fun DrawScope.drawCoatingHeaderGlyph(coating: SolitaireRoguelikeEngine.CardCoating) {
+    val w = size.width
+    val h = size.height
+    val cx = w * 0.5f
+    val cy = h * 0.5f
+    when (coating) {
+        SolitaireRoguelikeEngine.CardCoating.FOIL -> {
+            // Crisp 4-point metallic star
+            val star = Path().apply {
+                moveTo(cx, h * 0.04f)
+                lineTo(cx + w * 0.16f, cy - h * 0.16f)
+                lineTo(w * 0.96f, cy)
+                lineTo(cx + w * 0.16f, cy + h * 0.16f)
+                lineTo(cx, h * 0.96f)
+                lineTo(cx - w * 0.16f, cy + h * 0.16f)
+                lineTo(w * 0.04f, cy)
+                lineTo(cx - w * 0.16f, cy - h * 0.16f)
+                close()
+            }
+            drawPath(star, Color(0xFFFEF08A))
+        }
+        SolitaireRoguelikeEngine.CardCoating.HOLO -> {
+            // Crisp hollow prism diamond with bright core
+            val outer = Path().apply {
+                moveTo(cx, h * 0.06f)
+                lineTo(w * 0.94f, cy)
+                lineTo(cx, h * 0.94f)
+                lineTo(w * 0.06f, cy)
+                close()
+            }
+            drawPath(outer, Color(0xFFF5D0FE), style = Stroke(width = 1.15.dp.toPx(), join = StrokeJoin.Round))
+            drawCircle(Color(0xFFE0F2FE), radius = size.minDimension * 0.17f, center = Offset(cx, cy))
+        }
+        SolitaireRoguelikeEngine.CardCoating.ELECTRIC -> {
+            // Compact filled lightning bolt
+            val bolt = Path().apply {
+                moveTo(w * 0.62f, h * 0.04f)
+                lineTo(w * 0.18f, h * 0.54f)
+                lineTo(w * 0.50f, h * 0.54f)
+                lineTo(w * 0.36f, h * 0.96f)
+                lineTo(w * 0.84f, h * 0.42f)
+                lineTo(w * 0.52f, h * 0.42f)
+                close()
+            }
+            drawPath(bolt, Color(0xFFBAE6FD))
+        }
+        SolitaireRoguelikeEngine.CardCoating.SHIFTER -> {
+            // Compact upward shift chevron
             val chev = Path().apply {
-                moveTo(w * 0.64f, h * 0.86f)
-                lineTo(w * 0.78f, h * 0.72f)
-                lineTo(w * 0.92f, h * 0.86f)
+                moveTo(w * 0.14f, h * 0.72f)
+                lineTo(cx, h * 0.22f)
+                lineTo(w * 0.86f, h * 0.72f)
             }
             drawPath(
                 chev,
-                color = Color(0xFF10B981).copy(alpha = 0.65f),
-                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                color = Color(0xFFA7F3D0),
+                style = Stroke(width = 1.45.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
     }

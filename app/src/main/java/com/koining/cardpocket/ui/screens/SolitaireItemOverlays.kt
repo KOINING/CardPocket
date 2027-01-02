@@ -262,37 +262,43 @@ internal fun KingBossEntranceBanner(
     extraChallenges: List<SolitaireRoguelikeEngine.KingChallenge> = emptyList(),
     fastMode: Boolean,
     reduceMotion: Boolean = false,
+    shouldPlayIntro: Boolean = true,
+    onFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var showBossBanner by remember(stage) { mutableStateOf(true) }
+    var showBossBanner by remember(stage) { mutableStateOf(shouldPlayIntro) }
     var isDismissing by remember(stage) { mutableStateOf(false) }
     val scrimAnim = remember(stage) { Animatable(0f) }
     val portraitAnim = remember(stage) { Animatable(0f) }
     val bubbleAnim = remember(stage) { Animatable(0f) }
 
-    LaunchedEffect(stage, isDismissing) {
+    LaunchedEffect(stage, isDismissing, shouldPlayIntro) {
+        if (!showBossBanner) return@LaunchedEffect
         if (!isDismissing) {
             launch {
-                scrimAnim.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+                scrimAnim.animateTo(1f, tween(durationMillis = if (reduceMotion) 120 else 260, easing = FastOutSlowInEasing))
             }
             launch {
-                portraitAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 320f))
+                if (reduceMotion) portraitAnim.snapTo(1f)
+                else portraitAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 320f))
             }
-            delay(140L)
-            bubbleAnim.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 400f))
+            delay(if (reduceMotion) 60L else 140L)
+            if (reduceMotion) bubbleAnim.snapTo(1f)
+            else bubbleAnim.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 400f))
             delay(if (fastMode) 2200L else 3600L)
             isDismissing = true
         } else {
             launch {
-                bubbleAnim.animateTo(0f, tween(durationMillis = 150, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                bubbleAnim.animateTo(0f, tween(durationMillis = if (reduceMotion) 100 else 150, easing = androidx.compose.animation.core.FastOutLinearInEasing))
             }
             delay(40L)
             launch {
-                portraitAnim.animateTo(0f, tween(durationMillis = 210, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                portraitAnim.animateTo(0f, tween(durationMillis = if (reduceMotion) 100 else 210, easing = androidx.compose.animation.core.FastOutLinearInEasing))
             }
-            scrimAnim.animateTo(0f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
+            scrimAnim.animateTo(0f, tween(durationMillis = if (reduceMotion) 120 else 240, easing = FastOutSlowInEasing))
             delay(40L)
             showBossBanner = false
+            onFinished()
         }
     }
     if (!showBossBanner) return
@@ -587,12 +593,12 @@ internal fun ConsumableItemMiniCard(
                     slotCenterInRoot = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
                 }
                 .graphicsLayer {
-                    alpha = if (isBeingDragged) (if (count > 1) 0.38f else 0f) else 1f
+                    alpha = if (isBeingDragged) 0.25f else 1f
                 }
                 .then(
                     if (enabled) {
                         Modifier
-                            .shadow(2.5.dp, cardShape)
+                            .shadow(if (isBeingDragged) 0.dp else 2.5.dp, cardShape)
                             .clip(cardShape)
                             .background(Color.White)
                             .border(0.7.dp, Color.Black.copy(alpha = 0.08f), cardShape)
@@ -719,24 +725,24 @@ internal fun ConsumableItemOverlayFace(
                             lineTo(w * 0.90f, h * 0.60f); lineTo(w * 0.50f, h * 0.25f); lineTo(w * 0.10f, h * 0.60f); close()
                         }
                         val bot = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.10f, h * 0.72f); lineTo(w * 0.50f, h * 0.36f); lineTo(w * 0.90f, h * 0.72f)
-                            lineTo(w * 0.90f, h * 0.88f); lineTo(w * 0.50f, h * 0.53f); lineTo(w * 0.10f, h * 0.88f); close()
+                            moveTo(w * 0.10f, h * 0.76f); lineTo(w * 0.50f, h * 0.40f); lineTo(w * 0.90f, h * 0.76f)
+                            lineTo(w * 0.90f, h * 0.92f); lineTo(w * 0.50f, h * 0.57f); lineTo(w * 0.10f, h * 0.92f); close()
                         }
                         drawPath(top, red); drawPath(bot, ink)
                     }
                     SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
                         val redHalf = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.14f, h * 0.10f); lineTo(w * 0.86f, h * 0.10f); lineTo(w * 0.14f, h * 0.62f); close()
+                            moveTo(w * 0.14f, h * 0.10f); lineTo(w * 0.86f, h * 0.10f); lineTo(w * 0.14f, h * 0.64f); close()
                         }
                         val blackHalf = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.86f, h * 0.38f); lineTo(w * 0.86f, h * 0.90f); lineTo(w * 0.14f, h * 0.90f); close()
+                            moveTo(w * 0.86f, h * 0.36f); lineTo(w * 0.86f, h * 0.90f); lineTo(w * 0.14f, h * 0.90f); close()
                         }
                         drawPath(redHalf, red); drawPath(blackHalf, ink)
                     }
                     SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
                         val top = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.10f, h * 0.28f); lineTo(w * 0.50f, h * 0.64f); lineTo(w * 0.90f, h * 0.28f)
-                            lineTo(w * 0.90f, h * 0.12f); lineTo(w * 0.50f, h * 0.47f); lineTo(w * 0.10f, h * 0.12f); close()
+                            moveTo(w * 0.10f, h * 0.24f); lineTo(w * 0.50f, h * 0.60f); lineTo(w * 0.90f, h * 0.24f)
+                            lineTo(w * 0.90f, h * 0.08f); lineTo(w * 0.50f, h * 0.43f); lineTo(w * 0.10f, h * 0.08f); close()
                         }
                         val bot = androidx.compose.ui.graphics.Path().apply {
                             moveTo(w * 0.10f, h * 0.56f); lineTo(w * 0.50f, h * 0.92f); lineTo(w * 0.90f, h * 0.56f)
@@ -1164,29 +1170,34 @@ internal fun SolitaireMysteryDrawCardSlot(
     val tabShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
     val mysteryHaptic = LocalHapticFeedback.current
     val coinActive = !isOccupied && canDraw
+    val mysteryInteraction = remember { MutableInteractionSource() }
+    val isMysteryPressed by mysteryInteraction.collectIsPressedAsState()
+    val mysteryPressScale by animateFloatAsState(
+        targetValue = if (isMysteryPressed && !isOccupied) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+        label = "mystery_press_scale"
+    )
     Column(
-        modifier = modifier.then(
-            if (!isOccupied) {
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            if (canDraw) {
-                                onDraw()
-                            } else {
-                                mysteryHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = mysteryPressScale
+                scaleY = mysteryPressScale
+            }
+            .then(
+                if (!isOccupied) {
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(
+                            interactionSource = mysteryInteraction,
+                            indication = null,
+                            onClick = { onDraw() },
+                            onLongClick = {
+                                mysteryHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onLongPress()
                             }
-                        },
-                        onLongClick = {
-                            mysteryHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLongPress()
-                        }
-                    )
-            } else Modifier
-        ),
+                        )
+                } else Modifier
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {

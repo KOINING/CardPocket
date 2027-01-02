@@ -277,10 +277,13 @@ internal fun SolitaireTableVfxOverlays(
     totemRipple: SolitaireTotemRipple?,
     clearSparkTick: Int,
     fastMode: Boolean,
+    reduceMotion: Boolean = false,
+    vfxEnabled: Boolean = true,
     isEvalFastHeld: Boolean,
     onOrbFinished: (Int) -> Unit,
     onRippleFinished: (Int) -> Unit
 ) {
+    if (!vfxEnabled || reduceMotion) return
     if (flyingOrbs.isNotEmpty()) {
         SolitaireFlyingOrbOverlay(
             orbs = flyingOrbs,
@@ -775,7 +778,7 @@ internal fun BoxScope.SolitaireTableFeedbackOverlays(
                 .padding(horizontal = 16.dp, vertical = 7.dp)
         ) {
             Text(
-                text = if (isEvalFastHeld) "×3 加速中 · 松开恢复" else "长按加速 · 轻触跳过",
+                text = if (isEvalFastHeld) "3x 加速中 · 松开恢复" else "长按加速 · 轻触跳过",
                 style = TextStyle(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -1342,7 +1345,10 @@ internal fun SolitaireSwitcherDecksRow(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(50.dp)
-                                .shadow(2.dp, cardShape)
+                                .graphicsLayer {
+                                    alpha = if (isBeingDragged) 0.25f else 1f
+                                }
+                                .shadow(if (isBeingDragged) 0.dp else 2.dp, cardShape)
                                 .clip(cardShape)
                                 .background(Color(0xFFCBD5E1))
                         )
@@ -1352,6 +1358,9 @@ internal fun SolitaireSwitcherDecksRow(
                                 .padding(bottom = 2.dp)
                                 .fillMaxWidth()
                                 .height(50.dp)
+                                .graphicsLayer {
+                                    alpha = if (isBeingDragged) 0.25f else 1f
+                                }
                                 .clip(cardShape)
                                 .background(Color(0xFFE2E8F0))
                         )
@@ -1369,12 +1378,12 @@ internal fun SolitaireSwitcherDecksRow(
                                 )
                             }
                             .graphicsLayer {
-                                alpha = if (isBeingDragged) 0f else 1f
+                                alpha = if (isBeingDragged) 0.25f else 1f
                             }
                             .then(
                                 if (hasHeldCard) {
                                     Modifier
-                                        .shadow(2.dp, cardShape)
+                                        .shadow(if (isBeingDragged) 0.dp else 2.dp, cardShape)
                                         .clip(cardShape)
                                         .background(Color.White)
                                         .border(0.7.dp, Color.Black.copy(alpha = 0.08f), cardShape)
@@ -1810,7 +1819,7 @@ internal fun SolitaireBossRuleIntroOverlay(
     val introProgress = remember { Animatable(1f) }
     var activeIntroChallenge by remember { mutableStateOf<SolitaireRoguelikeEngine.KingChallenge?>(null) }
     var activeIntroLockedCol by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(runSeedCode, stage, kingChallenge) {
+    LaunchedEffect(runSeedCode, stage, kingChallenge, shouldPlayIntro) {
         if (kingChallenge != null && shouldPlayIntro) {
             activeIntroChallenge = kingChallenge
             activeIntroLockedCol = lockedColumnIndex

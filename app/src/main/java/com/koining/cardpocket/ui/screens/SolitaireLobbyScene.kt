@@ -170,7 +170,7 @@ internal fun SolitaireLobbyScene(
                             .shadow(4.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF14171A))
-                            .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.85f), CircleShape),
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -245,7 +245,7 @@ internal fun SolitaireLobbyScene(
                             .shadow(6.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF1A1E24).copy(alpha = 0.92f))
-                            .border(1.2.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -349,7 +349,7 @@ internal fun SolitaireLobbyScene(
                                 .offset(x = 2.dp, y = 2.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color(0xFF14171A))
-                                .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                             contentAlignment = Alignment.Center
                         ) {

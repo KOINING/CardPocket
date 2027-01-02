@@ -168,7 +168,7 @@ private fun collectionDetailItems(category: SolitaireCollectionCategory): List<C
                 ribbonLabel = "镀膜",
                 accent = collectionCoatingColors(coating).first,
                 desc = coating.desc,
-                extra = "独立镀层，可与任意图腾叠加生效",
+                extra = "独立镀膜，可与任意图腾叠加生效",
                 coating = coating
             )
         }
@@ -1331,92 +1331,6 @@ private fun collectionCoatingColors(coating: CardCoating): Pair<Color, Color> = 
     CardCoating.SHIFTER -> Color(0xFF10B981) to Color(0xFF34D399)
 }
 
-@Composable
-private fun CoatingVectorGlyph(
-    coating: CardCoating,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = size.minDimension * 0.44f
-        when (coating) {
-            CardCoating.FOIL -> {
-                // Crisp centered 4-point star
-                val star = Path().apply {
-                    moveTo(cx, cy - r)
-                    quadraticTo(cx + r * 0.16f, cy - r * 0.16f, cx + r, cy)
-                    quadraticTo(cx + r * 0.16f, cy + r * 0.16f, cx, cy + r)
-                    quadraticTo(cx - r * 0.16f, cy + r * 0.16f, cx - r, cy)
-                    quadraticTo(cx - r * 0.16f, cy - r * 0.16f, cx, cy - r)
-                    close()
-                }
-                drawPath(star, color = Color.White)
-            }
-            CardCoating.HOLO -> {
-                // Centered nested prism diamond
-                val outer = Path().apply {
-                    moveTo(cx, cy - r * 0.94f)
-                    lineTo(cx + r * 0.94f, cy)
-                    lineTo(cx, cy + r * 0.94f)
-                    lineTo(cx - r * 0.94f, cy)
-                    close()
-                }
-                val inner = Path().apply {
-                    moveTo(cx, cy - r * 0.40f)
-                    lineTo(cx + r * 0.40f, cy)
-                    lineTo(cx, cy + r * 0.40f)
-                    lineTo(cx - r * 0.40f, cy)
-                    close()
-                }
-                drawPath(
-                    outer,
-                    color = Color.White,
-                    style = Stroke(width = (r * 0.24f).coerceAtLeast(1.6.dp.toPx()), join = StrokeJoin.Miter)
-                )
-                drawPath(inner, color = Color.White)
-            }
-            CardCoating.ELECTRIC -> {
-                // Centered pure-white lightning bolt
-                val bolt = Path().apply {
-                    moveTo(cx + r * 0.12f, cy - r * 0.96f)
-                    lineTo(cx - r * 0.58f, cy + r * 0.08f)
-                    lineTo(cx - r * 0.02f, cy + r * 0.08f)
-                    lineTo(cx - r * 0.16f, cy + r * 0.96f)
-                    lineTo(cx + r * 0.58f, cy - r * 0.12f)
-                    lineTo(cx + r * 0.02f, cy - r * 0.12f)
-                    close()
-                }
-                drawPath(bolt, color = Color.White)
-            }
-            CardCoating.SHIFTER -> {
-                // Centered circular refresh arrow
-                val arcR = r * 0.72f
-                val strokeW = (r * 0.26f).coerceAtLeast(1.8.dp.toPx())
-                drawArc(
-                    color = Color.White,
-                    startAngle = -55f,
-                    sweepAngle = 290f,
-                    useCenter = false,
-                    topLeft = Offset(cx - arcR, cy - arcR),
-                    size = Size(arcR * 2f, arcR * 2f),
-                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                )
-                // Arrowhead at top-right tip of the arc (-55 deg)
-                val tipX = cx + arcR * kotlin.math.cos(Math.toRadians(-55.0)).toFloat()
-                val tipY = cy + arcR * kotlin.math.sin(Math.toRadians(-55.0)).toFloat()
-                val arrow = Path().apply {
-                    moveTo(tipX + r * 0.14f, tipY + r * 0.10f)
-                    lineTo(tipX + r * 0.20f, tipY - r * 0.34f)
-                    lineTo(tipX - r * 0.24f, tipY - r * 0.14f)
-                    close()
-                }
-                drawPath(arrow, color = Color.White)
-            }
-        }
-    }
-}
-
 private fun collectionCoatingTag(coating: CardCoating): String = when (coating) {
     CardCoating.FOIL -> "+15底分"
     CardCoating.HOLO -> "+0.35倍率"
@@ -1442,49 +1356,23 @@ private fun CollectionCoatingCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(
+        val previewCard = remember(coating) {
+            SolitaireRoguelikeEngine.Card(
+                id = -1000 - coating.ordinal,
+                rank = 1,
+                suit = SolitaireRoguelikeEngine.Suit.SPADES,
+                faceUp = true,
+                coating = coating
+            )
+        }
+        SolitairePlayingCardFace(
+            card = previewCard,
             modifier = Modifier
                 .fillMaxWidth(0.78f)
-                .aspectRatio(0.74f)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFF6EFE0), c2.copy(alpha = 0.28f), Color(0xFFF6EFE0))))
-                .border(1.4.dp, Brush.linearGradient(listOf(c1, c2)), RoundedCornerShape(9.dp))
-        ) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 5.dp, top = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "A",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    color = SolitaireDialogInkDark,
-                    lineHeight = 11.sp
-                )
-                Text(
-                    text = "♠",
-                    fontSize = 10.sp,
-                    color = SolitaireDialogInkDark,
-                    lineHeight = 10.sp
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = 8.dp)
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(c1, c2))),
-                contentAlignment = Alignment.Center
-            ) {
-                CoatingVectorGlyph(
-                    coating = coating,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
+                .aspectRatio(0.74f),
+            cornerRadius = 9.dp,
+            reduceMotion = true
+        )
         Text(
             text = "${coating.title}镀膜",
             fontSize = 11.sp,
@@ -1899,49 +1787,30 @@ private fun CollectionDetailDialog(
                         }
                     }
                     item.coating != null -> {
-                        val (c1, c2) = collectionCoatingColors(item.coating)
+                        val previewCard = remember(item.coating) {
+                            SolitaireRoguelikeEngine.Card(
+                                id = -2000 - item.coating.ordinal,
+                                rank = 1,
+                                suit = SolitaireRoguelikeEngine.Suit.SPADES,
+                                faceUp = true,
+                                coating = item.coating
+                            )
+                        }
                         Box(
-                            modifier = Modifier
-                                .size(134.dp, 184.dp)
-                                .shadow(18.dp, RoundedCornerShape(18.dp))
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFFF6EFE0), c2.copy(alpha = 0.30f), Color(0xFFF6EFE0))))
-                                .border(2.2.dp, Brush.linearGradient(listOf(c1, c2)), RoundedCornerShape(18.dp))
+                            modifier = Modifier.size(134.dp, 184.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(
+                            SolitairePlayingCardFace(
+                                card = previewCard,
                                 modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(start = 12.dp, top = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "A",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = SolitaireDialogInkDark,
-                                    lineHeight = 18.sp
-                                )
-                                Text(
-                                    text = "♠",
-                                    fontSize = 16.sp,
-                                    color = SolitaireDialogInkDark,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(top = 14.dp)
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(c1, c2))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CoatingVectorGlyph(
-                                    coating = item.coating,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
+                                    .size(74.dp, 102.dp)
+                                    .graphicsLayer {
+                                        scaleX = 1.8f
+                                        scaleY = 1.8f
+                                    },
+                                cornerRadius = 9.dp,
+                                reduceMotion = true
+                            )
                         }
                     }
                     item.badge.startsWith("盲盒卡包") -> {
@@ -2151,19 +2020,19 @@ private fun collectionTotemColors(totem: Totem): Pair<Color, Color> = when (tote
 
 private fun collectionTotemTag(totem: Totem): String = when (totem) {
     Totem.GOLD -> "+10 分 / +1 金币"
-    Totem.GLASS -> "倍率 ×1.35"
+    Totem.GLASS -> "倍率 1.35x"
     Totem.ECHO -> "额外结算 1 次"
     Totem.IRON -> "+20 底分"
     Totem.MAGIC -> "30% 产随机道具"
     Totem.CLONE -> "链尾复制同点数"
-    Totem.LUCKY -> "35% +3金/同点+4"
+    Totem.LUCKY -> "35% +3金且+4分"
     Totem.REFRESHER -> "返重洗 / 翻暗牌"
     Totem.MYSTERY -> "随机复刻 4 图腾"
 }
 
 private fun collectionTotemDesc(totem: Totem): String = when (totem) {
     Totem.GOLD -> "挂载后，结算该牌时额外提供 +10 基础底分并产出 +1 金币。"
-    Totem.GLASS -> "挂载后，结算该牌时使当前牌叠倍率 ×1.35。"
+    Totem.GLASS -> "挂载后，结算该牌时使当前牌叠倍率 1.35x。"
     Totem.ECHO -> "挂载后，该牌在一次结算中额外重新触发 1 次。"
     Totem.IRON -> "挂载后，结算该牌时稳定提供 +20 基础底分。"
     Totem.MAGIC -> "挂载后，结算该牌时基础 +8 底分，并有 30% 概率向道具栏塞入 1 张随机道具。"
@@ -2197,7 +2066,7 @@ private fun collectionBossMeta(boss: KingChallenge): Triple<Int, Color, String> 
     KingChallenge.HIGH_ULTIMATUM -> Triple(
         13,
         Color(0xFFB45309),
-        "「想要额外 +8 金币？先把本关目标分提高到 ×1.4 吧！」"
+        "「想要额外 +8 金币？先把本关目标分提高到 1.4x 吧！」"
     )
     KingChallenge.NO_TENS -> Triple(
         13,
@@ -2227,7 +2096,7 @@ private fun collectionBossMeta(boss: KingChallenge): Triple<Int, Color, String> 
     KingChallenge.BAN_ACES -> Triple(
         13,
         Color(0xFFB91C1C),
-        "「本王已没收所有 A！想保住王牌？提前用变点卡藏好吧！」"
+        "「本王已没收所有 A！想要王牌？本关局内用降一点把 2 变成 A 吧！」"
     )
     KingChallenge.SEALED_PERK -> Triple(
         12,

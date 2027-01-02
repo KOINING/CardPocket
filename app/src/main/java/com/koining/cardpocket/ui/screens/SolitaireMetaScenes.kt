@@ -97,9 +97,9 @@ internal val SolitaireAchievementCatalog = listOf(
     SolitaireAchievementDef("PERKS_30", "战术收藏家", "累计发现 30 张技能卡", "收集"),
     SolitaireAchievementDef("RICH_25", "小有积蓄", "单局持有 ≥ 25 金币", "经济"),
     SolitaireAchievementDef("SHOP_BUY_6", "精打细算", "单局累计购买 ≥ 6 件商品", "经济"),
-    SolitaireAchievementDef("SOLITAIRE_13", "完整接龙", "单叠达成 13 张及以上完整接龙（独立 ×1.5）", "连链"),
-    SolitaireAchievementDef("PERFECT_BOARD", "全盘清台", "单次结算达成全盘完美匹配（无散牌 ×1.25）", "高分"),
-    SolitaireAchievementDef("VIRTUAL_MASTER", "虚影大师", "单局累计计分 5 张及以上实体虚拟牌", "收集"),
+    SolitaireAchievementDef("SOLITAIRE_13", "完整接龙", "单叠达成 13 张及以上完整接龙（独立 1.5x）", "连链"),
+    SolitaireAchievementDef("PERFECT_BOARD", "全盘清台", "单次结算达成全盘完美匹配（无散牌 1.25x）", "高分"),
+    SolitaireAchievementDef("VIRTUAL_MASTER", "虚影大师", "单局累计计分 5 张及以上虚影牌", "收集"),
     SolitaireAchievementDef("POINT_INVESTOR", "点数宗师", "单局在商店购买 2 张及以上点数强化卡", "经济"),
     SolitaireAchievementDef("CLASSIC_FIRST_WIN", "经典首胜", "在经典接龙模式赢得 1 局", "经典"),
     SolitaireAchievementDef("CLASSIC_SPEED_3M", "疾风收牌", "经典接龙 3 分钟内获胜", "经典"),
@@ -418,10 +418,10 @@ internal fun SolitaireSolidexScene(
                                         modifier = Modifier
                                             .weight(1f)
                                             .aspectRatio(0.72f)
+                                            .solitairePressable { onInspectPerk(perk, animFiltered) }
                                             .then(
                                                 if (isNewlyFound) {
                                                     Modifier
-                                                        .solitairePressable { onInspectPerk(perk, filtered) }
                                                         .clip(RoundedCornerShape(10.dp))
                                                         .border(1.8.dp, SolitaireGlowYellow.copy(alpha = newGlowAlpha), RoundedCornerShape(10.dp))
                                                 } else Modifier
@@ -617,76 +617,117 @@ internal fun SolitaireUpgradesScene(
                     .height(66.dp)
             )
 
-            // Current Rank & Fair-Start Summary Card
-            Column(
+            // Current Rank & Fair-Start Summary Card (borderless dark-glass)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF1F2422).copy(alpha = 0.92f))
-                    .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.30f))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Lv.${meta.xpRank} · ${meta.xpRankTitle}",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            color = SolitaireGlowYellow
-                        )
-                        Text(
-                            text = if (nextXp != null) {
-                                "距下一段位还需 ${(nextXp - meta.metaCoins).coerceAtLeast(0)} XP（${meta.metaCoins}/$nextXp）"
-                            } else {
-                                "已达最高皇家段位（累计 ${meta.metaCoins} XP）"
-                            },
-                            fontSize = 11.5.sp,
-                            color = Color.White.copy(alpha = 0.78f)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(SolitaireGlowYellow.copy(alpha = 0.16f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "${meta.xpRank}/${SolitaireRoguelikeEngine.MAX_ROYAL_XP_RANK}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = SolitaireGlowYellow
-                        )
-                    }
-                }
                 Box(
                     modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.09f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(340f, 0f),
+                                radius = 440f
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "Lv.${meta.xpRank} · ${meta.xpRankTitle}",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFFFEF08A)
+                            )
+                            Text(
+                                text = if (nextXp != null) {
+                                    "距下一段位还需 ${(nextXp - meta.metaCoins).coerceAtLeast(0)} XP（${meta.metaCoins}/$nextXp）"
+                                } else {
+                                    "已达最高皇家段位（累计 ${meta.metaCoins} XP）"
+                                },
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.74f)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "${meta.xpRank} / ${SolitaireRoguelikeEngine.MAX_ROYAL_XP_RANK}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(rankProgress.coerceAtLeast(0.03f))
+                            .fillMaxWidth()
                             .height(8.dp)
                             .clip(CircleShape)
-                            .background(SolitaireGlowYellow)
-                    )
+                            .background(Color.White.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(rankProgress.coerceAtLeast(0.03f))
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color(0xFFFDE047), Color(0xFFF59E0B))
+                                    )
+                                )
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = "公平开局制：标准牌组开局 5 技能槽 · 3 次结算 · 6 金币 · 3 种基础改牌卡各 1 张 + 1 张重洗（特殊牌组有专属调整）。闯关与每日目标自动累计 XP，解锁流派卡组与荣誉头衔。",
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                    }
                 }
-                Text(
-                    text = "公平开局制：标准牌组开局 5 技能槽 · 3 出牌 · 6 金币 · 3 种基础切换牌各 1 张 + 1 张重洗（特殊牌组有专属调整）。闯关与每日目标自动累计 XP，解锁流派卡组与荣誉头衔。",
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = Color.White.copy(alpha = 0.70f)
-                )
             }
 
-            // 10-Rank Content Unlock Track
+            Text(
+                text = "段位解锁路线",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.64f),
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+
+            // 10-Rank Content Unlock Track (borderless dark-glass)
             SolitaireRoguelikeEngine.ROYAL_XP_MILESTONES.forEach { milestone ->
                 val unlocked = meta.xpRank >= milestone.rank
                 val isCurrent = meta.xpRank == milestone.rank
@@ -695,24 +736,35 @@ internal fun SolitaireUpgradesScene(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(
-                            if (unlocked) Color.White.copy(alpha = 0.94f)
-                            else Color.White.copy(alpha = 0.62f)
+                            when {
+                                isCurrent -> Color.White.copy(alpha = 0.16f)
+                                unlocked -> Color.White.copy(alpha = 0.08f)
+                                else -> Color.Black.copy(alpha = 0.22f)
+                            }
                         )
-                        .border(
-                            width = if (isCurrent) 2.dp else 0.dp,
-                            color = if (isCurrent) SolitaireGlowYellow else Color.Transparent,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                        .padding(14.dp),
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFDE047))
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                if (unlocked) Color(0xFF1F2422) else Color(0xFF78716C).copy(alpha = 0.35f)
+                                when {
+                                    isCurrent -> Color.Black.copy(alpha = 0.36f)
+                                    unlocked -> Color.Black.copy(alpha = 0.26f)
+                                    else -> Color.White.copy(alpha = 0.06f)
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -720,7 +772,11 @@ internal fun SolitaireUpgradesScene(
                             text = "Lv.${milestone.rank}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Black,
-                            color = if (unlocked) SolitaireGlowYellow else Color(0xFF57534E)
+                            color = when {
+                                isCurrent -> Color(0xFFFEF08A)
+                                unlocked -> Color.White.copy(alpha = 0.90f)
+                                else -> Color.White.copy(alpha = 0.44f)
+                            }
                         )
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -728,29 +784,40 @@ internal fun SolitaireUpgradesScene(
                             text = milestone.title,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (unlocked) Color(0xFF1F2422) else Color(0xFF57534E)
+                            color = if (unlocked) Color.White else Color.White.copy(alpha = 0.56f)
                         )
                         Text(
                             text = milestone.unlockSummary,
                             fontSize = 11.5.sp,
                             lineHeight = 16.sp,
-                            color = if (unlocked) Color(0xFF44403C) else Color(0xFF78716C)
+                            color = if (unlocked) Color.White.copy(alpha = 0.76f) else Color.White.copy(alpha = 0.42f)
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(CircleShape)
                             .background(
-                                if (unlocked) Color(0xFF047857).copy(alpha = 0.14f)
-                                else Color.Black.copy(alpha = 0.08f)
+                                when {
+                                    isCurrent -> Color.White.copy(alpha = 0.14f)
+                                    unlocked -> Color(0xFF34D399).copy(alpha = 0.16f)
+                                    else -> Color.White.copy(alpha = 0.07f)
+                                }
                             )
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (unlocked) "已解锁" else "${milestone.requiredXp} XP",
-                            fontSize = 11.5.sp,
+                            text = when {
+                                isCurrent -> "当前段位"
+                                unlocked -> "已解锁"
+                                else -> "${milestone.requiredXp} XP"
+                            },
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (unlocked) Color(0xFF047857) else Color(0xFF57534E)
+                            color = when {
+                                isCurrent -> Color(0xFFFEF08A)
+                                unlocked -> Color(0xFF6EE7B7)
+                                else -> Color.White.copy(alpha = 0.56f)
+                            }
                         )
                     }
                 }
@@ -1636,21 +1703,24 @@ internal fun SolitaireGlossaryDialog(
         Triple("复触", Color(0xFFF59E0B), "让符合条件的牌额外再次结算，不仅重复加底分，还会多次触发单牌图腾与成长卡永久自增。"),
         Triple("金边图腾", Color(0xFFD97706), "挂载在单张牌上的金边图腾：结算该牌时额外 +10 底分并 +1 金币。"),
         Triple("铁盾图腾", Color(0xFF475569), "挂载在单张牌上的铁盾图腾：结算该牌时额外 +20 底分，厚重稳定。"),
-        Triple("玻璃图腾", Color(0xFF0284C7), "挂载在单张牌上的玻璃图腾：结算该牌时使当前牌叠倍率 ×1.35。"),
+        Triple("玻璃图腾", Color(0xFF0284C7), "挂载在单张牌上的玻璃图腾：结算该牌时使当前牌叠倍率 1.35x。"),
         Triple("回响图腾", Color(0xFF7E22CE), "挂载在单张牌上的回响图腾：让该牌在计分阶段额外复触 1 次。"),
         Triple("魔术图腾", Color(0xFF9333EA), "衍生图腾：结算该牌 +8 底分，并有 30% 概率往左下角道具栏塞 1 张随机道具。"),
         Triple("复制图腾", Color(0xFF0D9488), "衍生图腾：结算该牌 +10 底分；若为本列长链终点，额外复制 1 张背面且无图腾的同点数牌进牌库。"),
         Triple("幸运图腾", Color(0xFFE11D48), "衍生图腾：结算该牌 +6 底分，并有 35% 概率额外 +3 金币且永久强化本局所有同点数牌 +4 底分。"),
-        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于第二行的黄金暂存位（默认 0 格，可通过特定初始牌组、技能卡或王冠祝福解锁，最多 3 格）。可拖入或点击暂存单张顶牌，随时取回破局。"),
+        Triple("刷新图腾", Color(0xFF06B6D4), "衍生图腾：结算该牌 +6 底分，返还 1 次免费牌库重洗，并自动翻开牌桌 1 张暗牌。"),
+        Triple("谜题图腾", Color(0xFFA855F7), "衍生图腾：结算该牌时随机复刻金边、玻璃、铁盾或幸运图腾效果。"),
+        Triple("独立镀膜（4 种）", Color(0xFF38BDF8), "与图腾独立共存的牌面强化：箔金（+15 底分）、全息（+0.35x 倍率）、电击（相邻计分牌各 +12 底分）、蜕变（每次结算后点数永久 +1，K→A）。"),
+        Triple("暂存槽（HOLD）", Color(0xFF14B8A6), "位于牌桌顶栏右侧的暂存位（默认未解锁，可通过「暂存扩容」技能卡或「黄金暗袋」王冠祝福解锁，最多 3 格）。每格可暂存 1 张顶牌，随时取回破局。"),
         Triple("爆分（Nx）", Color(0xFFD97706), "本关累计或预览得分达到目标分数的 2 倍及以上时在进度条右侧出现的视觉提示，Nx 为达到目标分的整数倍（纯爽感反馈，不参与计分乘法）。"),
         Triple("百搭牌（「百」）", Color(0xFF059669), "经百搭改造并带翡翠绿边框的牌：可叠放在任意牌或空列上，也可承接任意牌，轻松衔接长链。"),
-        Triple("改色牌（「换」）", Color(0xFFEC4899), "经「反转红黑」改造后带「换」角标的牌：红黑接龙属性永久反转，但保留原本花色判定。"),
-        Triple("弃牌重整", Color(0xFFEA580C), "当前牌面无任何合法计分链（预览 0 分）时，右下角结算按钮变为「弃牌重整」，消耗 1 次出牌机会重洗当前牌桌。"),
-        Triple("虚拟牌（「虚」）", Color(0xFF0891B2), "带有青蓝幽灵边框与「虚」角标的本关临时牌：可正常叠牌计分或丢入 DROP 弃置，本关结束后自动消散，不污染永久牌库。"),
-        Triple("完整接龙与全盘完美", Color(0xFFD97706), "单叠链长达到 13 张触发「完整接龙（该列倍率 ×1.5）」（多条叠加赏金币）；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 ×1.25 与 +3 金币）」。"),
+        Triple("改色牌（「换」）", Color(0xFFEC4899), "经右下「变色刷」改牌卡改造后的牌：本关临时反转红黑接龙属性（保留原本花色判定），过关后恢复原貌，不污染下关永久牌库。"),
+        Triple("重发", Color(0xFFEA580C), "当前牌面无任何合法计分链（预览 0 分）时，右下角结算按钮变为「重发」，消耗 1 次结算机会重洗当前牌桌；若仅剩最后 1 次结算机会，按钮变为红色「结束」，确认后直接结束本局。"),
+        Triple("虚影牌（「虚」）", Color(0xFF0891B2), "带有青蓝幽灵边框与「虚」角标的本关临时实体牌：可正常叠牌计分，本关结束后自动消散，不可施加永久图腾或镀膜。"),
+        Triple("完整接龙与全盘完美", Color(0xFFD97706), "单叠链长达到 13 张触发「完整接龙（该列倍率 1.5x）」（多条叠加赏金币）；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 1.25x 与 +3 金币）」。"),
         Triple("点数强化卡", Color(0xFF0F766E), "商店专属永久成长货位，购买后永久提升指定点数牌的底分或计分倍率，持续整局生效。"),
-        Triple("焚毁删牌", Color(0xFFDC2626), "消耗道具将选中牌永久移出本局牌库，精简卡组以提高核心牌上手率（牌库不少于 6 张时可用）。"),
-        Triple("王冠祝福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如解锁或扩容暂存/弃置格、商店刷新减价等）。"),
+        Triple("焚毁删牌", Color(0xFFDC2626), "消耗道具将选中牌永久移出本局牌库，精简卡组以提高核心牌上手率（牌库不少于 6 张时可用，不可用于虚影牌）。"),
+        Triple("王冠祝福", Color(0xFFB45309), "每 3 关击败国王首领后触发的 3 选 1 永久局内强化（如解锁或扩容暂存槽/翻牌落位格、商店刷新减价等）。"),
         Triple("盲盒卡包", Color(0xFF6366F1), "商店可购买 3 选 1 盲盒卡包，放弃领取可返还部分金币。"),
         Triple("皇家经验（XP）", Color(0xFFB45309), "每局结算与每日目标累计的局外经验值，自动提升「皇家等级」（Lv.1–10），用于解锁流派卡组与段位称号，不破坏单局公平开局数值。")
     )
@@ -1784,6 +1854,8 @@ internal fun SolitaireDeckStackBrowser(
     cards: List<SolitaireRoguelikeEngine.Card>,
     modifier: Modifier = Modifier,
     highlightTargetCardId: Int? = null,
+    isCardDisabled: (SolitaireRoguelikeEngine.Card) -> Boolean = { false },
+    cardBadgeText: ((SolitaireRoguelikeEngine.Card) -> String?)? = null,
     onCardBoundsChanged: ((Int, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onCardClick: (SolitaireRoguelikeEngine.Card) -> Unit
 ) {
@@ -1839,10 +1911,13 @@ internal fun SolitaireDeckStackBrowser(
                                 val yOff = stepY * idx
                                 val pts = SolitaireRoguelikeEngine.cardDisplayPoints(run, card)
                                 val isHover = highlightTargetCardId == card.id
+                                val disabled = isCardDisabled(card)
+                                val badge = cardBadgeText?.invoke(card)
                                 Row(
                                     modifier = Modifier
                                         .offset(y = yOff)
                                         .zIndex(if (isHover) 100f else idx.toFloat())
+                                        .graphicsLayer { alpha = if (disabled) 0.34f else 1f }
                                         .onGloballyPositioned { coords ->
                                             onCardBoundsChanged?.invoke(card.id, coords.boundsInRoot())
                                         }
@@ -1859,16 +1934,34 @@ internal fun SolitaireDeckStackBrowser(
                                         reduceMotion = true,
                                         forgedBonus = 0
                                     )
-                                    Text(
-                                        text = "$pts",
-                                        fontSize = 9.5.sp,
-                                        lineHeight = 11.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (isHover) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(top = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "$pts",
+                                            fontSize = 9.5.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (isHover) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        if (badge != null) {
+                                            Text(
+                                                text = badge,
+                                                fontSize = 7.5.sp,
+                                                lineHeight = 9.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color(0xFF0F172A),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(Color(0xFFFBBF24))
+                                                    .padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1899,10 +1992,13 @@ internal fun SolitaireDeckStackBrowser(
                         val yOff = stepY * idx
                         val pts = SolitaireRoguelikeEngine.cardDisplayPoints(run, card)
                         val isHover = highlightTargetCardId == card.id
+                        val disabled = isCardDisabled(card)
+                        val badge = cardBadgeText?.invoke(card)
                         Row(
                             modifier = Modifier
                                 .offset(y = yOff)
                                 .zIndex(if (isHover) 100f else idx.toFloat())
+                                .graphicsLayer { alpha = if (disabled) 0.34f else 1f }
                                 .onGloballyPositioned { coords ->
                                     onCardBoundsChanged?.invoke(card.id, coords.boundsInRoot())
                                 }
@@ -1919,16 +2015,34 @@ internal fun SolitaireDeckStackBrowser(
                                 reduceMotion = true,
                                 forgedBonus = 0
                             )
-                            Text(
-                                text = "$pts",
-                                fontSize = 9.5.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = FontWeight.Black,
-                                color = if (isHover) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(top = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "$pts",
+                                    fontSize = 9.5.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (isHover) SolitaireGlowYellow else Color.White.copy(alpha = 0.92f),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                if (badge != null) {
+                                    Text(
+                                        text = badge,
+                                        fontSize = 7.5.sp,
+                                        lineHeight = 9.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF0F172A),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0xFFFBBF24))
+                                            .padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

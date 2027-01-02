@@ -325,8 +325,12 @@ internal fun SolitaireSetupScene(
                         SetupCarouselEntry.Daily -> "每日挑战"
                         SetupCarouselEntry.Classic -> "经典接龙"
                     }
-                    val badgeText = when (currentEntry) {
-                        is SetupCarouselEntry.Starter -> if (isCurrentUnlocked) "公平开局 · 5槽 3牌 6金" else "皇家 Lv.$currentReqRank 解锁"
+                    val badgeText: String? = when (currentEntry) {
+                        is SetupCarouselEntry.Starter -> when {
+                            !isCurrentUnlocked -> "皇家 Lv.$currentReqRank 解锁"
+                            currentEntry.deck == SolitaireRoguelikeEngine.StarterDeck.CLASSIC -> "基础规则 · 5槽 3次结算 6金"
+                            else -> null
+                        }
                         SetupCarouselEntry.Daily -> when {
                             meta.dailyStreak >= 2 -> "连胜 ${meta.dailyStreak} 天 · 每日固定种子"
                             dailyDone -> "今日已通关 · 可重复冲分"
@@ -348,36 +352,50 @@ internal fun SolitaireSetupScene(
                         textAlign = TextAlign.Center
                     )
 
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.28f))
-                            .border(
-                                1.dp,
-                                if (!isCurrentUnlocked) Color(0xFFFF6B81).copy(alpha = 0.55f)
-                                else SolitaireGlowYellow.copy(alpha = 0.40f),
-                                CircleShape
-                            )
-                            .padding(horizontal = 12.dp, vertical = 3.dp)
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
                     ) {
+                        if (badgeText != null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (isCurrentUnlocked) 0.11f else 0.08f))
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (!isCurrentUnlocked) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                                Text(
+                                    text = badgeText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = if (isCurrentUnlocked) 0.92f else 0.72f),
+                                    softWrap = false
+                                )
+                            }
+                        }
+
                         Text(
-                            text = badgeText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (!isCurrentUnlocked) Color(0xFFFFB4BE) else SolitaireGlowYellow,
-                            softWrap = false
+                            text = desc,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = Color.White.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    Text(
-                        text = desc,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = Color.White.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
 
                     // Show today's 3 micro-goals cleanly when Daily card is focused
                     if (currentEntry is SetupCarouselEntry.Daily) {
@@ -385,7 +403,7 @@ internal fun SolitaireSetupScene(
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color.Black.copy(alpha = 0.24f))
+                                .background(Color.White.copy(alpha = 0.08f))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1001,7 +1019,7 @@ private fun SetupBigDeckCard(
                             Text("✦", fontSize = 54.sp, fontWeight = FontWeight.Black, color = accentColor)
                         }
                         SolitaireRoguelikeEngine.StarterDeck.GAMBLER -> {
-                            Text("×3", fontSize = 44.sp, fontWeight = FontWeight.Black, color = accentColor, fontFamily = FontFamily.Monospace)
+                            Text("3x", fontSize = 44.sp, fontWeight = FontWeight.Black, color = accentColor, fontFamily = FontFamily.Monospace)
                         }
                         SolitaireRoguelikeEngine.StarterDeck.ECHO -> {
                             Text("◎", fontSize = 54.sp, fontWeight = FontWeight.Black, color = accentColor)
@@ -1098,7 +1116,7 @@ private fun SetupBigDeckCard(
                                 .size(50.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF14171A).copy(alpha = 0.90f))
-                                .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.75f), CircleShape),
+                                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

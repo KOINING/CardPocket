@@ -336,10 +336,9 @@ internal fun SolitaireGameOverScene(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF141720).copy(alpha = 0.84f))
-                        .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
@@ -433,7 +432,7 @@ internal fun SolitaireGameOverScene(
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Color(0xFF1F2422))
-                    .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape),
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1098,8 +1097,7 @@ internal fun SolitaireCoachMarkBanner(
             .fillMaxWidth()
             .shadow(10.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF1F2422))
-            .border(1.8.dp, SolitaireGlowYellow.copy(alpha = pulse), RoundedCornerShape(16.dp))
+            .background(Color(0xEB151822))
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1109,6 +1107,7 @@ internal fun SolitaireCoachMarkBanner(
         ) {
             Box(
                 modifier = Modifier
+                    .graphicsLayer { alpha = pulse }
                     .clip(CircleShape)
                     .background(SolitaireGlowYellow)
                     .padding(horizontal = 7.dp, vertical = 2.dp)
@@ -1325,9 +1324,8 @@ internal fun SolitaireCardInspectDialog(
     onDismiss: () -> Unit
 ) {
     val c = info.card
-    val suitColor = if (c.isRed) Color(0xFFFF6B7A) else Color.White
     SolitaireFullScreenOverlay(
-        title = "${c.suit.symbol}${c.rankLabel} 卡牌详情",
+        title = if (c.wild) "百搭牌详情" else "${c.suit.symbol}${c.rankLabel} 卡牌详情",
         subtitle = if (info.tyrantHalved) "当前受国王减益影响" else "局内单牌属性与预期触发",
         onDismiss = onDismiss,
         zIndex = 125f,
@@ -1344,22 +1342,16 @@ internal fun SolitaireCardInspectDialog(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Spacer(modifier = Modifier.height(8.dp))
-            // Hero rank & suit medallion
-            Box(
-                modifier = Modifier
-                    .size(92.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.5.dp, suitColor.copy(alpha = 0.45f), RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "${c.suit.symbol}${c.rankLabel}",
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Black,
-                    color = suitColor
-                )
-            }
+            // Authentic playing card face preview (shows coating, totem, color-flip & wild style)
+            SolitairePlayingCardFace(
+                card = c.copy(faceUp = true),
+                isSelected = false,
+                modifier = Modifier.size(width = 82.dp, height = 114.dp),
+                headerFraction = 0.34f,
+                cornerRadius = 10.dp,
+                reduceMotion = true,
+                forgedBonus = info.rankBonusChips
+            )
             Text(
                 text = "预计触发 ${info.expectedRepeats} 次",
                 fontSize = 12.5.sp,

@@ -195,4 +195,92 @@ class ClassicSolitaireEngineTest {
         )
         assertNull(ClassicSolitaireEngine.findHint(state))
     }
+
+    @Test
+    fun standardKlondikeScoring_appliesFoundationPullbackAndRecyclePenalties() {
+        val aceSpades = SolitaireRoguelikeEngine.Card(1, 1, SolitaireRoguelikeEngine.Suit.SPADES)
+        val twoSpades = SolitaireRoguelikeEngine.Card(2, 2, SolitaireRoguelikeEngine.Suit.SPADES)
+        val threeHearts = SolitaireRoguelikeEngine.Card(3, 3, SolitaireRoguelikeEngine.Suit.HEARTS)
+        val base = ClassicSolitaireEngine.State(
+            tableau = listOf(listOf(threeHearts), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            foundations = listOf(listOf(aceSpades, twoSpades), emptyList(), emptyList(), emptyList()),
+            score = 50
+        )
+        // Foundation -> Tableau deducts 15 points
+        val pulled = ClassicSolitaireEngine.moveToTableau(base, ClassicSolitaireEngine.Selection(fromFoundation = 0), 0)
+        assertNotNull(pulled)
+        assertEquals(35, pulled!!.score)
+
+        // Draw-1 recycle deducts 100 points (floored at 0)
+        val draw1Done = ClassicSolitaireEngine.State(
+            drawCount = 1,
+            stock = emptyList(),
+            waste = listOf(aceSpades, twoSpades),
+            score = 120
+        )
+        val draw1Recycled = ClassicSolitaireEngine.draw(draw1Done)
+        assertEquals(20, draw1Recycled.score)
+        assertEquals(1, draw1Recycled.recycleCount)
+
+        // Draw-3 recycle is free for first 3 recycles, -20 from 4th recycle onward
+        var draw3 = ClassicSolitaireEngine.State(
+            drawCount = 3,
+            stock = emptyList(),
+            waste = listOf(aceSpades),
+            score = 100
+        )
+        repeat(3) {
+            draw3 = ClassicSolitaireEngine.draw(draw3) // recycle -> stock
+            draw3 = ClassicSolitaireEngine.draw(draw3) // draw -> waste
+        }
+        assertEquals(100, draw3.score)
+        assertEquals(3, draw3.recycleCount)
+        val fourthRecycle = ClassicSolitaireEngine.draw(draw3)
+        assertEquals(80, fourthRecycle.score)
+        assertEquals(4, fourthRecycle.recycleCount)
+    }
+
+    @Test
+    fun draw1AutoComplete_clearsRemainingStockAndWasteWhileDraw3RequiresEmptyStock() {
+        val aceSpades = SolitaireRoguelikeEngine.Card(1, 1, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val twoSpades = SolitaireRoguelikeEngine.Card(2, 2, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = true)
+        val threeSpades = SolitaireRoguelikeEngine.Card(3, 3, SolitaireRoguelikeEngine.Suit.SPADES, faceUp = false)
+
+        val draw1State = ClassicSolitaireEngine.State(
+            tableau = listOf(listOf(twoSpades), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            stock = listOf(threeSpades),
+            waste = listOf(aceSpades),
+            drawCount = 1
+        )
+        assertTrue(ClassicSolitaireEngine.isAutoCompletable(draw1State))
+
+        // Draw-3 with cards still in stock should NOT be auto-completable
+        assertFalse(ClassicSolitaireEngine.isAutoCompletable(draw1State.copy(drawCount = 3)))
+
+        // Step Draw-1 auto-complete until all 3 cards reach Spades foundation
+        var cur: ClassicSolitaireEngine.State? = draw1State
+        var steps = 0
+        while (cur != null && steps < 10) {
+            val next = ClassicSolitaireEngine.autoCompleteStep(cur) ?: break
+            cur = next
+            steps++
+        }
+        assertNotNull(cur)
+        assertEquals(3, cur!!.foundations[0].size)
+        assertTrue(cur.stock.isEmpty())
+        assertTrue(cur.waste.isEmpty())
+        assertTrue(cur.tableau.flatten().isEmpty())
+
+        // Draw-1 auto-complete recycling waste must NOT deduct the -100 manual recycle penalty
+        val recycleState = ClassicSolitaireEngine.State(
+            tableau = List(7) { emptyList() },
+            stock = emptyList(),
+            waste = listOf(aceSpades, twoSpades),
+            drawCount = 1,
+            score = 200
+        )
+        val afterAutoRecycle = ClassicSolitaireEngine.autoCompleteStep(recycleState)
+        assertNotNull(afterAutoRecycle)
+        assertEquals(200, afterAutoRecycle!!.score)
+    }
 }

@@ -985,6 +985,7 @@ internal fun SolitaireTableScene(
                 burst = burst,
                 tick = sellBurstTick,
                 fastMode = fastMode,
+                reduceMotion = reduceMotion,
                 onFinished = { sellBurst = null },
                 modifier = Modifier.zIndex(35f)
             )
@@ -1028,6 +1029,10 @@ internal fun SolitaireTableScene(
             }
         )
 
+        val stageBoss = run.kingChallenge
+        val needBossIntro = remember(run.runSeedCode, run.stage) { shouldPlayBossIntro }
+        var bossBannerFinished by remember(run.runSeedCode, run.stage) { mutableStateOf(!needBossIntro || stageBoss == null) }
+
         SolitaireBossRuleIntroOverlay(
             stage = run.stage,
             runSeedCode = run.runSeedCode,
@@ -1036,7 +1041,7 @@ internal fun SolitaireTableScene(
             fastMode = fastMode,
             reduceMotion = reduceMotion,
             vfxEnabled = vfxEnabled,
-            shouldPlayIntro = shouldPlayBossIntro,
+            shouldPlayIntro = needBossIntro && bossBannerFinished,
             onIntroPlayed = onBossIntroPlayed,
             modifier = Modifier
                 .fillMaxSize()
@@ -1058,14 +1063,15 @@ internal fun SolitaireTableScene(
             totemRipple = totemRipple,
             clearSparkTick = clearSparkTick,
             fastMode = fastMode,
+            reduceMotion = reduceMotion,
+            vfxEnabled = vfxEnabled,
             isEvalFastHeld = isEvalFastHeld,
             onOrbFinished = { id -> flyingOrbs.removeAll { it.id == id } },
             onRippleFinished = { tick -> if (totemRipple?.tick == tick) totemRipple = null }
         )
 
-        // --- Overlay 8: King Boss Entrance Banner ---
-        val stageBoss = run.kingChallenge
-        if (stageBoss != null) {
+        // --- Overlay 8: King Boss Entrance Banner (plays once per boss stage, before board shockwave) ---
+        if (stageBoss != null && needBossIntro) {
             KingBossEntranceBanner(
                 stage = run.stage,
                 stageBoss = stageBoss,
@@ -1073,6 +1079,13 @@ internal fun SolitaireTableScene(
                 extraChallenges = run.extraKingChallenges,
                 fastMode = fastMode,
                 reduceMotion = reduceMotion,
+                shouldPlayIntro = true,
+                onFinished = {
+                    bossBannerFinished = true
+                    if (!vfxEnabled || reduceMotion) {
+                        onBossIntroPlayed()
+                    }
+                },
                 modifier = Modifier
                     .align(Alignment.Center)
                     .zIndex(48f)
@@ -1868,10 +1881,10 @@ internal fun SolitaireTablePerkFan(
                     ) {
                         if (!isSlotHidden) {
                             val perkBadgeLabel = when {
-                                perk.category == "倍乘" -> Regex("×\\s*\\d+(?:\\.\\d+)?").find(perk.desc)?.value ?: "×1.2"
+                                perk.category == "倍乘" -> Regex("\\d+(?:\\.\\d+)?x|×\\s*\\d+(?:\\.\\d+)?").find(perk.desc)?.value ?: "1.2x"
                                 perk.category == "倍率" -> Regex("\\+\\d+(?:\\.\\d+)?").find(perk.desc)?.value ?: "+倍"
                                 perk.category == "经济" -> "+$"
-                                perk.category == "成长" -> "×${SolitaireRoguelikeEngine.formatMult(SolitaireRoguelikeEngine.currentGrowthMult(run, perk))}"
+                                perk.category == "成长" -> "${SolitaireRoguelikeEngine.formatMult(SolitaireRoguelikeEngine.currentGrowthMult(run, perk))}x"
                                 else -> Regex("\\+\\d+").find(perk.desc)?.value ?: "+分"
                             }
                             val isSealedSlot = run.hasChallenge(SolitaireRoguelikeEngine.KingChallenge.SEALED_PERK) && idx == 0
@@ -1940,7 +1953,7 @@ internal fun SolitaireTablePerkFan(
                                             .zIndex(22f)
                                     ) {
                                         Text(
-                                            text = "×${SolitaireRoguelikeEngine.formatMult(curG)}",
+                                            text = "${SolitaireRoguelikeEngine.formatMult(curG)}x",
                                             fontSize = 8.5.sp,
                                             fontWeight = FontWeight.Black,
                                             color = Color(0xFFA7F3D0)
@@ -2727,14 +2740,17 @@ internal fun SolitaireTableBottomBar(
                 animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
                 label = "table_submit_press"
             )
+            val isZeroEndHand = !canSubmit && isLastHand
             val submitBorder = when {
                 willClearStage -> Color(0xFFFDE047)
+                isZeroEndHand -> Color(0xFFFCA5A5)
                 isLastHand -> Color(0xFFF87171)
                 canSubmit -> SolitaireGlowYellow
                 else -> Color.White.copy(alpha = 0.34f)
             }
             val submitBg = when {
                 willClearStage -> Color(0xFF059669).copy(alpha = 0.98f)
+                isZeroEndHand -> Color(0xFF991B1B).copy(alpha = 0.92f)
                 canSubmit -> Color(0xFF10B981).copy(alpha = 0.90f)
                 else -> Color.White.copy(alpha = 0.14f)
             }
@@ -2763,7 +2779,11 @@ internal fun SolitaireTableBottomBar(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = if (canSubmit) "+${SolitaireRoguelikeEngine.formatScore(previewTotalScore)}" else "重发",
+                    text = when {
+                        canSubmit -> "+${SolitaireRoguelikeEngine.formatScore(previewTotalScore)}"
+                        isZeroEndHand -> "结束"
+                        else -> "重发"
+                    },
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Black,
                     color = if (willClearStage) Color(0xFFFEF9C3) else Color.White,
@@ -2778,9 +2798,21 @@ internal fun SolitaireTableBottomBar(
                     maxLines = 1
                 )
                 Icon(
-                    imageVector = if (canSubmit) Icons.Filled.PlayArrow else Icons.Filled.Refresh,
-                    contentDescription = if (canSubmit) "结算本轮" else "重发牌面",
-                    tint = if (willClearStage) Color(0xFFFDE047) else Color.White,
+                    imageVector = when {
+                        canSubmit -> Icons.Filled.PlayArrow
+                        isZeroEndHand -> Icons.Filled.Close
+                        else -> Icons.Filled.Refresh
+                    },
+                    contentDescription = when {
+                        canSubmit -> "结算本轮"
+                        isZeroEndHand -> "结束本局"
+                        else -> "重发牌面"
+                    },
+                    tint = when {
+                        willClearStage -> Color(0xFFFDE047)
+                        isZeroEndHand -> Color(0xFFFECACA)
+                        else -> Color.White
+                    },
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -2979,7 +3011,7 @@ internal fun SolitaireTableDrawPileSlot(
                         backColor = cardBackColor
                     )
                 } else {
-                    val canRecycle = run.waste.isNotEmpty()
+                    val canRecycle = run.waste.size > 1 && (!run.limitReshuffles || run.coins >= SolitaireRoguelikeEngine.nextReshuffleCost(run))
                     val recycleShape = RoundedCornerShape(10.dp)
                     Box(
                         modifier = Modifier
@@ -3136,17 +3168,17 @@ internal fun SolitaireTableTableauArea(
             if (!isPlaybackActive && (gainedSol || gainedPerf)) {
                 bonusMilestoneToast = when {
                     gainedPerf -> Triple(
-                        "✦ 全盘完美匹配 总分 ×1.25 · +3金",
+                        "✦ 全盘完美匹配 总分 1.25x · +3金",
                         Color(0xFF047857),
                         Color(0xFF6EE7B7)
                     )
                     curSol >= 2 -> Triple(
-                        "★ ${curSol}条完整接龙 列倍率 ×1.5 · +${curSol * 2}金",
+                        "★ ${curSol}条完整接龙 列倍率 1.5x · +${curSol * 2}金",
                         Color(0xFFB45309),
                         Color(0xFFFDE047)
                     )
                     else -> Triple(
-                        "★ 完整接龙（13+连）列倍率 ×1.5",
+                        "★ 完整接龙（13+连）列倍率 1.5x",
                         Color(0xFFB45309),
                         Color(0xFFFDE047)
                     )

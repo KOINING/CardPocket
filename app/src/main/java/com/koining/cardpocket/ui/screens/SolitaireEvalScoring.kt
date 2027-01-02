@@ -263,7 +263,7 @@ internal fun buildEvalSteps(
             }
             is SolitaireRoguelikeEngine.ScoreTraceEvent.CardScore -> {
                 val prefix = if (ev.repeatIndex > 0) "复触 " else ""
-                val bonusSuffix = if (ev.addBonus > 0.001) " · +${SolitaireRoguelikeEngine.formatMult(ev.addBonus)}" else ""
+                val bonusSuffix = if (ev.addBonus > 0.001) " · +${SolitaireRoguelikeEngine.formatMult(ev.addBonus)}x" else ""
                 add(
                     EvalStep.CardChips(
                         cardId = ev.cardId,
@@ -354,12 +354,12 @@ internal fun buildEvalSteps(
                 } else break
             }
             if (count > 1) {
-                val bonusSuffix = if (sumBonus > 0.001) " · +${SolitaireRoguelikeEngine.formatMult(sumBonus)}" else ""
+                val bonusSuffix = if (sumBonus > 0.001) " · +${SolitaireRoguelikeEngine.formatMult(sumBonus)}x" else ""
                 compressed.add(
                     EvalStep.CardChips(
                         cardId = cur.cardId,
                         addChips = sumChips,
-                        label = "×${count}连击 +${SolitaireRoguelikeEngine.formatScore(sumChips)}$bonusSuffix",
+                        label = "${count}x连击 +${SolitaireRoguelikeEngine.formatScore(sumChips)}$bonusSuffix",
                         isRetrigger = true,
                         addBonus = sumBonus
                     )
@@ -379,15 +379,23 @@ internal fun SolitaireSellBurstOverlay(
     burst: SolitaireSellBurstData,
     tick: Int,
     fastMode: Boolean,
+    reduceMotion: Boolean = false,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val pAnim = remember(tick) { Animatable(0f) }
-    LaunchedEffect(tick) {
+    LaunchedEffect(tick, reduceMotion) {
         pAnim.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = if (fastMode) 420 else 760, easing = FastOutSlowInEasing)
+            animationSpec = tween(
+                durationMillis = when {
+                    reduceMotion -> 240
+                    fastMode -> 420
+                    else -> 760
+                },
+                easing = FastOutSlowInEasing
+            )
         )
         onFinished()
     }
@@ -405,8 +413,8 @@ internal fun SolitaireSellBurstOverlay(
             .width(44.dp)
             .height(64.dp)
     ) {
-        // Intact card swelling & shivering before shattering
-        if (cardAlpha > 0.01f) {
+        // Intact card swelling & shivering before shattering (skipped under reduceMotion)
+        if (!reduceMotion && cardAlpha > 0.01f) {
             SolitairePerkArtCard(
                 perk = burst.perk,
                 unlocked = true,
@@ -422,8 +430,8 @@ internal fun SolitaireSellBurstOverlay(
             )
         }
 
-        // 10 rotating angular card shards + 12 radial golden sparks bursting outward
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // 10 rotating angular card shards + 12 radial golden sparks bursting outward (skipped under reduceMotion)
+        if (!reduceMotion) Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width * 0.5f
             val cy = size.height * 0.5f
             if (shardP > 0.001f) {
