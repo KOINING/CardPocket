@@ -249,7 +249,7 @@ object SolitaireRoguelikeEngine {
 
         // 扩充：规则型 (Rules +5)
         EXTRA_PERK_SLOT("扩容腰包", "技能槽上限 +1（购买立即生效）", 10, "规则"),
-        CHEAP_REROLL("精明买家", "商店刷新费用 -1（最低 1）", 7, "规则"),
+        CHEAP_REROLL("精明买家", "商店刷新费 -1（最低 1），且每次刷新涨价减半（+1）", 7, "规则"),
         SHOP_DISCOUNT("会员折扣", "商店全部商品便宜 1 金币（最低 2）", 8, "规则"),
         LUCKY_DRAW("循环巧手", "结算后牌库为空自动回收废牌", 6, "规则"),
         START_FULL_HAND("补给空投", "每通关 1 关额外获 1 件随机道具", 8, "规则"),
@@ -326,7 +326,7 @@ object SolitaireRoguelikeEngine {
         ASCENDING_ORDER("逆序暴政", "本关牌桌改为点数升序叠牌（如 5→6→7）", "「今日规矩倒过来——给我按升序（5→6→7）往上叠！」"),
         SAME_COLOR_OATH("同色之誓", "本关牌桌只能红叠红 / 黑叠黑", "「红黑分明！本关只准红叠红、黑叠黑！」"),
         MISER_TAX("吝啬税官", "本关结算次数 -1（至少 2 次），通关额外 +6 金币", "「少废话，扣你 1 次结算机会！速战速决赏 6 金！」"),
-        BAN_ACES("禁绝王牌", "本关移除牌库中所有 A（可提前用变点卡规避）", "「本王已没收所有 A！想保住王牌？先藏好再说！」"),
+        BAN_ACES("禁绝王牌", "本关移除牌库中所有 A（局内可用降点将 2 转为 A）", "「本王已没收所有 A！想保住王牌？先藏好再说！」"),
         SEALED_PERK("皇权封印", "本关第 1 张技能卡被封印，结算时不生效", "「收缴你的头号利器——本关第 1 张技能卡暂时失效！」")
     }
 
@@ -1811,11 +1811,7 @@ object SolitaireRoguelikeEngine {
         val trace = mutableListOf<ScoreTraceEvent>()
         val stacks = mutableListOf<StackScoreBreakdown>()
         val simGrowth = state.perkGrowthMults.toMutableMap()
-        val activePerksForEval = if (state.hasChallenge(KingChallenge.SEALED_PERK) && state.perks.isNotEmpty()) {
-            state.perks.drop(1)
-        } else {
-            state.perks
-        }
+        val activePerksForEval = activeRegularPerks(state)
         val perkCounts = activePerksForEval.groupingBy { it }.eachCount()
         fun countOf(perk: PerkId): Int = perkCounts[perk] ?: 0
         val chainCount = indexedChains.size
@@ -3718,11 +3714,7 @@ object SolitaireRoguelikeEngine {
         chain: List<Card> = emptyList(),
         indexInChain: Int = -1
     ): CardInspectionInfo {
-        val activePerks = if (state.hasChallenge(KingChallenge.SEALED_PERK) && state.perks.isNotEmpty()) {
-            state.perks.drop(1)
-        } else {
-            state.perks
-        }
+        val activePerks = activeRegularPerks(state)
         val perkCounts = activePerks.groupingBy { it }.eachCount()
         fun cOf(p: PerkId) = perkCounts[p] ?: 0
         val idx = indexInChain

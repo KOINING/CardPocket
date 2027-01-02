@@ -27,6 +27,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -415,6 +416,7 @@ internal fun SolitaireRoguelikeScreen(
     var limitReshuffles by rememberSaveable { mutableStateOf(prefs.getBoolean(KEY_SOLITAIRE_LIMIT_RESHUFFLE, true)) }
     var showRestartConfirm by remember { mutableStateOf(false) }
     var showRedrawConfirm by remember { mutableStateOf(false) }
+    var showFinalSubmitConfirm by remember { mutableStateOf(false) }
     var inspectedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
     var inspectedPerkCanSell by remember { mutableStateOf(false) }
     var inspectedPerkUnlocked by remember { mutableStateOf(true) }
@@ -441,6 +443,7 @@ internal fun SolitaireRoguelikeScreen(
             showDeckViewer = false
             showRestartConfirm = false
             showRedrawConfirm = false
+            showFinalSubmitConfirm = false
             inspectedPerk = null
             inspectedShopOfferId = null
         }
@@ -658,6 +661,79 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
 
+    val executeSubmitHand: () -> Unit = {
+        if (evalPlayback == null && pendingPhaseRoute == null) {
+            val (preview, scoreTrace) = SolitaireRoguelikeEngine.evaluateScoreWithTrace(run)
+            if (preview.totalScore > 0.0) {
+markGuideDone(SolitaireGuideStep.SUBMIT)
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val preChains = SolitaireRoguelikeEngine.extractScoringChains(run)
+        val chipMap = buildMap {
+            preChains.forEach { chain ->
+                chain.forEach { card ->
+                    put(card.id, (card.baseChipValue + (run.rankBonusChips[card.rank] ?: 0)).toInt())
+                }
+            }
+        }
+        val prePositions = cardPositions.toMap()
+        val (nextRun, breakdown, nextMeta) = SolitaireRoguelikeEngine.submitScoreHand(run, meta)
+        val newlyUnlocked = (nextMeta.unlockedAchievements - meta.unlockedAchievements).toList()
+        perkPulseTick++
+        lastScorePopup = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}" to perkPulseTick
+        val evalSteps = buildEvalSteps(scoreTrace, breakdown)
+        if (!instantSkipEval) {
+            evalPreSubmitRun = run
+            evalPlayback = EvalPlaybackSnapshot(
+                tick = perkPulseTick,
+                triggeredPerks = breakdown.triggeredPerks,
+                cardChips = chipMap,
+                cardPositions = prePositions,
+                steps = evalSteps,
+                finalBaseChips = breakdown.baseChips,
+                finalBonusMult = breakdown.bonusMult,
+                finalTotalScore = breakdown.totalScore,
+                scoreBeforeEval = run.currentScore
+            )
+        }
+        val stepLabels = listOf(
+            "底分 ${SolitaireRoguelikeEngine.formatScore(breakdown.baseChips)}",
+            "倍率 ${SolitaireRoguelikeEngine.formatMult(breakdown.bonusMult)}x",
+            "总分 +${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}"
+        )
+        scoreStepSequence = stepLabels to perkPulseTick
+        val (dailyMeta, claimedGoals) = SolitaireRoguelikeEngine.applyDailyGoalRewards(nextRun, nextMeta)
+        run = nextRun
+        meta = dailyMeta
+        selection = null
+        selectedHoldIndex = null
+        persistRun(nextRun)
+        persistMeta(dailyMeta)
+        notifyAchievements(newlyUnlocked)
+        if (claimedGoals.isNotEmpty() && newlyUnlocked.isEmpty()) {
+            val bonus = claimedGoals.sumOf { it.rewardCoins }
+            achievementToastText = "今日目标达成：${claimedGoals.first().title} (+$bonus XP)"
+        }
+        if (instantSkipEval) {
+            scoringBanner = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)} 分！"
+        }
+        sfxPlayer.play(SolitaireSfx.SCORE)
+        val targetRoute = when (nextRun.phase) {
+            SolitaireRoguelikeEngine.Phase.SHOP ->
+                if (nextRun.lastStageReward != null) SolitaireRoute.STAGE_CLEAR else SolitaireRoute.SHOP
+            SolitaireRoguelikeEngine.Phase.GAME_OVER -> SolitaireRoute.GAME_OVER
+            else -> null
+        }
+        if (targetRoute != null) {
+            if (instantSkipEval) {
+                route = targetRoute
+            } else {
+                pendingPhaseRoute = targetRoute
+            }
+        }
+            }
+        }
+    }
+
     BackHandler {
         when {
             newlyUnlockedPerk != null -> newlyUnlockedPerk = null
@@ -670,6 +746,7 @@ internal fun SolitaireRoguelikeScreen(
             showScoreDetail -> showScoreDetail = false
             showStageInfo -> showStageInfo = false
             showRedrawConfirm -> showRedrawConfirm = false
+            showFinalSubmitConfirm -> showFinalSubmitConfirm = false
             showMusicDialog -> showMusicDialog = false
             showThemeDialog -> showThemeDialog = false
             showGlossary -> showGlossary = false
@@ -693,12 +770,15 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalSolitaireReduceMotion provides reducedVfx
+    ) {
     SolitaireTabletopBackground(
         theme = tableTheme,
         stage = run.stage,
         isDark = isDark,
         showWatermark = route == SolitaireRoute.TABLE,
-            reduceMotion = reducedVfx
+        reduceMotion = reducedVfx
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
@@ -864,6 +944,7 @@ internal fun SolitaireRoguelikeScreen(
                             val cannotDrawMore = run.stock.isEmpty() && run.waste.size <= 1
                             val next = SolitaireRoguelikeEngine.drawCard(run)
                             if (cannotDrawMore || (wasEmpty && next == run)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = when {
                                     run.stock.isEmpty() && run.waste.isEmpty() -> "已无抽牌次数"
@@ -905,6 +986,8 @@ internal fun SolitaireRoguelikeScreen(
                                     selection = null
                                 }
                             } else if (pickedCard != null) {
+                                markGuideDone(SolitaireGuideStep.DRAW)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedHoldIndex = null
                                 selection = SolitaireRoguelikeEngine.Selection(fromWaste = true, wasteIndex = wIdx)
                             } else {
@@ -968,6 +1051,7 @@ internal fun SolitaireRoguelikeScreen(
                                 } else {
                                     rejectedColIndex = colIdx
                                     rejectedColTick++
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     sfxPlayer.play(SolitaireSfx.ERROR)
                                     selectedHoldIndex = null
                                 }
@@ -999,6 +1083,7 @@ internal fun SolitaireRoguelikeScreen(
                                 } else if (rowIdx != null) {
                                     rejectedColIndex = colIdx
                                     rejectedColTick++
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     sfxPlayer.play(SolitaireSfx.ERROR)
                                 }
                             } else if (!curSel.fromWaste && curSel.colIndex == colIdx && (rowIdx == null || curSel.startRow == rowIdx)) {
@@ -1013,6 +1098,7 @@ internal fun SolitaireRoguelikeScreen(
                                     run = moved
                                     persistRun(moved)
                                 } else if (rowIdx != null && SolitaireRoguelikeEngine.isMovableStack(run.tableau[colIdx], rowIdx, run.allPerks, run.activeChallenges)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     selection = SolitaireRoguelikeEngine.Selection(fromWaste = false, colIndex = colIdx, startRow = rowIdx)
                                 } else {
                                     rejectedColIndex = colIdx
@@ -1034,6 +1120,7 @@ internal fun SolitaireRoguelikeScreen(
                                 persistRun(drawnState)
                                 scoringBanner = "盲抽获得「${drawnItem.title}」，拖动到明牌即可施放"
                             } ?: run {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 val need = SolitaireRoguelikeEngine.mysteryCardDrawCost(run)
                                 scoringBanner = "金币不足，抽取神秘主动卡需 $need 金币"
@@ -1070,6 +1157,7 @@ internal fun SolitaireRoguelikeScreen(
                                 persistRun(res)
                                 scoringBanner = "已使用「${item.shortTitle}」"
                             } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 val stock = run.items[item] ?: 0
                                 scoringBanner = when {
@@ -1109,6 +1197,7 @@ internal fun SolitaireRoguelikeScreen(
                                 persistRun(res)
                                 scoringBanner = "已使用「${item.shortTitle}」"
                             } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = if (item == SolitaireRoguelikeEngine.PowerItemType.RESHUFFLE) {
                                     "当前没有可洗牌的卡牌"
@@ -1142,9 +1231,11 @@ internal fun SolitaireRoguelikeScreen(
                                 }
                                 scoringBanner = "已出售「${perk.title}」+$refund 金币"
                             } else if (perk == SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = "请先出售其他技能腾出槽位后再出售扩容腰包"
                             } else if (perk == SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = "请先取出暂存格中的牌后再出售额外暂存格"
                             }
@@ -1155,73 +1246,14 @@ internal fun SolitaireRoguelikeScreen(
                         },
                         onSubmit = {
                             if (evalPlayback != null || pendingPhaseRoute != null) return@SolitaireTableScene
-                            val (preview, scoreTrace) = SolitaireRoguelikeEngine.evaluateScoreWithTrace(run)
+                            val preview = SolitaireRoguelikeEngine.calculateScorePreview(run)
                             val canSubmit = preview.totalScore > 0.0
                             if (canSubmit) {
-                                markGuideDone(SolitaireGuideStep.SUBMIT)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val preChains = SolitaireRoguelikeEngine.extractScoringChains(run)
-                                val chipMap = buildMap {
-                                    preChains.forEach { chain ->
-                                        chain.forEach { card ->
-                                            put(card.id, (card.baseChipValue + (run.rankBonusChips[card.rank] ?: 0)).toInt())
-                                        }
-                                    }
-                                }
-                                val prePositions = cardPositions.toMap()
-                                val (nextRun, breakdown, nextMeta) = SolitaireRoguelikeEngine.submitScoreHand(run, meta)
-                                val newlyUnlocked = (nextMeta.unlockedAchievements - meta.unlockedAchievements).toList()
-                                perkPulseTick++
-                                lastScorePopup = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}" to perkPulseTick
-                                val evalSteps = buildEvalSteps(scoreTrace, breakdown)
-                                if (!instantSkipEval) {
-                                    evalPreSubmitRun = run
-                                    evalPlayback = EvalPlaybackSnapshot(
-                                        tick = perkPulseTick,
-                                        triggeredPerks = breakdown.triggeredPerks,
-                                        cardChips = chipMap,
-                                        cardPositions = prePositions,
-                                        steps = evalSteps,
-                                        finalBaseChips = breakdown.baseChips,
-                                        finalBonusMult = breakdown.bonusMult,
-                                        finalTotalScore = breakdown.totalScore,
-                                        scoreBeforeEval = run.currentScore
-                                    )
-                                }
-                                val stepLabels = listOf(
-                                    "底分 ${SolitaireRoguelikeEngine.formatScore(breakdown.baseChips)}",
-                                    "倍率 ${SolitaireRoguelikeEngine.formatMult(breakdown.bonusMult)}x",
-                                    "总分 +${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)}"
-                                )
-                                scoreStepSequence = stepLabels to perkPulseTick
-                                val (dailyMeta, claimedGoals) = SolitaireRoguelikeEngine.applyDailyGoalRewards(nextRun, nextMeta)
-                                run = nextRun
-                                meta = dailyMeta
-                                selection = null
-                                selectedHoldIndex = null
-                                persistRun(nextRun)
-                                persistMeta(dailyMeta)
-                                notifyAchievements(newlyUnlocked)
-                                if (claimedGoals.isNotEmpty() && newlyUnlocked.isEmpty()) {
-                                    val bonus = claimedGoals.sumOf { it.rewardCoins }
-                                    achievementToastText = "今日目标达成：${claimedGoals.first().title} (+$bonus XP)"
-                                }
-                                if (instantSkipEval) {
-                                    scoringBanner = "+${SolitaireRoguelikeEngine.formatScore(breakdown.totalScore)} 分！"
-                                }
-                                sfxPlayer.play(SolitaireSfx.SCORE)
-                                val targetRoute = when (nextRun.phase) {
-                                    SolitaireRoguelikeEngine.Phase.SHOP ->
-                                        if (nextRun.lastStageReward != null) SolitaireRoute.STAGE_CLEAR else SolitaireRoute.SHOP
-                                    SolitaireRoguelikeEngine.Phase.GAME_OVER -> SolitaireRoute.GAME_OVER
-                                    else -> null
-                                }
-                                if (targetRoute != null) {
-                                    if (instantSkipEval) {
-                                        route = targetRoute
-                                    } else {
-                                        pendingPhaseRoute = targetRoute
-                                    }
+                                val willClearNow = run.targetScore > 0.0 && (run.currentScore + preview.totalScore) >= run.targetScore
+                                if (run.handsLeft <= 1 && !willClearNow) {
+                                    showFinalSubmitConfirm = true
+                                } else {
+                                    executeSubmitHand()
                                 }
                             } else if (run.handsLeft <= 1) {
                                 showRedrawConfirm = true
@@ -1318,6 +1350,11 @@ internal fun SolitaireRoguelikeScreen(
                                 selection = null
                                 run = moved
                                 persistRun(moved)
+                            } else {
+                                rejectedColIndex = dstCol
+                                rejectedColTick++
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sfxPlayer.play(SolitaireSfx.ERROR)
                             }
                         },
                         cardPositions = cardPositions,
@@ -1414,6 +1451,14 @@ internal fun SolitaireRoguelikeScreen(
                         cardBackColor = resolvedBackColor,
                         fastMode = fastMode,
                         reduceMotion = reducedVfx,
+                        onReorderPerk = { fromIdx, toIdx ->
+                            val reordered = SolitaireRoguelikeEngine.reorderPerk(run, fromIdx, toIdx)
+                            if (reordered != run) {
+                                sfxPlayer.play(SolitaireSfx.DEAL, 1.15f)
+                                run = reordered
+                                persistRun(reordered)
+                            }
+                        },
                         onChooseCrownBlessing = { blessing ->
                             val updated = SolitaireRoguelikeEngine.chooseCrownBlessing(run, blessing)
                             if (updated != run) {
@@ -1483,6 +1528,7 @@ internal fun SolitaireRoguelikeScreen(
                                     }
                                 }
                             } ?: run {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = "附着失败，请确认金币充足"
                             }
@@ -1493,9 +1539,14 @@ internal fun SolitaireRoguelikeScreen(
                                 sfxPlayer.play(SolitaireSfx.SHUFFLE)
                                 run = rerolled
                                 persistRun(rerolled)
+                            } ?: run {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sfxPlayer.play(SolitaireSfx.ERROR)
+                                scoringBanner = "金币不足，刷新需要 ${run.rerollCost} 金币"
                             }
                         },
                         onPlaySfx = { sfx -> sfxPlayer.play(sfx) },
+                        onShowBanner = { msg -> scoringBanner = msg },
                         onApplyPackRun = { nextRun, sfx ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             sfxPlayer.play(sfx)
@@ -1591,9 +1642,11 @@ internal fun SolitaireRoguelikeScreen(
                                 }
                                 scoringBanner = "已出售 ${perk.title} +$refund 金币"
                             } else if (perk == SolitaireRoguelikeEngine.PerkId.EXTRA_PERK_SLOT) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = "请先出售其他技能腾出槽位后再出售扩容腰包"
                             } else if (perk == SolitaireRoguelikeEngine.PerkId.EXTRA_HOLD_CELL) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 sfxPlayer.play(SolitaireSfx.ERROR)
                                 scoringBanner = "请先取出暂存格中的牌后再出售额外暂存格"
                             }
@@ -1672,10 +1725,10 @@ internal fun SolitaireRoguelikeScreen(
             val activeGuideStep: SolitaireGuideStep? = remember(
                 route, completedGuides, selection, run.perks.size, run.tableau, run.waste,
                 showPauseMenu, showRules, showGlossary, showScoreDetail, showStageInfo, inspectedPerk,
-                showDeckViewer, showThemeDialog, showMusicDialog, showProfileDialog, showRestartConfirm, showRedrawConfirm, evalPlayback
+                showDeckViewer, showThemeDialog, showMusicDialog, showProfileDialog, showRestartConfirm, showRedrawConfirm, showFinalSubmitConfirm, evalPlayback
             ) {
                 if (showPauseMenu || showRules || showGlossary || showScoreDetail || showStageInfo || inspectedPerk != null ||
-                    showDeckViewer || showThemeDialog || showMusicDialog || showProfileDialog || showRestartConfirm || showRedrawConfirm ||
+                    showDeckViewer || showThemeDialog || showMusicDialog || showProfileDialog || showRestartConfirm || showRedrawConfirm || showFinalSubmitConfirm ||
                     evalPlayback != null || run.pendingCrownBlessings.isNotEmpty() || run.pendingPackChoices.isNotEmpty()
                 ) {
                     null
@@ -1722,14 +1775,21 @@ internal fun SolitaireRoguelikeScreen(
                 )
             }
 
-            // Achievement unlock toast banner (floating top overlay)
-            achievementToastText?.let { toastText ->
+            // Achievement unlock toast banner (floating top overlay, above modal overlays)
+            var lastAchievementToast by remember { mutableStateOf("") }
+            if (achievementToastText != null) lastAchievementToast = achievementToastText!!
+            AnimatedVisibility(
+                visible = achievementToastText != null,
+                enter = if (reducedVfx) fadeIn(tween(80)) else fadeIn(tween(150)) + slideInVertically(tween(180)) { -it / 2 },
+                exit = if (reducedVfx) fadeOut(tween(80)) else fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 2 },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(152f)
+                    .safeDrawingPadding()
+                    .padding(top = 14.dp, start = 18.dp, end = 18.dp)
+            ) {
                 Row(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .zIndex(60f)
-                        .safeDrawingPadding()
-                        .padding(top = 14.dp, start = 18.dp, end = 18.dp)
                         .shadow(8.dp, CircleShape)
                         .clip(CircleShape)
                         .background(Color(0xFF1F2422))
@@ -1745,21 +1805,31 @@ internal fun SolitaireRoguelikeScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = toastText,
+                        text = lastAchievementToast,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = SolitaireGlowYellow
+                        color = SolitaireGlowYellow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             // "解锁新卡牌！" celebration overlay when a brand-new perk enters Solidex
-            newlyUnlockedPerk?.let { perk ->
+            var lastNewlyUnlockedPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
+            if (newlyUnlockedPerk != null) lastNewlyUnlockedPerk = newlyUnlockedPerk
+            AnimatedVisibility(
+                visible = newlyUnlockedPerk != null,
+                enter = if (reducedVfx) fadeIn(tween(80)) else fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.88f),
+                exit = if (reducedVfx) fadeOut(tween(80)) else fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .zIndex(62f)
+            ) {
+                val perk = lastNewlyUnlockedPerk ?: return@AnimatedVisibility
                 Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .zIndex(62f)
-                        .clickable { newlyUnlockedPerk = null }
+                        .solitairePressable(scaleDown = 0.96f) { newlyUnlockedPerk = null }
                         .shadow(16.dp, RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp))
                         .background(Color(0xF01B1622))
@@ -1843,13 +1913,21 @@ internal fun SolitaireRoguelikeScreen(
                 }
             }
 
-            // Floating toast pill (unified dark translucent glass style)
-            scoringBanner?.let { banner ->
+            // Floating toast pill (unified dark translucent glass style, always above overlays)
+            var lastScoringBanner by remember { mutableStateOf("") }
+            if (scoringBanner != null) lastScoringBanner = scoringBanner!!
+            AnimatedVisibility(
+                visible = scoringBanner != null,
+                enter = if (reducedVfx) fadeIn(tween(80)) else fadeIn(tween(150)) + slideInVertically(tween(180)) { -it / 2 },
+                exit = if (reducedVfx) fadeOut(tween(80)) else fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 2 },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(150f)
+                    .safeDrawingPadding()
+                    .padding(top = 64.dp, start = 16.dp, end = 16.dp)
+            ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .safeDrawingPadding()
-                        .padding(top = 64.dp)
                         .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.34f), spotColor = Color.Black.copy(alpha = 0.40f))
                         .clip(CircleShape)
                         .background(Color(0xE614171F))
@@ -1857,12 +1935,12 @@ internal fun SolitaireRoguelikeScreen(
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = banner,
+                        text = lastScoringBanner,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -2218,10 +2296,7 @@ internal fun SolitaireRoguelikeScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                    .clickable {
+                                    .solitairePressable(scaleDown = 0.94f) {
                                         swipeDirection = -1
                                         val prevIdx = (browseIdx - 1 + browsePool.size) % browsePool.size
                                         val prev = browsePool[prevIdx]
@@ -2232,6 +2307,9 @@ internal fun SolitaireRoguelikeScreen(
                                             updateRecentlyDiscovered(recentlyDiscoveredPerks - prev)
                                         }
                                     }
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                     .padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                             Text(
@@ -2246,10 +2324,7 @@ internal fun SolitaireRoguelikeScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                    .clickable {
+                                    .solitairePressable(scaleDown = 0.94f) {
                                         swipeDirection = 1
                                         val nextIdx = (browseIdx + 1) % browsePool.size
                                         val next = browsePool[nextIdx]
@@ -2260,6 +2335,9 @@ internal fun SolitaireRoguelikeScreen(
                                             updateRecentlyDiscovered(recentlyDiscoveredPerks - next)
                                         }
                                     }
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                     .padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
@@ -2291,6 +2369,25 @@ internal fun SolitaireRoguelikeScreen(
                         Row(
                             modifier = Modifier
                                 .height(46.dp)
+                                .solitairePressable(scaleDown = 0.95f, hapticType = null) {
+                                    val sold = SolitaireRoguelikeEngine.sellPerk(run, perk, meta)
+                                    if (sold != null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        sfxPlayer.play(SolitaireSfx.SELL)
+                                        run = sold
+                                        persistRun(sold)
+                                        scoringBanner = "已出售「${perk.title}」+$refund 金币"
+                                        dismissOverlay()
+                                    } else if (blockedByExtraSlot) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sfxPlayer.play(SolitaireSfx.ERROR)
+                                        scoringBanner = "请先出售其他技能腾出槽位后再出售扩容腰包"
+                                    } else if (blockedByExtraHold) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sfxPlayer.play(SolitaireSfx.ERROR)
+                                        scoringBanner = "请先移出暂存区卡牌后再出售额外暂存格"
+                                    }
+                                }
                                 .clip(CircleShape)
                                 .background(
                                     if (sellBlocked) Color.White.copy(alpha = 0.08f)
@@ -2302,23 +2399,6 @@ internal fun SolitaireRoguelikeScreen(
                                     else Color(0xFFF87171).copy(alpha = 0.45f),
                                     CircleShape
                                 )
-                                .clickable {
-                                    val sold = SolitaireRoguelikeEngine.sellPerk(run, perk, meta)
-                                    if (sold != null) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        sfxPlayer.play(SolitaireSfx.SELL)
-                                        run = sold
-                                        persistRun(sold)
-                                        scoringBanner = "已出售「${perk.title}」+$refund 金币"
-                                        dismissOverlay()
-                                    } else if (blockedByExtraSlot) {
-                                        sfxPlayer.play(SolitaireSfx.ERROR)
-                                        scoringBanner = "请先出售其他技能腾出槽位后再出售扩容腰包"
-                                    } else if (blockedByExtraHold) {
-                                        sfxPlayer.play(SolitaireSfx.ERROR)
-                                        scoringBanner = "请先移出暂存区卡牌后再出售额外暂存格"
-                                    }
-                                }
                                 .padding(horizontal = 22.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2349,10 +2429,10 @@ internal fun SolitaireRoguelikeScreen(
                     Box(
                         modifier = Modifier
                             .height(46.dp)
+                            .solitairePressable(scaleDown = 0.95f, onClick = dismissOverlay)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.16f))
                             .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                            .clickable(onClick = dismissOverlay)
                             .padding(horizontal = 22.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2514,9 +2594,9 @@ internal fun SolitaireRoguelikeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
+                            .solitairePressable(scaleDown = 0.96f) { showThemeDialog = false }
                             .clip(CircleShape)
-                            .background(SolitaireGlowYellow)
-                            .clickable { showThemeDialog = false },
+                            .background(SolitaireGlowYellow),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -2614,14 +2694,7 @@ internal fun SolitaireRoguelikeScreen(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isMuted) SolitaireGlowYellow.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.12f))
-                            .border(
-                                1.dp,
-                                if (isMuted) SolitaireGlowYellow.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
-                                CircleShape
-                            )
-                            .clickable {
+                            .solitairePressable(scaleDown = 0.94f) {
                                 if (isMuted) {
                                     bgmTrack = lastActiveTrack
                                     prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, lastActiveTrack.name).apply()
@@ -2631,6 +2704,13 @@ internal fun SolitaireRoguelikeScreen(
                                     prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, SolitaireBgmTrack.OFF.name).apply()
                                 }
                             }
+                            .clip(CircleShape)
+                            .background(if (isMuted) SolitaireGlowYellow.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.12f))
+                            .border(
+                                1.dp,
+                                if (isMuted) SolitaireGlowYellow.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
+                                CircleShape
+                            )
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -2679,6 +2759,11 @@ internal fun SolitaireRoguelikeScreen(
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .solitairePressable(scaleDown = 0.96f) {
+                                            lastActiveTrack = t
+                                            bgmTrack = t
+                                            prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, t.name).apply()
+                                        }
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(
                                             if (selected) SolitaireGlowYellow.copy(alpha = 0.18f)
@@ -2689,11 +2774,6 @@ internal fun SolitaireRoguelikeScreen(
                                             color = if (selected) SolitaireGlowYellow else Color.White.copy(alpha = 0.12f),
                                             shape = RoundedCornerShape(14.dp)
                                         )
-                                        .clickable {
-                                            lastActiveTrack = t
-                                            bgmTrack = t
-                                            prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, t.name).apply()
-                                        }
                                         .padding(horizontal = 13.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2741,6 +2821,15 @@ internal fun SolitaireRoguelikeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .solitairePressable(scaleDown = 0.97f) {
+                            if (customBgmUri == null) {
+                                audioPickerLauncher.launch(arrayOf("audio/*"))
+                            } else {
+                                lastActiveTrack = SolitaireBgmTrack.CUSTOM
+                                bgmTrack = SolitaireBgmTrack.CUSTOM
+                                prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, SolitaireBgmTrack.CUSTOM.name).apply()
+                            }
+                        }
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (customSelected) SolitaireGlowYellow.copy(alpha = 0.18f)
@@ -2751,15 +2840,6 @@ internal fun SolitaireRoguelikeScreen(
                             color = if (customSelected) SolitaireGlowYellow else Color.White.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(14.dp)
                         )
-                        .clickable {
-                            if (customBgmUri == null) {
-                                audioPickerLauncher.launch(arrayOf("audio/*"))
-                            } else {
-                                lastActiveTrack = SolitaireBgmTrack.CUSTOM
-                                bgmTrack = SolitaireBgmTrack.CUSTOM
-                                prefs.edit().putString(KEY_SOLITAIRE_BGM_TRACK, SolitaireBgmTrack.CUSTOM.name).apply()
-                            }
-                        }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -2785,9 +2865,9 @@ internal fun SolitaireRoguelikeScreen(
                     Box(
                         modifier = Modifier
                             .padding(start = 10.dp)
+                            .solitairePressable(scaleDown = 0.94f) { audioPickerLauncher.launch(arrayOf("audio/*")) }
                             .clip(CircleShape)
                             .background(if (customSelected) SolitaireGlowYellow else Color.White.copy(alpha = 0.14f))
-                            .clickable { audioPickerLauncher.launch(arrayOf("audio/*")) }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
@@ -2857,14 +2937,14 @@ internal fun SolitaireRoguelikeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
+                            .solitairePressable(scaleDown = 0.98f) {
                                 val nextEnabled = !sfxEnabled
                                 sfxEnabled = nextEnabled
                                 sfxPlayer.enabled = nextEnabled
                                 prefs.edit().putBoolean(KEY_SOLITAIRE_SFX_ENABLED, nextEnabled).apply()
                                 if (nextEnabled) sfxPlayer.play(SolitaireSfx.STACK)
                             }
+                            .clip(RoundedCornerShape(10.dp))
                             .padding(horizontal = 2.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -2894,9 +2974,9 @@ internal fun SolitaireRoguelikeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
+                        .solitairePressable(scaleDown = 0.96f) { showMusicDialog = false }
                         .clip(CircleShape)
-                        .background(SolitaireGlowYellow)
-                        .clickable { showMusicDialog = false },
+                        .background(SolitaireGlowYellow),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -2910,7 +2990,7 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
 
-    if (showRestartConfirm) {
+    SolitaireAnimatedOverlay(visible = showRestartConfirm, zIndex = 135f) {
         SolitaireConfirmDialog(
             title = "重开新局？",
             message = "当前牌局进度（第 ${run.stage} 关）将会结束，已获得的皇家经验与图鉴会永久保留。",
@@ -2924,7 +3004,7 @@ internal fun SolitaireRoguelikeScreen(
         )
     }
 
-    if (showRedrawConfirm) {
+    SolitaireAnimatedOverlay(visible = showRedrawConfirm, zIndex = 135f) {
         SolitaireConfirmDialog(
             title = "确认弃牌重整？",
             message = "当前只剩最后 1 次结算机会且场上无计分链。弃牌重整后本局将直接结束结算！",
@@ -2952,8 +3032,24 @@ internal fun SolitaireRoguelikeScreen(
         )
     }
 
+    SolitaireAnimatedOverlay(visible = showFinalSubmitConfirm, zIndex = 135f) {
+        val previewNow = remember(run) { SolitaireRoguelikeEngine.calculateScorePreview(run) }
+        val shortfall = (run.targetScore - (run.currentScore + previewNow.totalScore)).coerceAtLeast(1.0)
+        SolitaireConfirmDialog(
+            title = "确认结算最后一手？",
+            message = "当前预计得分 +${SolitaireRoguelikeEngine.formatScore(previewNow.totalScore)}，距离目标还差 ${SolitaireRoguelikeEngine.formatScore(shortfall)} 分。提交后本局将直接结束！",
+            confirmText = "确认结算",
+            destructive = true,
+            onConfirm = {
+                showFinalSubmitConfirm = false
+                executeSubmitHand()
+            },
+            onDismiss = { showFinalSubmitConfirm = false }
+        )
+    }
+
     // Score breakdown full-screen overlay (Solitaire(ish) Results-style cardless dark view)
-    if (showScoreDetail) {
+    SolitaireAnimatedOverlay(visible = showScoreDetail, zIndex = 115f) {
         val breakdown = remember(run) { SolitaireRoguelikeEngine.calculateScorePreview(run) }
         SolitaireFullScreenOverlay(
             title = "本轮算分明细",
@@ -3048,7 +3144,7 @@ internal fun SolitaireRoguelikeScreen(
     }
 
     // Stage / King Challenge Journey full-screen view (Solitaire(ish) Journey deep plum vertical timeline)
-    if (showStageInfo) {
+    SolitaireAnimatedOverlay(visible = showStageInfo, zIndex = 115f) {
         val boss = run.kingChallenge
         val allCards = remember(run.tableau, run.stock, run.waste, run.holdCards) {
             run.tableau.flatten() + run.stock + run.waste + run.holdCards
@@ -3371,7 +3467,7 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
 
-    if (showDeckViewer) {
+    SolitaireAnimatedOverlay(visible = showDeckViewer, zIndex = 115f) {
         SolitaireDeckViewerDialog(
             run = run,
             onDismiss = { showDeckViewer = false }
@@ -3379,7 +3475,7 @@ internal fun SolitaireRoguelikeScreen(
     }
 
     // Rules dialog
-    if (showProfileDialog) {
+    SolitaireAnimatedOverlay(visible = showProfileDialog, zIndex = 120f) {
         val slotMetas = remember(profileVersion, activeProfileSlot, meta, run.perks) {
             (1..3).associateWith { slot ->
                 if (slot == activeProfileSlot) {
@@ -3413,7 +3509,7 @@ internal fun SolitaireRoguelikeScreen(
         )
     }
 
-    if (showRules) {
+    SolitaireAnimatedOverlay(visible = showRules, zIndex = 115f) {
         SolitaireFullScreenOverlay(
             title = if (route == SolitaireRoute.TABLE) "本关规则与术语速查" else "游戏规则与玩法",
             subtitle = if (route == SolitaireRoute.TABLE) "第 ${run.stage} 关生效限制、祝福与核心机制" else "核心机制、算分公式与牌桌操作指南",
@@ -3526,7 +3622,7 @@ internal fun SolitaireRoguelikeScreen(
                                     Text(
                                         text = "• 王冠祝福「${bl.title}」：${bl.desc}",
                                         fontSize = 12.sp,
-                                        color = Color(0xFFFDE047),
+                                        color = Color.White.copy(alpha = 0.90f),
                                         lineHeight = 18.sp
                                     )
                                 }
@@ -3632,8 +3728,9 @@ internal fun SolitaireRoguelikeScreen(
         }
     }
 
-    if (showGlossary) {
+    SolitaireAnimatedOverlay(visible = showGlossary, zIndex = 120f) {
         SolitaireGlossaryDialog(onDismiss = { showGlossary = false })
+    }
     }
     }
 }

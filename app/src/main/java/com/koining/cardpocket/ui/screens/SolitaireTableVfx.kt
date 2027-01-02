@@ -44,6 +44,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -373,6 +376,7 @@ internal fun SolitaireTableEvalController(
         var runningChips = 0.0
         var runningBonus = firstStartBonus
         var runningTotalScore = snap.scoreBeforeEval
+        val expectedFinalScore = snap.scoreBeforeEval + snap.finalTotalScore
         onSetHudDisplayedScore(runningTotalScore)
         onSetHudChips(0.0)
         onSetHudBonus(firstStartBonus)
@@ -555,7 +559,7 @@ internal fun SolitaireTableEvalController(
                     onSetActiveCard(step.anchorCardId, step.label, EvalMetricColor.GOLD)
                     onSetHudChips(step.stackPoints)
                     onSetHudBonus(step.stackBonus)
-                    runningTotalScore = (runningTotalScore + step.stackScore).coerceAtMost(run.currentScore)
+                    runningTotalScore = (runningTotalScore + step.stackScore).coerceAtMost(expectedFinalScore)
                     fireOrb(snap.cardPositions[step.anchorCardId], EvalMetricColor.GOLD)
                     onSetHudDisplayedScore(runningTotalScore)
                     scope.launch {
@@ -574,10 +578,10 @@ internal fun SolitaireTableEvalController(
                     onSetEvalIsSummary(totalStacks > 1)
                     onSetHudChips(step.baseChips)
                     onSetHudBonus(step.bonusMult)
-                    onSetHudDisplayedScore(run.currentScore)
+                    onSetHudDisplayedScore(expectedFinalScore)
                     pulseMetric(EvalMetricColor.CHIPS)
                     pulseMetric(if (step.bonusMult >= 4.0) EvalMetricColor.XMULT else EvalMetricColor.MULT)
-                    val postTotalRatio = if (run.targetScore > 0) run.currentScore / run.targetScore else 0.0
+                    val postTotalRatio = if (run.targetScore > 0) expectedFinalScore / run.targetScore else 0.0
                     val scorePitch = when {
                         postTotalRatio >= 3.0 -> 1.42f
                         postTotalRatio >= 2.0 -> 1.30f
@@ -612,7 +616,7 @@ internal fun SolitaireTableEvalController(
                             screenShakeY.snapTo(0f)
                         }
                     }
-                    if (vfxEnabled && !reduceMotion && run.currentScore >= run.targetScore && run.targetScore > 0) {
+                    if (vfxEnabled && !reduceMotion && expectedFinalScore >= run.targetScore && run.targetScore > 0) {
                         onTriggerClearSparks()
                     }
                     scope.launch {
@@ -623,7 +627,10 @@ internal fun SolitaireTableEvalController(
                     scorePopupProgress.snapTo(0f)
                     scorePopupProgress.animateTo(1f, tween(if (currentFastHeld) 280 else if (fastMode) 640 else 1150))
                     onSetScorePopup(null)
-                    if (run.phase != SolitaireRoguelikeEngine.Phase.PLAYING) {
+                    val willFinishStage = run.phase != SolitaireRoguelikeEngine.Phase.PLAYING ||
+                        (run.targetScore > 0 && expectedFinalScore >= run.targetScore) ||
+                        run.handsLeft <= 1
+                    if (willFinishStage) {
                         delay(if (currentFastHeld) 180L else 450L)
                     }
                 }
@@ -737,29 +744,46 @@ internal fun BoxScope.SolitaireTableFeedbackOverlays(
     }
 
     if (isPlaybackActive) {
+        val skipHaptic = LocalHapticFeedback.current
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .zIndex(45f)
                 .navigationBarsPadding()
                 .padding(bottom = 104.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onSkipPlayback
+                .clip(CircleShape)
+                .background(
+                    if (isEvalFastHeld) Color(0xFF422006).copy(alpha = 0.72f)
+                    else Color.Black.copy(alpha = 0.44f)
                 )
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .border(
+                    width = 1.dp,
+                    color = if (isEvalFastHeld) Color(0xFFFDE047).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
+                    shape = CircleShape
+                )
+                .pointerInput(onSkipPlayback) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val downTime = down.uptimeMillis
+                        val up = waitForUpOrCancellation()
+                        if (up != null && (up.uptimeMillis - downTime) < 240L) {
+                            skipHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSkipPlayback()
+                        }
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 7.dp)
         ) {
             Text(
                 text = if (isEvalFastHeld) "×3 加速中 · 松开恢复" else "长按加速 · 轻触跳过",
                 style = TextStyle(
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isEvalFastHeld) Color(0xFFFDE047) else Color.White.copy(alpha = 0.90f),
+                    color = if (isEvalFastHeld) Color(0xFFFDE047) else Color.White.copy(alpha = 0.92f),
                     shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.88f),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 7f
+                        color = Color.Black.copy(alpha = 0.80f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 5f
                     )
                 )
             )
@@ -1022,11 +1046,7 @@ internal fun SolitaireStageOrBossBadge(
 ) {
     Row(
         modifier = Modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onOpenStageInfo
-            )
+            .solitairePressable(scaleDown = 0.94f, onClick = onOpenStageInfo)
             .padding(horizontal = 4.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1167,11 +1187,11 @@ internal fun SolitaireDockPreviewTooltipPopup(
         ) {
             Column(
                 modifier = Modifier
+                    .solitairePressable(scaleDown = 0.95f, onClick = onDismiss)
                     .shadow(6.dp, RoundedCornerShape(10.dp))
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF1F2422))
                     .border(1.dp, SolitaireGlowYellow.copy(alpha = 0.78f), RoundedCornerShape(10.dp))
-                    .clickable(onClick = onDismiss)
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text(
@@ -1226,12 +1246,14 @@ internal fun SolitaireSwitcherDecksRow(
             var cardCenterInRoot by remember(action) { mutableStateOf(Offset.Zero) }
             var dragAccum by remember(action) { mutableStateOf(Offset.Zero) }
             val curCanUse by rememberUpdatedState(canUse)
+            val curOnUseSwitcher by rememberUpdatedState(onUseSwitcher)
             val curOnDragStart by rememberUpdatedState(onDragStart)
             val curOnDragMove by rememberUpdatedState(onDragMove)
             val curOnDragEnd by rememberUpdatedState(onDragEnd)
             val curOnDragCancel by rememberUpdatedState(onDragCancel)
             val hasHeldCard = freeStock > 0
             val cardShape = RoundedCornerShape(6.dp)
+            val switcherHaptic = LocalHapticFeedback.current
             val tabShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1240,6 +1262,8 @@ internal fun SolitaireSwitcherDecksRow(
                     .clip(RoundedCornerShape(6.dp))
                     .combinedClickable(
                         enabled = !isPlaybackActive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                         onClick = {
                             if (canUse && !reduceMotion) {
                                 scope.launch {
@@ -1254,6 +1278,7 @@ internal fun SolitaireSwitcherDecksRow(
                             onUseSwitcher(action)
                         },
                         onLongClick = {
+                            switcherHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onShowTooltip(action.title, action.desc)
                         }
                     )
@@ -1271,8 +1296,11 @@ internal fun SolitaireSwitcherDecksRow(
                                 onDragStart = {
                                     if (!curCanUse) {
                                         dragActive = false
+                                        switcherHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        curOnUseSwitcher(action)
                                         return@detectDragGestures
                                     }
+                                    switcherHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     dragActive = true
                                     dragAccum = Offset.Zero
                                     curOnDragStart(action, cardCenterInRoot)

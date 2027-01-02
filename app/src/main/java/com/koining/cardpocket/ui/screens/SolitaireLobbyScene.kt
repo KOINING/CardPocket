@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -165,11 +166,11 @@ internal fun SolitaireLobbyScene(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
+                            .solitairePressable(scaleDown = 0.92f, onClick = onOpenUpgrades)
                             .shadow(4.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF14171A))
-                            .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.85f), CircleShape)
-                            .clickable(onClick = onOpenUpgrades),
+                            .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.85f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -234,28 +235,17 @@ internal fun SolitaireLobbyScene(
             ) {
                 // Sleek floating Continue pill when an active saved run exists
                 if (hasSavedRun) {
-                    val continueInteraction = remember { MutableInteractionSource() }
-                    val continuePressed by continueInteraction.collectIsPressedAsState()
-                    val continueScale by animateFloatAsState(
-                        targetValue = if (continuePressed) 0.96f else 1f,
-                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
-                        label = "lobby_continue_press"
-                    )
                     Row(
                         modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = continueScale
-                                scaleY = continueScale
-                            }
+                            .solitairePressable(
+                                scaleDown = 0.96f,
+                                hapticType = HapticFeedbackType.LongPress,
+                                onClick = onContinue
+                            )
                             .shadow(6.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF1A1E24).copy(alpha = 0.92f))
                             .border(1.2.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
-                            .clickable(
-                                interactionSource = continueInteraction,
-                                indication = null,
-                                onClick = onContinue
-                            )
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -318,30 +308,15 @@ internal fun SolitaireLobbyScene(
                     }
 
                     // Primary Start Pill -> opens Horizontal Deck Carousel (Starter Decks + Daily + Classic)
-                    val playInteraction = remember { MutableInteractionSource() }
-                    val playPressed by playInteraction.collectIsPressedAsState()
-                    val playScale by animateFloatAsState(
-                        targetValue = if (playPressed) 0.96f else 1f,
-                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
-                        label = "lobby_play_press"
-                    )
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
-                            .graphicsLayer {
-                                scaleX = playScale
-                                scaleY = playScale
-                            }
+                            .solitairePressable(scaleDown = 0.96f, onClick = onNewRun)
                             .shadow(8.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF1F2422))
-                            .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                            .clickable(
-                                interactionSource = playInteraction,
-                                indication = null,
-                                onClick = onNewRun
-                            ),
+                            .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -501,21 +476,10 @@ private fun LobbyDockCircleButton(
     desc: String,
     onClick: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-        label = "lobby_dock_circle"
-    )
     Box(
         modifier = Modifier
             .size(50.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .solitairePressable(scaleDown = 0.92f, onClick = onClick)
             .clip(CircleShape)
             .background(
                 Brush.verticalGradient(
@@ -534,8 +498,7 @@ private fun LobbyDockCircleButton(
                     )
                 ),
                 shape = CircleShape
-            )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -602,6 +565,7 @@ internal fun LobbyIconPill(icon: ImageVector, desc: String, onClick: () -> Unit)
     Box(
         modifier = Modifier
             .size(38.dp)
+            .solitairePressable(scaleDown = 0.92f, onClick = onClick)
             .clip(CircleShape)
             .background(
                 Brush.verticalGradient(
@@ -620,8 +584,7 @@ internal fun LobbyIconPill(icon: ImageVector, desc: String, onClick: () -> Unit)
                     )
                 ),
                 shape = CircleShape
-            )
-            .clickable(onClick = onClick),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -636,6 +599,15 @@ internal fun SolitaireVolumeSlider(
     modifier: Modifier = Modifier
 ) {
     val clamped = value.coerceIn(0f, 1f)
+    val sliderHaptic = LocalHapticFeedback.current
+    val reduceMotion = LocalSolitaireReduceMotion.current
+    var isDraggingSlider by remember { mutableStateOf(false) }
+    var lastHapticBucket by remember { mutableIntStateOf((clamped * 10f).toInt()) }
+    val thumbScale by animateFloatAsState(
+        targetValue = if (isDraggingSlider && enabled && !reduceMotion) 1.18f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "volume_thumb_scale"
+    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -644,15 +616,31 @@ internal fun SolitaireVolumeSlider(
                 if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
                     val w = size.width.toFloat().coerceAtLeast(1f)
-                    onValueChange((offset.x / w).coerceIn(0f, 1f))
+                    val next = (offset.x / w).coerceIn(0f, 1f)
+                    sliderHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    lastHapticBucket = (next * 10f).toInt()
+                    onValueChange(next)
                 }
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                detectHorizontalDragGestures { change, _ ->
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        isDraggingSlider = true
+                        sliderHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    onDragEnd = { isDraggingSlider = false },
+                    onDragCancel = { isDraggingSlider = false }
+                ) { change, _ ->
                     change.consume()
                     val w = size.width.toFloat().coerceAtLeast(1f)
-                    onValueChange((change.position.x / w).coerceIn(0f, 1f))
+                    val next = (change.position.x / w).coerceIn(0f, 1f)
+                    val bucket = (next * 10f).toInt()
+                    if (bucket != lastHapticBucket) {
+                        lastHapticBucket = bucket
+                        sliderHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onValueChange(next)
                 }
             },
         contentAlignment = Alignment.CenterStart
@@ -685,6 +673,10 @@ internal fun SolitaireVolumeSlider(
             modifier = Modifier
                 .offset(x = maxOffset * clamped)
                 .size(thumbSize)
+                .graphicsLayer {
+                    scaleX = thumbScale
+                    scaleY = thumbScale
+                }
                 .shadow(elevation = if (enabled) 2.dp else 0.dp, shape = CircleShape)
                 .clip(CircleShape)
                 .background(if (enabled) SolitaireInkDark else Color(0xFFA8A29E))
@@ -716,27 +708,16 @@ internal fun LobbyPrimaryButton(
     accent: Color = SolitaireGlowYellow,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
-        label = "lobby_primary_press"
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .solitairePressable(scaleDown = 0.96f, onClick = onClick)
             .then(
                 if (bg.alpha >= 0.99f) Modifier.shadow(6.dp, RoundedCornerShape(18.dp))
                 else Modifier
             )
             .clip(RoundedCornerShape(18.dp))
             .background(bg)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -749,52 +730,3 @@ internal fun LobbyPrimaryButton(
     }
 }
 
-@Composable
-internal fun LobbySecondaryTile(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
-        label = "lobby_secondary_press"
-    )
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.10f)
-                    )
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.42f),
-                        Color.White.copy(alpha = 0.16f)
-                    )
-                ),
-                shape = shape
-            )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(vertical = 13.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}

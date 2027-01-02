@@ -311,12 +311,12 @@ internal fun SolitaireGameOverScene(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .clickable {
+                            .solitairePressable(scaleDown = 0.97f) {
                                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(run.runSeedCode))
                                 seedCopied = true
                             }
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -358,7 +358,7 @@ internal fun SolitaireGameOverScene(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White.copy(alpha = 0.82f),
-                            modifier = Modifier.clickable(onClick = onOpenSolidex)
+                            modifier = Modifier.solitairePressable(onClick = onOpenSolidex)
                         )
                     }
                     Row(
@@ -375,7 +375,7 @@ internal fun SolitaireGameOverScene(
                                 modifier = Modifier
                                     .width(48.dp)
                                     .height(66.dp)
-                                    .clickable(onClick = onOpenSolidex)
+                                    .solitairePressable(onClick = onOpenSolidex)
                             )
                         }
                     }
@@ -429,11 +429,11 @@ internal fun SolitaireGameOverScene(
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp)
+                    .solitairePressable(onClick = onRestart)
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Color(0xFF1F2422))
-                    .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape)
-                    .clickable(onClick = onRestart),
+                    .border(1.5.dp, SolitaireGlowYellow.copy(alpha = 0.72f), CircleShape),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -573,9 +573,9 @@ internal fun SolitairePauseMenuOverlay(
                 )
                 Box(
                     modifier = Modifier
+                        .solitairePressable(onClick = onResume)
                         .clip(CircleShape)
                         .background(SolitaireGlowYellow)
-                        .clickable(onClick = onResume)
                         .padding(horizontal = 16.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -662,8 +662,8 @@ internal fun SolitairePauseMenuOverlay(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .solitairePressable(onClick = onExitAppGame)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onExitAppGame)
                     .padding(vertical = 6.dp)
             )
         }
@@ -699,9 +699,9 @@ private fun PauseMenuSegmentedRow(
                 val selected = idx == selectedIndex
                 Box(
                     modifier = Modifier
+                        .solitairePressable { onSelect(idx) }
                         .clip(CircleShape)
                         .background(if (selected) SolitaireGlowYellow else Color.Transparent)
-                        .clickable { onSelect(idx) }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -722,10 +722,10 @@ private fun PauseMenuButton(text: String, bg: Color, textColor: Color, onClick: 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .solitairePressable(scaleDown = 0.96f, onClick = onClick)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .border(0.7.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
             .padding(vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -873,31 +873,13 @@ internal fun SolitaireOverlayPillButton(
         primary -> Color(0xFF141824)
         else -> Color.White
     }
-    val haptic = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
-        label = "overlay_pill_press"
-    )
     Box(
         modifier = modifier
             .height(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .solitairePressable(scaleDown = 0.95f, onClick = onClick)
             .clip(CircleShape)
             .background(bgColor)
             .border(1.dp, borderColor, CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -909,14 +891,6 @@ internal fun SolitaireOverlayPillButton(
             maxLines = 1
         )
     }
-}
-
-@Composable
-internal fun SolitaireDialogButton(
-    text: String,
-    onClick: () -> Unit
-) {
-    SolitaireOverlayPillButton(text = text, primary = true, onClick = onClick)
 }
 
 @Composable
@@ -990,12 +964,12 @@ internal fun SolitaireTableThemeSwatches(
                             Brush.linearGradient(listOf(t.top, t.bottom))
                         }
                     )
+                    .solitairePressable { onSelectTableTheme(t) }
                     .border(
                         width = if (active) 0.dp else 1.dp,
                         color = Color.Black.copy(alpha = 0.14f),
                         shape = CircleShape
-                    )
-                    .clickable { onSelectTableTheme(t) },
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (active) {
@@ -1042,6 +1016,7 @@ internal fun SolitaireCardBackSwatches(
                     .scale(scale)
                     .then(
                         if (active) Modifier
+                            .solitairePressable { onSelectCardBackTheme(b) }
                             .border(2.5.dp, Color(0xFF1F2422), RoundedCornerShape(8.dp))
                             .padding(2.dp)
                         else Modifier.padding(1.dp)
@@ -1051,8 +1026,7 @@ internal fun SolitaireCardBackSwatches(
                         width = if (active) 0.dp else 0.8.dp,
                         color = Color.Black.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(6.dp)
-                    )
-                    .clickable { onSelectCardBackTheme(b) },
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (b == SolitaireCardBackTheme.FOLLOW_TABLE) {
@@ -1164,15 +1138,15 @@ internal fun SolitaireCoachMarkBanner(
                 fontSize = 11.sp,
                 color = Color.White.copy(alpha = 0.62f),
                 modifier = Modifier
+                    .solitairePressable(onClick = onSkipAll)
                     .clip(CircleShape)
-                    .clickable(onClick = onSkipAll)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
             Box(
                 modifier = Modifier
+                    .solitairePressable(onClick = onGotIt)
                     .clip(CircleShape)
                     .background(SolitaireGlowYellow)
-                    .clickable(onClick = onGotIt)
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Text(

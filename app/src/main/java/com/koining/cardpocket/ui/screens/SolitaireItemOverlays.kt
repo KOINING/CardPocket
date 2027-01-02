@@ -345,6 +345,7 @@ internal fun KingBossEntranceBanner(
     val bubbleP = bubbleAnim.value
     val bubbleAlpha = bubbleP.coerceIn(0f, 1f)
     val density = LocalDensity.current
+    val bossHaptic = LocalHapticFeedback.current
     val portraitDropPx = with(density) { (if (isDismissing) 32.dp else 48.dp).toPx() }
     val bubbleSlidePx = with(density) { 10.dp.toPx() }
 
@@ -362,7 +363,12 @@ internal fun KingBossEntranceBanner(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { if (!isDismissing) isDismissing = true }
+            ) {
+                if (!isDismissing) {
+                    bossHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isDismissing = true
+                }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -560,6 +566,7 @@ internal fun ConsumableItemMiniCard(
     val itemGlyph = powerItemGlyph(item)
     var slotCenterInRoot by remember { mutableStateOf(Offset.Zero) }
     var dragAccum by remember { mutableStateOf(Offset.Zero) }
+    val itemHaptic = LocalHapticFeedback.current
     val curEnabled by rememberUpdatedState(enabled)
     val curOnDragStart by rememberUpdatedState(onDragStart)
     val curOnDragMove by rememberUpdatedState(onDragMove)
@@ -598,8 +605,13 @@ internal fun ConsumableItemMiniCard(
                 )
                 .combinedClickable(
                     enabled = enabled,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
                     onClick = onTap,
-                    onLongClick = onLongPress
+                    onLongClick = {
+                        itemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPress()
+                    }
                 )
                 .pointerInput(item) {
                     var dragActive = false
@@ -609,6 +621,7 @@ internal fun ConsumableItemMiniCard(
                                 dragActive = false
                                 return@detectDragGestures
                             }
+                            itemHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             dragActive = true
                             dragAccum = Offset.Zero
                             curOnDragStart(slotCenterInRoot)
@@ -1149,6 +1162,7 @@ internal fun SolitaireMysteryDrawCardSlot(
 ) {
     val cardShape = RoundedCornerShape(6.dp)
     val tabShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
+    val mysteryHaptic = LocalHapticFeedback.current
     val coinActive = !isOccupied && canDraw
     Column(
         modifier = modifier.then(
@@ -1156,8 +1170,20 @@ internal fun SolitaireMysteryDrawCardSlot(
                 Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .combinedClickable(
-                        onClick = { if (canDraw) onDraw() else onLongPress() },
-                        onLongClick = onLongPress
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            if (canDraw) {
+                                onDraw()
+                            } else {
+                                mysteryHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onLongPress()
+                            }
+                        },
+                        onLongClick = {
+                            mysteryHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPress()
+                        }
                     )
             } else Modifier
         ),

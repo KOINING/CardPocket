@@ -59,6 +59,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -181,6 +183,7 @@ internal fun SolitaireSolidexScene(
             ) {
                 Box(
                     modifier = Modifier
+                        .solitairePressable { previewAll = !previewAll }
                         .clip(CircleShape)
                         .background(if (previewAll) SolitaireGlowYellow.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.26f))
                         .border(
@@ -188,7 +191,6 @@ internal fun SolitaireSolidexScene(
                             color = if (previewAll) SolitaireGlowYellow else Color.White.copy(alpha = 0.18f),
                             shape = CircleShape
                         )
-                        .clickable { previewAll = !previewAll }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -249,6 +251,7 @@ internal fun SolitaireSolidexScene(
                 val (got, total) = catCounts[cat] ?: (0 to 0)
                 Box(
                     modifier = Modifier
+                        .solitairePressable { selectedCat = cat }
                         .clip(CircleShape)
                         .background(if (active) SolitaireGlowYellow else Color.Black.copy(alpha = 0.26f))
                         .border(
@@ -256,7 +259,6 @@ internal fun SolitaireSolidexScene(
                             color = if (active) Color.Transparent else Color.White.copy(alpha = 0.16f),
                             shape = CircleShape
                         )
-                        .clickable { selectedCat = cat }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -288,6 +290,7 @@ internal fun SolitaireSolidexScene(
                     val active = selectedUnlockFilter == filter
                     Box(
                         modifier = Modifier
+                            .solitairePressable { selectedUnlockFilter = filter }
                             .clip(CircleShape)
                             .background(if (active) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.22f))
                             .border(
@@ -295,7 +298,6 @@ internal fun SolitaireSolidexScene(
                                 color = if (active) SolitaireGlowYellow.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.14f),
                                 shape = CircleShape
                             )
-                            .clickable { selectedUnlockFilter = filter }
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         Text(
@@ -312,9 +314,9 @@ internal fun SolitaireSolidexScene(
             if (recentlyDiscovered.isNotEmpty() && onClearAllNew != null) {
                 Box(
                     modifier = Modifier
+                        .solitairePressable(onClick = onClearAllNew)
                         .clip(CircleShape)
                         .background(Color(0xFFDC2626))
-                        .clickable(onClick = onClearAllNew)
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
@@ -419,11 +421,11 @@ internal fun SolitaireSolidexScene(
                                             .then(
                                                 if (isNewlyFound) {
                                                     Modifier
+                                                        .solitairePressable { onInspectPerk(perk, filtered) }
                                                         .clip(RoundedCornerShape(10.dp))
                                                         .border(1.8.dp, SolitaireGlowYellow.copy(alpha = newGlowAlpha), RoundedCornerShape(10.dp))
                                                 } else Modifier
                                             )
-                                            .clickable { onInspectPerk(perk, filtered) }
                                     ) {
                                         SolitairePerkArtCard(
                                             perk = perk,
@@ -477,6 +479,7 @@ internal fun SolitaireSolidexScene(
                 Box(
                     modifier = Modifier
                         .height(38.dp)
+                        .solitairePressable(enabled = hasPrev) { currentPage-- }
                         .clip(CircleShape)
                         .background(if (hasPrev) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.05f))
                         .border(
@@ -484,7 +487,6 @@ internal fun SolitaireSolidexScene(
                             color = if (hasPrev) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
                             shape = CircleShape
                         )
-                        .clickable(enabled = hasPrev) { currentPage-- }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -505,11 +507,11 @@ internal fun SolitaireSolidexScene(
                             Box(
                                 modifier = Modifier
                                     .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
+                                    .solitairePressable { currentPage = idx }
                                     .clip(CircleShape)
                                     .background(
                                         if (active) SolitaireGlowYellow else Color.White.copy(alpha = 0.28f)
                                     )
-                                    .clickable { currentPage = idx }
                             )
                         }
                     } else {
@@ -524,6 +526,7 @@ internal fun SolitaireSolidexScene(
                 Box(
                     modifier = Modifier
                         .height(38.dp)
+                        .solitairePressable(enabled = hasNext) { currentPage++ }
                         .clip(CircleShape)
                         .background(if (hasNext) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.05f))
                         .border(
@@ -531,7 +534,6 @@ internal fun SolitaireSolidexScene(
                             color = if (hasNext) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
                             shape = CircleShape
                         )
-                        .clickable(enabled = hasNext) { currentPage++ }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -865,9 +867,9 @@ internal fun SolitaireAchievementsScene(
                         val active = selectedCat == cat
                         Box(
                             modifier = Modifier
+                                .solitairePressable { selectedCat = cat }
                                 .clip(CircleShape)
                                 .background(if (active) SolitaireGlowYellow else Color.Black.copy(alpha = 0.24f))
-                                .clickable { selectedCat = cat }
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
                             Text(
@@ -987,9 +989,9 @@ internal fun SolitaireAchievementsScene(
                             val active = selectedRecordMode == mode
                             Box(
                                 modifier = Modifier
+                                    .solitairePressable { selectedRecordMode = mode }
                                     .clip(CircleShape)
                                     .background(if (active) SolitaireGlowYellow else Color.Transparent)
-                                    .clickable { selectedRecordMode = mode }
                                     .padding(horizontal = 10.dp, vertical = 3.dp)
                             ) {
                                 Text(
@@ -1079,9 +1081,9 @@ internal fun SolitaireAchievementsScene(
                         val active = selectedFilter == f
                         Box(
                             modifier = Modifier
+                                .solitairePressable { selectedFilter = f }
                                 .clip(CircleShape)
                                 .background(if (active) Color.White else Color.Transparent)
-                                .clickable { selectedFilter = f }
                                 .padding(horizontal = 10.dp, vertical = 3.5.dp)
                         ) {
                             Text(
@@ -1844,7 +1846,7 @@ internal fun SolitaireDeckStackBrowser(
                                         .onGloballyPositioned { coords ->
                                             onCardBoundsChanged?.invoke(card.id, coords.boundsInRoot())
                                         }
-                                        .clickable { onCardClick(card) },
+                                        .solitairePressable { onCardClick(card) },
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
@@ -1904,7 +1906,7 @@ internal fun SolitaireDeckStackBrowser(
                                 .onGloballyPositioned { coords ->
                                     onCardBoundsChanged?.invoke(card.id, coords.boundsInRoot())
                                 }
-                                .clickable { onCardClick(card) },
+                                .solitairePressable { onCardClick(card) },
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {

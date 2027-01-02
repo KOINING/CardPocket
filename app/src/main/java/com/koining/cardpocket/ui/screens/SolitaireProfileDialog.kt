@@ -36,6 +36,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -162,15 +164,15 @@ internal fun SolitaireProfileDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) SolitaireGlowYellow else Color.Transparent
-                            )
-                            .clickable {
+                            .solitairePressable(scaleDown = 0.95f) {
                                 viewingSlot = slot
                                 confirmResetSlot = null
                                 confirmUnlockAllSlot = null
-                            },
+                            }
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) SolitaireGlowYellow else Color.Transparent
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -308,11 +310,10 @@ internal fun SolitaireProfileDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (awaitingConfirm) Color(0xFFDC2626) else Color(0xFFF87171).copy(alpha = 0.12f)
-                        )
-                        .clickable {
+                        .solitairePressable(
+                            scaleDown = 0.95f,
+                            hapticType = if (awaitingConfirm) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                        ) {
                             if (awaitingConfirm) {
                                 onResetSlot(viewingSlot)
                                 confirmResetSlot = null
@@ -324,7 +325,11 @@ internal fun SolitaireProfileDialog(
                                 confirmResetSlot = viewingSlot
                                 confirmUnlockAllSlot = null
                             }
-                        },
+                        }
+                        .clip(CircleShape)
+                        .background(
+                            if (awaitingConfirm) Color(0xFFDC2626) else Color(0xFFF87171).copy(alpha = 0.12f)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -341,15 +346,11 @@ internal fun SolitaireProfileDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                allPerksUnlocked -> Color.White.copy(alpha = 0.05f)
-                                awaitingUnlockConfirm -> Color(0xFFD97706)
-                                else -> SolitaireGlowYellow.copy(alpha = 0.14f)
-                            }
-                        )
-                        .clickable(enabled = !allPerksUnlocked) {
+                        .solitairePressable(
+                            enabled = !allPerksUnlocked,
+                            scaleDown = 0.95f,
+                            hapticType = if (awaitingUnlockConfirm) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                        ) {
                             if (awaitingUnlockConfirm) {
                                 onUnlockAllPerks(viewingSlot)
                                 confirmUnlockAllSlot = null
@@ -361,7 +362,15 @@ internal fun SolitaireProfileDialog(
                                 confirmUnlockAllSlot = viewingSlot
                                 confirmResetSlot = null
                             }
-                        },
+                        }
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                allPerksUnlocked -> Color.White.copy(alpha = 0.05f)
+                                awaitingUnlockConfirm -> Color(0xFFD97706)
+                                else -> SolitaireGlowYellow.copy(alpha = 0.14f)
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -515,3 +524,5 @@ private fun ProfileFillBar(
         }
     }
 }
+
+

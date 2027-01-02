@@ -541,6 +541,7 @@ private fun CollectionHubTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val tileHaptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val cardScale by animateFloatAsState(
@@ -587,9 +588,11 @@ private fun CollectionHubTile(
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
+                indication = null
+            ) {
+                tileHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
     ) {
         // Subtle thematic glow + bespoke miniature illustration on the right side
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1131,6 +1134,7 @@ private fun CollectionCategoryBrowser(
                 Box(
                     modifier = Modifier
                         .height(38.dp)
+                        .solitairePressable(enabled = canPrev) { onPageChange(safePage - 1) }
                         .clip(CircleShape)
                         .background(if (canPrev) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.05f))
                         .border(
@@ -1138,7 +1142,6 @@ private fun CollectionCategoryBrowser(
                             color = if (canPrev) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
                             shape = CircleShape
                         )
-                        .clickable(enabled = canPrev) { onPageChange(safePage - 1) }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1158,6 +1161,7 @@ private fun CollectionCategoryBrowser(
                 Box(
                     modifier = Modifier
                         .height(38.dp)
+                        .solitairePressable(enabled = canNext) { onPageChange(safePage + 1) }
                         .clip(CircleShape)
                         .background(if (canNext) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.05f))
                         .border(
@@ -1165,7 +1169,6 @@ private fun CollectionCategoryBrowser(
                             color = if (canNext) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
                             shape = CircleShape
                         )
-                        .clickable(enabled = canNext) { onPageChange(safePage + 1) }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1189,10 +1192,10 @@ private fun CollectionDeckCard(deck: StarterDeck, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
+            .solitairePressable(onClick = onClick)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -1237,10 +1240,10 @@ private fun CollectionTotemCard(totem: Totem, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .solitairePressable(onClick = onClick)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1431,10 +1434,10 @@ private fun CollectionCoatingCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .solitairePressable(onClick = onClick)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.24f))
             .border(1.dp, c1.copy(alpha = 0.45f), shape)
-            .clickable(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1507,10 +1510,10 @@ private fun CollectionPowerItemCard(item: PowerItemType, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .solitairePressable(onClick = onClick)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(onClick = onClick)
             .padding(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1552,10 +1555,10 @@ private fun CollectionPackCard(pack: BoosterPackType, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .solitairePressable(onClick = onClick)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(onClick = onClick)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1610,10 +1613,10 @@ private fun CollectionBossCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(196.dp)
+            .solitairePressable(onClick = onClick)
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -2067,14 +2070,13 @@ private fun CollectionDetailDialog(
                             fontWeight = FontWeight.Bold,
                             color = Color.White.copy(alpha = 0.92f),
                             modifier = Modifier
+                                .solitairePressable(scaleDown = 0.94f) {
+                                    swipeDirection = -1
+                                    onSelectIndex((safeIndex - 1 + items.size) % items.size)
+                                }
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.12f))
                                 .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                .clickable {
-                                    swipeDirection = -1
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectIndex((safeIndex - 1 + items.size) % items.size)
-                                }
                                 .padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                         Text(
@@ -2089,14 +2091,13 @@ private fun CollectionDetailDialog(
                             fontWeight = FontWeight.Bold,
                             color = Color.White.copy(alpha = 0.92f),
                             modifier = Modifier
+                                .solitairePressable(scaleDown = 0.94f) {
+                                    swipeDirection = 1
+                                    onSelectIndex((safeIndex + 1) % items.size)
+                                }
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.12f))
                                 .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                .clickable {
-                                    swipeDirection = 1
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectIndex((safeIndex + 1) % items.size)
-                                }
                                 .padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                     }
@@ -2107,10 +2108,10 @@ private fun CollectionDetailDialog(
             Box(
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 6.dp)
+                    .solitairePressable(scaleDown = 0.95f, onClick = onDismiss)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.14f))
                     .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                    .clickable(onClick = onDismiss)
                     .padding(horizontal = 36.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -2235,77 +2236,6 @@ private fun collectionBossMeta(boss: KingChallenge): Triple<Int, Color, String> 
     )
 }
 
-
-@Composable
-private fun BossSpeechBubble(
-    quote: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .graphicsLayer { rotationZ = -1.2f }
-            .padding(horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Seamless upward pointer tail aimed at the Boss portrait
-        Canvas(
-            modifier = Modifier
-                .size(width = 18.dp, height = 9.dp)
-        ) {
-            val tail = Path().apply {
-                moveTo(0f, size.height)
-                lineTo(size.width * 0.44f, 0f)
-                lineTo(size.width, size.height)
-                close()
-            }
-            drawPath(tail, color = Color.White)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 4.dp,
-                    shape = RoundedCornerShape(16.dp),
-                    ambientColor = accent.copy(alpha = 0.16f),
-                    spotColor = accent.copy(alpha = 0.22f)
-                )
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Text(
-                text = "“",
-                fontSize = 36.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Black,
-                color = accent.copy(alpha = 0.22f),
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.align(Alignment.TopStart)
-            )
-            Text(
-                text = quote,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SolitaireDialogInkDark,
-                textAlign = TextAlign.Center,
-                lineHeight = 19.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-            )
-            Text(
-                text = "”",
-                fontSize = 28.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.Black,
-                color = accent.copy(alpha = 0.18f),
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.align(Alignment.BottomEnd)
-            )
-        }
-    }
-}
 
 @Composable
 private fun BossUniquePortrait(
@@ -2480,10 +2410,10 @@ private fun CollectionBlessingCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .solitairePressable(onClick = onClick)
             .clip(RoundedCornerShape(14.dp))
             .background(Color.Black.copy(alpha = 0.28f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp)

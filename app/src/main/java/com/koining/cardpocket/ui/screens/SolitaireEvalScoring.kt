@@ -241,14 +241,6 @@ internal data class EvalPlaybackSnapshot(
     val scoreBeforeEval: Double = 0.0
 )
 
-internal fun evalMetricColor(metric: EvalMetricColor): Color = when (metric) {
-    EvalMetricColor.CHIPS -> Color(0xFF0284C7)
-    EvalMetricColor.MULT -> Color(0xFFE11D48)
-    EvalMetricColor.XMULT -> Color(0xFFD97706)
-    EvalMetricColor.GROWTH -> Color(0xFF059669)
-    EvalMetricColor.GOLD -> Color(0xFFB45309)
-}
-
 internal fun evalMetricFlashColor(metric: EvalMetricColor): Color = when (metric) {
     EvalMetricColor.CHIPS -> Color(0xFF38BDF8)
     EvalMetricColor.MULT -> Color(0xFFFB7185)

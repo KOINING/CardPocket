@@ -297,8 +297,12 @@ internal fun SolitaireSetupScene(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(0.68f)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
                                     if (page != pagerState.currentPage) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         scope.launch { pagerState.animateScrollToPage(page) }
                                     }
                                 }
@@ -422,11 +426,11 @@ internal fun SolitaireSetupScene(
                                 modifier = Modifier
                                     .width(if (isSelected) 16.dp else 6.dp)
                                     .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                                    .clickable {
+                                    .solitairePressable(scaleDown = 0.90f) {
                                         scope.launch { pagerState.animateScrollToPage(idx) }
                                     }
+                                    .clip(CircleShape)
+                                    .background(dotColor)
                             )
                         }
                     }
@@ -447,13 +451,6 @@ internal fun SolitaireSetupScene(
                     onClick = onBack
                 )
 
-                val startInteraction = remember { MutableInteractionSource() }
-                val startPressed by startInteraction.collectIsPressedAsState()
-                val startScale by animateFloatAsState(
-                    targetValue = if (startPressed && isCurrentUnlocked) 0.96f else 1f,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
-                    label = "setup_start_press"
-                )
                 val startBg = when {
                     !isCurrentUnlocked -> Color(0xFF1F2422).copy(alpha = 0.55f)
                     currentEntry is SetupCarouselEntry.Classic -> Color(0xFF144535)
@@ -475,22 +472,10 @@ internal fun SolitaireSetupScene(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .graphicsLayer {
-                            scaleX = startScale
-                            scaleY = startScale
-                        }
-                        .shadow(if (isCurrentUnlocked) 8.dp else 0.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(startBg)
-                        .border(
-                            1.5.dp,
-                            if (isCurrentUnlocked) startAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f),
-                            CircleShape
-                        )
-                        .clickable(
+                        .solitairePressable(
                             enabled = isCurrentUnlocked,
-                            interactionSource = startInteraction,
-                            indication = null
+                            scaleDown = 0.96f,
+                            hapticType = HapticFeedbackType.LongPress
                         ) {
                             when (currentEntry) {
                                 is SetupCarouselEntry.Starter -> {
@@ -500,7 +485,15 @@ internal fun SolitaireSetupScene(
                                 SetupCarouselEntry.Daily -> onStartDaily()
                                 SetupCarouselEntry.Classic -> onStartClassic()
                             }
-                        },
+                        }
+                        .shadow(if (isCurrentUnlocked) 8.dp else 0.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(startBg)
+                        .border(
+                            1.5.dp,
+                            if (isCurrentUnlocked) startAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f),
+                            CircleShape
+                        ),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -725,36 +718,30 @@ internal fun SolitaireSetupScene(
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = Color.White,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
                                 ),
                                 cursorBrush = SolidColor(SolitaireGlowYellow),
                                 modifier = Modifier.weight(1f),
                                 decorationBox = { innerTextField ->
-                                    if (customSeed.isEmpty()) {
-                                        Text(
-                                            text = "留空随机 · 输入复现同局",
-                                            fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.45f)
-                                        )
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (customSeed.isEmpty()) {
+                                            Text(
+                                                text = "留空随机 · 输入复现同局",
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp,
+                                                color = Color.White.copy(alpha = 0.45f)
+                                            )
+                                        }
+                                        innerTextField()
                                     }
-                                    innerTextField()
                                 }
                             )
-                            if (customSeed.isNotEmpty()) {
-                                Text(
-                                    text = "清空",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.80f),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.14f))
-                                        .clickable { onCustomSeedChange("") }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
                         }
                     }
 
@@ -762,9 +749,9 @@ internal fun SolitaireSetupScene(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
+                            .solitairePressable(scaleDown = 0.96f) { showRulesSheet = false }
                             .clip(RoundedCornerShape(12.dp))
-                            .background(SolitaireGlowYellow)
-                            .clickable { showRulesSheet = false },
+                            .background(SolitaireGlowYellow),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -787,9 +774,9 @@ private fun SetupModeChip(
     accent: Color = Color.White,
     onClick: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
+            .solitairePressable(scaleDown = 0.95f, onClick = onClick)
             .clip(CircleShape)
             .background(
                 if (selected) Color.Black.copy(alpha = 0.42f)
@@ -800,10 +787,6 @@ private fun SetupModeChip(
                 color = if (selected) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f),
                 shape = CircleShape
             )
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
             .padding(horizontal = 12.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -824,20 +807,10 @@ private fun SetupCircleActionButton(
     highlighted: Boolean = false,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-        label = "setup_circle_btn"
-    )
     Box(
         modifier = Modifier
             .size(50.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .solitairePressable(scaleDown = 0.92f, onClick = onClick)
             .clip(CircleShape)
             .background(
                 if (highlighted) Color(0xFF1F2422).copy(alpha = 0.85f)
@@ -848,8 +821,7 @@ private fun SetupCircleActionButton(
                 color = if (highlighted) SolitaireGlowYellow.copy(alpha = 0.75f)
                 else Color.White.copy(alpha = 0.34f),
                 shape = CircleShape
-            )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(

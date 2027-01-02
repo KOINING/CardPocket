@@ -721,10 +721,17 @@ private fun SolitaireStageRoadmapOverlay(
     val nextIdxInList = stages.indexOf(nextStage).coerceAtLeast(0)
     val clearedIdxInList = stages.indexOf(clearedStage).coerceAtLeast(nextIdxInList)
 
+    val roadmapSkipHaptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clickable(onClick = finishOnce)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                roadmapSkipHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                finishOnce()
+            }
             .stableStatusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 22.dp)
@@ -1004,7 +1011,13 @@ private fun SolitaireStageRoadmapOverlay(
                 color = Color.White.copy(alpha = 0.76f),
                 letterSpacing = 0.6.sp,
                 modifier = Modifier
-                    .clickable(onClick = finishOnce)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        roadmapSkipHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        finishOnce()
+                    }
                     .padding(vertical = 10.dp)
             )
         }
