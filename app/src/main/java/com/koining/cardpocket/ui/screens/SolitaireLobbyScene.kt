@@ -51,6 +51,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -111,7 +113,7 @@ internal fun SolitaireLobbyScene(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 52.dp),
+                .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 38.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -228,7 +230,7 @@ internal fun SolitaireLobbyScene(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(26.dp)
+                verticalArrangement = Arrangement.spacedBy(40.dp)
             ) {
                 // Sleek floating Continue pill when an active saved run exists
                 if (hasSavedRun) {
@@ -499,6 +501,7 @@ private fun LobbyDockCircleButton(
     desc: String,
     onClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -557,6 +560,7 @@ private fun LobbySettingsSheetRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Row(
@@ -565,9 +569,11 @@ private fun LobbySettingsSheetRow(
             .background(if (pressed) Color.White.copy(alpha = 0.07f) else Color.Transparent)
             .clickable(
                 interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            )
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically

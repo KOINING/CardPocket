@@ -556,11 +556,16 @@ internal fun SolitaireTableEvalController(
                     onSetHudChips(step.stackPoints)
                     onSetHudBonus(step.stackBonus)
                     runningTotalScore = (runningTotalScore + step.stackScore).coerceAtMost(run.currentScore)
+                    fireOrb(snap.cardPositions[step.anchorCardId], EvalMetricColor.GOLD)
                     onSetHudDisplayedScore(runningTotalScore)
+                    scope.launch {
+                        mergeScoreFlash.snapTo(1f)
+                        mergeScoreFlash.animateTo(0f, tween(380))
+                    }
                     onPlaySfx(SolitaireSfx.SCORE, (pitch * 0.95f).coerceIn(1.0f, 1.35f))
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pulseMetric(EvalMetricColor.XMULT)
-                    delay(beat(540L))
+                    delay(beat(560L))
                 }
                 is EvalStep.FinalMerge -> {
                     onSetActiveCard(null, null, EvalMetricColor.CHIPS)
@@ -618,6 +623,9 @@ internal fun SolitaireTableEvalController(
                     scorePopupProgress.snapTo(0f)
                     scorePopupProgress.animateTo(1f, tween(if (currentFastHeld) 280 else if (fastMode) 640 else 1150))
                     onSetScorePopup(null)
+                    if (run.phase != SolitaireRoguelikeEngine.Phase.PLAYING) {
+                        delay(if (currentFastHeld) 180L else 450L)
+                    }
                 }
             }
         }
@@ -854,22 +862,29 @@ internal fun SolitaireReturningPerkOverlay(
 ) {
     val density = LocalDensity.current
     returningPerk?.let { perk ->
-        val pAnim = remember(returnTick) { Animatable(0f) }
+        val retX = remember(returnTick) { Animatable(returnStart.x) }
+        val retY = remember(returnTick) { Animatable(returnStart.y) }
+        val retScale = remember(returnTick) { Animatable(returnStartScale) }
+        val retRot = remember(returnTick) { Animatable(returnStartRot) }
         LaunchedEffect(returnTick) {
-            pAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = if (fastMode) 130 else 200,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                )
-            )
+            val stiff = if (fastMode) 900f else 520f
+            val posSpec = spring<Float>(dampingRatio = 0.76f, stiffness = stiff, visibilityThreshold = 0.5f)
+            val scaleSpec = spring<Float>(dampingRatio = 0.76f, stiffness = stiff, visibilityThreshold = 0.004f)
+            val rotSpec = spring<Float>(dampingRatio = 0.76f, stiffness = stiff, visibilityThreshold = 0.15f)
+            val jx = launch { retX.animateTo(returnEnd.x, posSpec) }
+            val jy = launch { retY.animateTo(returnEnd.y, posSpec) }
+            val js = launch { retScale.animateTo(1f, scaleSpec) }
+            val jr = launch { retRot.animateTo(returnEndRot, rotSpec) }
+            jx.join()
+            jy.join()
+            js.join()
+            jr.join()
             onFinished()
         }
-        val p = pAnim.value
-        val curX = returnStart.x + (returnEnd.x - returnStart.x) * p
-        val curY = returnStart.y + (returnEnd.y - returnStart.y) * p
-        val s = returnStartScale + (1f - returnStartScale) * p
-        val rot = returnStartRot + (returnEndRot - returnStartRot) * p
+        val curX = retX.value
+        val curY = retY.value
+        val s = retScale.value
+        val rot = retRot.value
         val wDp = if (returnCardSize.width > 0) with(density) { returnCardSize.width.toDp() } else 44.dp
         val hDp = if (returnCardSize.height > 0) with(density) { returnCardSize.height.toDp() } else 64.dp
         SolitairePerkArtCard(

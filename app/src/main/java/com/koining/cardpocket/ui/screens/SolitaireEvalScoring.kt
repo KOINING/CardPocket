@@ -321,17 +321,15 @@ internal fun buildEvalSteps(
                 )
             }
             is SolitaireRoguelikeEngine.ScoreTraceEvent.StackFinish -> {
-                if (multiStack) {
-                    add(
-                        EvalStep.StackFinish(
-                            anchorCardId = ev.anchorCardId,
-                            stackPoints = ev.stackPoints,
-                            stackBonus = ev.stackBonus,
-                            stackScore = ev.stackScore,
-                            label = "+${SolitaireRoguelikeEngine.formatScore(ev.stackScore)}"
-                        )
+                add(
+                    EvalStep.StackFinish(
+                        anchorCardId = ev.anchorCardId,
+                        stackPoints = ev.stackPoints,
+                        stackBonus = ev.stackBonus,
+                        stackScore = ev.stackScore,
+                        label = "+${SolitaireRoguelikeEngine.formatScore(ev.stackScore)}"
                     )
-                }
+                )
             }
         }
     }

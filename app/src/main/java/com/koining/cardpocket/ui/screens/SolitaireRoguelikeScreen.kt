@@ -1932,8 +1932,11 @@ internal fun SolitaireRoguelikeScreen(
 
             // Full-screen Perk showcase overlay (rendered inside root Box so WindowInsets match edge-to-edge)
             var lastShownPerk by remember { mutableStateOf<SolitaireRoguelikeEngine.PerkId?>(null) }
+            var lastInspectedFromShop by remember { mutableStateOf(false) }
             if (inspectedPerk != null) {
                 lastShownPerk = inspectedPerk
+                lastInspectedFromShop = inspectedShopOfferId != null &&
+                    run.shopOffers.any { it.id == inspectedShopOfferId }
             }
             AnimatedVisibility(
                 visible = inspectedPerk != null,
@@ -1988,7 +1991,7 @@ internal fun SolitaireRoguelikeScreen(
                     inspectedShopOfferId = null
                 }
                 val swipePool = when {
-                    activeShopOffer != null -> emptyList()
+                    activeShopOffer != null || lastInspectedFromShop -> emptyList()
                     inspectedPerkCanSell && run.allPerks.size > 1 -> run.allPerks
                     !inspectedPerkCanSell -> if (inspectedPerkPool.isNotEmpty()) inspectedPerkPool else SolitaireRoguelikeEngine.PerkId.entries
                     else -> emptyList()
@@ -3437,7 +3440,6 @@ internal fun SolitaireRoguelikeScreen(
             ) {
                 if (route == SolitaireRoute.TABLE) {
                     val activeChallenges = run.activeChallenges
-                    val blessings = run.crownBlessings
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3477,33 +3479,131 @@ internal fun SolitaireRoguelikeScreen(
                                 )
                             }
                         }
-                        if (blessings.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(2.dp))
+                    }
+                }
+                if (route == SolitaireRoute.TABLE) {
+                    val rankChips = run.rankBonusChips.filterValues { it > 0 }
+                    val rankMults = run.rankMultBonuses.filterValues { it > 0.001 }
+                    val enhancedRanks = (rankChips.keys + rankMults.keys).sorted()
+                    val activeGrowths = run.perkGrowthMults.entries
+                        .filter { it.key in run.allPerks && it.value > 1.001 }
+                    val activePowers = run.powerCards
+                    val deckCards = run.masterDeck.ifEmpty { run.tableau.flatten() + run.stock + run.waste + run.holdCards }
+                    val totemCounts = deckCards
+                        .mapNotNull { it.totem }
+                        .groupingBy { it }
+                        .eachCount()
+                    val coatingCounts = deckCards
+                        .mapNotNull { it.coating }
+                        .groupingBy { it }
+                        .eachCount()
+                    val wildCount = deckCards.count { it.wild }
+                    val blessings = run.crownBlessings
+                    val hasAnyEnhancement = blessings.isNotEmpty() ||
+                        enhancedRanks.isNotEmpty() ||
+                        activeGrowths.isNotEmpty() ||
+                        activePowers.isNotEmpty() ||
+                        totemCounts.isNotEmpty() ||
+                        coatingCounts.isNotEmpty() ||
+                        wildCount > 0
+                    if (hasAnyEnhancement) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             Text(
-                                text = "本局王冠祝福（${blessings.size}）",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFFDE047)
+                                text = "当前生效强化",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SolitaireGlowYellow
                             )
-                            blessings.forEach { bl ->
+                            if (blessings.isNotEmpty()) {
+                                blessings.forEach { bl ->
+                                    Text(
+                                        text = "• 王冠祝福「${bl.title}」：${bl.desc}",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFFFDE047),
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                            }
+                            if (enhancedRanks.isNotEmpty()) {
+                                val summary = enhancedRanks.joinToString("  ·  ") { r ->
+                                    val lbl = when (r) {
+                                        1 -> "A"
+                                        11 -> "J"
+                                        12 -> "Q"
+                                        13 -> "K"
+                                        else -> r.toString()
+                                    }
+                                    val parts = buildList {
+                                        rankChips[r]?.let { add("+$it 分") }
+                                        rankMults[r]?.let { add("+${SolitaireRoguelikeEngine.formatMult(it)}x") }
+                                    }
+                                    "$lbl ${parts.joinToString("/")}"
+                                }
                                 Text(
-                                    text = "• ${bl.title}：${bl.desc}",
+                                    text = "• 点数强化：$summary",
                                     fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.88f),
+                                    color = Color.White.copy(alpha = 0.90f),
                                     lineHeight = 18.sp
                                 )
+                            }
+                            if (totemCounts.isNotEmpty() || coatingCounts.isNotEmpty() || wildCount > 0) {
+                                val cardTags = buildList {
+                                    totemCounts.forEach { (totem, count) -> add("${totem.title}×$count") }
+                                    coatingCounts.forEach { (coating, count) -> add("${coating.title}×$count") }
+                                    if (wildCount > 0) add("百搭×$wildCount")
+                                }
+                                Text(
+                                    text = "• 牌库附着：${cardTags.joinToString("  ·  ")}",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    lineHeight = 18.sp
+                                )
+                            }
+                            if (activeGrowths.isNotEmpty()) {
+                                val growthText = activeGrowths.joinToString("  ·  ") { (perk, mult) ->
+                                    "${perk.title} ×${SolitaireRoguelikeEngine.formatMult(mult)}"
+                                }
+                                Text(
+                                    text = "• 成长倍率：$growthText",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    lineHeight = 18.sp
+                                )
+                            }
+                            if (activePowers.isNotEmpty()) {
+                                activePowers.forEach { power ->
+                                    Text(
+                                        text = "• 破规「${power.title}」：${power.desc}",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF93C5FD),
+                                        lineHeight = 18.sp
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                val ruleSections = buildList {
-                    add("核心玩法与胜负" to "用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店购置技能卡、点数强化卡、道具或 3 选 1 盲盒卡包（也可跳过非国王关直接领 +4~6 金币），每 3 关迎战国王并在击败后领取「王冠祝福 3 选 1」；通过第 12 关可选择「荣誉结算」或继续「无尽模式」冲榜，次数耗尽未达标则结束并累计「皇家经验（XP）」。")
-                    add("底分与算分公式" to "逐叠独立结算：总分 = Σ (单叠基础分 × 单叠奖励倍率)（无合法牌链时为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（点数锻造与商店点数强化卡可永久叠加同点数底分或倍率）。\n• 叠牌高度倍率（5 档越线累加）：起手 1x，单列每越过牌桌右侧虚线（4 / 6 / 8 / 10 / 12 张）依次往该列倍率累加 +1.2x / +1.5x / +2x / +4x / +8x（满 12 张累计 17.7x）。\n• 完整接龙与全盘完美：单叠 ≥ 13 张触发「完整接龙（该列倍率 ×1.5）」；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 ×1.25 与 +3 金币）」。\n• 成长连乘与复触：点数成长卡每次触发都会永久提升自身倍率，并在该叠结算时按当前倍率连乘 1 次，是后期爆分核心。\n• 图腾效果：金边 +10 底分/+1 金币，铁盾 +20 底分，玻璃倍率 ×1.35，回响额外复触 1 次；魔术 30% 产道具，复制在链尾复制同点数入牌库，幸运 35% +3 金币并永久强化同点数 +4 底分。")
-                    add("核心术语速览" to "• 持久牌库与焚毁删牌：图腾、改点、变色、百搭与复制进牌库的牌均会跨关永久保留；「焚毁删牌」可将无用牌永久移出整局牌库。\n• 虚拟牌（「虚」）：青蓝幽灵边框的本关临时实体牌，可正常叠牌计分或弃置，过关后自动消散，不污染永久牌库。\n• 清叠留散：回合结算后，已计分的有效牌叠清入废牌堆（下方暗牌自动翻开，空列补发 1 张新牌），未成叠的散牌留在桌上继续衔接。\n• 破规技能卡：规则类技能卡不占用 5 个核心技能槽，购买后收口在牌桌右上角关卡徽章的 ✦N 标识中。\n• 国王多规则叠加：第 9 关起国王关同时叠加 2 条规则，无尽 21 关起最多叠加 3 条。\n• 改牌卡堆（Switchers）：牌桌右下 3 叠改牌卡（升一点 / 变色 / 降一点）优先消耗免费次数，用完后可在牌桌直接扣金币递增使用，拖拽至任意明牌即可生效。\n• 暂存槽（HOLD）与弃置格（DROP）：牌桌第二行用于暂存顶牌与弃置卡手牌并翻开暗牌；默认不开启暂存槽，可通过特定初始牌组、技能卡或王冠祝福解锁并扩容（最多 3 格）。")
-                    if (route == SolitaireRoute.LOBBY) {
-                        add("经典接龙模式" to "大厅提供独立「经典接龙」入口：标准 7 列 + 4 花色基础堆（A→K 升序），支持抽 1 / 抽 3、提示、撤销与自动收牌，并记录专属胜场与成就。")
+                val ruleSections = if (route == SolitaireRoute.TABLE) {
+                    listOf(
+                        "算分速查" to "• 总分 = Σ (单叠底分 × 单叠倍率) · A=15、J/Q/K=12、2~10=点数+2\n• 高度倍率：4/6/8/10/12 张累加 +1.2x/+1.5x/+2x/+4x/+8x（满 12 张 17.7x）\n• 额外奖励：≥13 张该列 ×1.5；全盘完美（≥8 张且无暗牌散牌）总分 ×1.25、+3 金"
+                    )
+                } else {
+                    buildList {
+                        add("核心玩法与胜负" to "用有限的结算次数把牌叠成「红黑交替、点数降序」的长链冲破目标分！过关进商店购置技能卡、点数强化卡、道具或 3 选 1 盲盒卡包（也可跳过非国王关直接领 +4~6 金币），每 3 关迎战国王并在击败后领取「王冠祝福 3 选 1」；通过第 12 关可选择「荣誉结算」或继续「无尽模式」冲榜，次数耗尽未达标则结束并累计「皇家经验（XP）」。")
+                        add("底分与算分公式" to "逐叠独立结算：总分 = Σ (单叠基础分 × 单叠奖励倍率)（无合法牌链时为 0）。\n• 单牌底分：A = 15，J/Q/K = 12，2~10 = 点数 + 2（点数锻造与商店点数强化卡可永久叠加同点数底分或倍率）。\n• 叠牌高度倍率（5 档越线累加）：起手 1x，单列每越过牌桌右侧虚线（4 / 6 / 8 / 10 / 12 张）依次往该列倍率累加 +1.2x / +1.5x / +2x / +4x / +8x（满 12 张累计 17.7x）。\n• 完整接龙与全盘完美：单叠 ≥ 13 张触发「完整接龙（该列倍率 ×1.5）」；结算时至少 8 张计分牌且全桌无任何暗牌和散牌触发「全盘完美（本次全桌总分 ×1.25 与 +3 金币）」。\n• 成长连乘与复触：点数成长卡每次触发都会永久提升自身倍率，并在该叠结算时按当前倍率连乘 1 次，是后期爆分核心。\n• 图腾效果：金边 +10 底分/+1 金币，铁盾 +20 底分，玻璃倍率 ×1.35，回响额外复触 1 次；魔术 30% 产道具，复制在链尾复制同点数入牌库，幸运 35% +3 金币并永久强化同点数 +4 底分。")
+                        add("核心术语速览" to "• 持久牌库与焚毁删牌：图腾、改点、变色、百搭与复制进牌库的牌均会跨关永久保留；「焚毁删牌」可将无用牌永久移出整局牌库。\n• 虚拟牌（「虚」）：青蓝幽灵边框的本关临时实体牌，可正常叠牌计分或弃置，过关后自动消散，不污染永久牌库。\n• 清叠留散：回合结算后，已计分的有效牌叠清入废牌堆（下方暗牌自动翻开，空列补发 1 张新牌），未成叠的散牌留在桌上继续衔接。\n• 破规技能卡：规则类技能卡不占用 5 个核心技能槽，购买后收口在牌桌右上角关卡徽章的 ✦N 标识中。\n• 国王多规则叠加：第 9 关起国王关同时叠加 2 条规则，无尽 21 关起最多叠加 3 条。\n• 改牌卡堆（Switchers）：牌桌右下 3 叠改牌卡（升一点 / 变色 / 降一点）优先消耗免费次数，用完后可在牌桌直接扣金币递增使用，拖拽至任意明牌即可生效。\n• 暂存槽（HOLD）与弃置格（DROP）：牌桌第二行用于暂存顶牌与弃置卡手牌并翻开暗牌；默认不开启暂存槽，可通过特定初始牌组、技能卡或王冠祝福解锁并扩容（最多 3 格）。")
+                        if (route == SolitaireRoute.LOBBY) {
+                            add("经典接龙模式" to "大厅提供独立「经典接龙」入口：标准 7 列 + 4 花色基础堆（A→K 升序），支持抽 1 / 抽 3、提示、撤销与自动收牌，并记录专属胜场与成就。")
+                        }
+                        add("牌桌与操作指南" to "中央 6 列支持单击智能走牌、点击选中落位以及整叠拖拽移牌（空列放 K）；拖移时合法列实时高亮，非法操作与锁定列提供抖动反馈。底栏提供金币余额、菜单设置、规则信息与右下 ▶ 结算按钮（预览 0 分时变为「弃牌重整」，耗 1 次出牌重洗牌桌）。")
                     }
-                    add("牌桌与操作指南" to "中央 6 列支持单击智能走牌、点击选中落位以及整叠拖拽移牌（空列放 K）；拖移时合法列实时高亮，非法操作与锁定列提供抖动反馈。底栏提供金币余额、菜单设置、规则信息与右下 ▶ 结算按钮（预览 0 分时变为「弃牌重整」，耗 1 次出牌重洗牌桌）。")
                 }
                 ruleSections.forEach { (heading, body) ->
                     Column(

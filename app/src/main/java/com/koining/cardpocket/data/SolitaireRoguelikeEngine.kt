@@ -916,8 +916,14 @@ object SolitaireRoguelikeEngine {
 
     private fun areChallengesCompatible(existing: List<KingChallenge>, candidate: KingChallenge): Boolean {
         if (candidate in existing) return false
-        if (candidate == KingChallenge.RED_TYRANT && KingChallenge.BLACK_TYRANT in existing) return false
-        if (candidate == KingChallenge.BLACK_TYRANT && KingChallenge.RED_TYRANT in existing) return false
+        val combined = existing + candidate
+        if (KingChallenge.RED_TYRANT in combined && KingChallenge.BLACK_TYRANT in combined) return false
+        // Ascending stages require Aces on empty columns; banning all Aces would permanently lock empty slots.
+        if (KingChallenge.BAN_ACES in combined && KingChallenge.ASCENDING_ORDER in combined) return false
+        // Avoid double rank-removal stacked with harsh chain-length or hand-reduction taxes.
+        if (KingChallenge.NO_TENS in combined && KingChallenge.BAN_ACES in combined &&
+            (KingChallenge.SHORT_CHAIN_TAX in combined || KingChallenge.MISER_TAX in combined)
+        ) return false
         return true
     }
 
@@ -1432,7 +1438,7 @@ object SolitaireRoguelikeEngine {
 
     fun dropCard(state: RunState, selection: Selection?): RunState? {
         if (!canDropCard(state, selection)) return null
-        val sel = selection!!
+        val sel = selection ?: return null
         return if (sel.fromWaste) {
             val wIdx = resolveWasteIndex(state, sel) ?: return null
             val card = state.waste[wIdx]
@@ -2356,8 +2362,9 @@ object SolitaireRoguelikeEngine {
                 }
             }
             val comboGrowerCopies = countOf(PerkId.COMBO_GROWER)
-            if (comboGrowerCopies > 0 && chain.size >= 4) {
-                val spec = growthPerkSpec(PerkId.COMBO_GROWER)!!
+            val comboSpec = growthPerkSpec(PerkId.COMBO_GROWER)
+            if (comboGrowerCopies > 0 && chain.size >= 4 && comboSpec != null) {
+                val spec = comboSpec
                 val cur = simGrowth[PerkId.COMBO_GROWER] ?: spec.first
                 val nextVal = cur + spec.second
                 repeat(comboGrowerCopies) { copyIdx ->
@@ -2369,11 +2376,11 @@ object SolitaireRoguelikeEngine {
                 triggered.add(PerkId.COMBO_GROWER)
             }
             if (countOf(PerkId.BOSS_SLAYER) > 0) {
-                val cur = simGrowth[PerkId.BOSS_SLAYER] ?: growthPerkSpec(PerkId.BOSS_SLAYER)!!.first
+                val cur = simGrowth[PerkId.BOSS_SLAYER] ?: growthPerkSpec(PerkId.BOSS_SLAYER)?.first ?: 1.0
                 multStackBonus(PerkId.BOSS_SLAYER, cur)
             }
             if (countOf(PerkId.STAGE_GROWER) > 0) {
-                val cur = simGrowth[PerkId.STAGE_GROWER] ?: growthPerkSpec(PerkId.STAGE_GROWER)!!.first
+                val cur = simGrowth[PerkId.STAGE_GROWER] ?: growthPerkSpec(PerkId.STAGE_GROWER)?.first ?: 1.0
                 multStackBonus(PerkId.STAGE_GROWER, cur)
             }
 
@@ -2563,12 +2570,14 @@ object SolitaireRoguelikeEngine {
             val crownStipendCoins = state.crownBlessings.count { it == CrownBlessing.ROYAL_STIPEND } * 4
             val bossBounty = if (state.activeChallenges.isNotEmpty()) activePerksNow.count { it == PerkId.BOSS_BOUNTY } * 10 else 0
             if (state.activeChallenges.isNotEmpty() && PerkId.BOSS_SLAYER in activePerksNow) {
-                val spec = growthPerkSpec(PerkId.BOSS_SLAYER)!!
-                nextGrowthMults[PerkId.BOSS_SLAYER] = (nextGrowthMults[PerkId.BOSS_SLAYER] ?: spec.first) + spec.second
+                growthPerkSpec(PerkId.BOSS_SLAYER)?.let { spec ->
+                    nextGrowthMults[PerkId.BOSS_SLAYER] = (nextGrowthMults[PerkId.BOSS_SLAYER] ?: spec.first) + spec.second
+                }
             }
             if (PerkId.STAGE_GROWER in activePerksNow) {
-                val spec = growthPerkSpec(PerkId.STAGE_GROWER)!!
-                nextGrowthMults[PerkId.STAGE_GROWER] = (nextGrowthMults[PerkId.STAGE_GROWER] ?: spec.first) + spec.second
+                growthPerkSpec(PerkId.STAGE_GROWER)?.let { spec ->
+                    nextGrowthMults[PerkId.STAGE_GROWER] = (nextGrowthMults[PerkId.STAGE_GROWER] ?: spec.first) + spec.second
+                }
             }
             val baseClearCoins = 4
             val bossClearCoins = (if (state.activeChallenges.isNotEmpty()) 6 else 0) + bossBounty

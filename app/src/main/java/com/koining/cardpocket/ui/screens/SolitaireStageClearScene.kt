@@ -7,6 +7,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -51,6 +55,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -438,21 +443,47 @@ internal fun SolitaireStageClearScene(
                             fontFamily = FontFamily.Monospace
                         )
                     }
+                    val haptic = LocalHapticFeedback.current
+                    val honorInteraction = remember { MutableInteractionSource() }
+                    val honorPressed by honorInteraction.collectIsPressedAsState()
+                    val honorScale by animateFloatAsState(
+                        targetValue = if (honorPressed) 0.95f else 1f,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                        label = "clear_honor_press"
+                    )
+                    val endlessInteraction = remember { MutableInteractionSource() }
+                    val endlessPressed by endlessInteraction.collectIsPressedAsState()
+                    val endlessScale by animateFloatAsState(
+                        targetValue = if (endlessPressed) 0.95f else 1f,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                        label = "clear_endless_press"
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .graphicsLayer {
+                                    scaleX = honorScale
+                                    scaleY = honorScale
+                                }
                                 .shadow(6.dp, CircleShape)
                                 .clip(CircleShape)
                                 .background(Color(0xFF1F2422))
                                 .border(1.4.dp, Color.White.copy(alpha = 0.55f), CircleShape)
-                                .clickable(onClick = onFinishHonor)
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
+                                .clickable(
+                                    interactionSource = honorInteraction,
+                                    indication = null
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onFinishHonor()
+                                }
+                                .padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
                                 text = "荣誉结算",
@@ -460,10 +491,21 @@ internal fun SolitaireStageClearScene(
                                 fontWeight = FontWeight.Black,
                                 color = Color.White
                             )
+                            Text(
+                                text = "结算 XP 并记录通关",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1
+                            )
                         }
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .graphicsLayer {
+                                    scaleX = endlessScale
+                                    scaleY = endlessScale
+                                }
                                 .shadow(8.dp, CircleShape)
                                 .clip(CircleShape)
                                 .background(
@@ -472,15 +514,29 @@ internal fun SolitaireStageClearScene(
                                     )
                                 )
                                 .border(1.6.dp, SolitaireGlowYellow, CircleShape)
-                                .clickable(onClick = onContinueEndless)
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
+                                .clickable(
+                                    interactionSource = endlessInteraction,
+                                    indication = null
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onContinueEndless()
+                                }
+                                .padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
                                 text = "继续无尽模式",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Black,
                                 color = SolitaireGlowYellow
+                            )
+                            Text(
+                                text = "保留构筑继续冲层",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SolitaireGlowYellow.copy(alpha = 0.78f),
+                                maxLines = 1
                             )
                         }
                     }
@@ -510,9 +566,21 @@ internal fun SolitaireStageClearScene(
                             fontFamily = FontFamily.Monospace
                         )
                     }
+                    val claimHaptic = LocalHapticFeedback.current
+                    val claimInteraction = remember { MutableInteractionSource() }
+                    val claimPressed by claimInteraction.collectIsPressedAsState()
+                    val claimScale by animateFloatAsState(
+                        targetValue = if (claimPressed && !isClaiming) 0.94f else 1f,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                        label = "clear_claim_press"
+                    )
                     Row(
                         modifier = Modifier
                             .align(Alignment.Center)
+                            .graphicsLayer {
+                                scaleX = claimScale
+                                scaleY = claimScale
+                            }
                             .shadow(8.dp, CircleShape)
                             .clip(CircleShape)
                             .background(
@@ -521,7 +589,14 @@ internal fun SolitaireStageClearScene(
                                 )
                             )
                             .border(1.6.dp, SolitaireGlowYellow, CircleShape)
-                            .clickable(enabled = !isClaiming) { triggerClaim() }
+                            .clickable(
+                                enabled = !isClaiming,
+                                interactionSource = claimInteraction,
+                                indication = null
+                            ) {
+                                claimHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                triggerClaim()
+                            }
                             .padding(horizontal = 28.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -603,9 +678,13 @@ private fun SolitaireStageRoadmapOverlay(
     reduceMotion: Boolean,
     onFinish: () -> Unit
 ) {
-    val startStage = (clearedStage - 1).coerceAtLeast(1)
-    val stages = remember(clearedStage) { (startStage + 4 downTo startStage).toList() }
+    val haptic = LocalHapticFeedback.current
     val nextStage = clearedStage + 1
+    // Keep nextStage at index 2 and clearedStage at index 3 so the ladder scrolls
+    // downward by 1 row height (-rowHeight -> 0) and lands nextStage in the center slot.
+    val stages = remember(clearedStage) {
+        (nextStage + 2 downTo (nextStage - 3).coerceAtLeast(1)).toList()
+    }
     val climbProgress = remember(clearedStage) { Animatable(if (reduceMotion) 1f else 0f) }
     var finished by remember(clearedStage) { mutableStateOf(false) }
     val finishOnce: () -> Unit = {
@@ -618,21 +697,30 @@ private fun SolitaireStageRoadmapOverlay(
     LaunchedEffect(clearedStage, reduceMotion) {
         if (reduceMotion) {
             climbProgress.snapTo(1f)
-            delay(650L)
+            delay(480L)
         } else {
             climbProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = if (fastMode) 360 else 720,
+                    durationMillis = if (fastMode) 320 else 600,
                     easing = FastOutSlowInEasing
                 )
             )
-            delay(if (fastMode) 340L else 560L)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            delay(if (fastMode) 220L else 360L)
         }
         finishOnce()
     }
 
     val titlePink = Color(0xFFF472B6)
+    val nextIsBoss = nextStage % 3 == 0
+    val centerAccent = if (nextIsBoss) SolitaireGlowYellow else titlePink
+    val rowHeight = 76.dp
+    val visibleRows = 5
+    val viewportHeight = rowHeight * visibleRows
+    val nextIdxInList = stages.indexOf(nextStage).coerceAtLeast(0)
+    val clearedIdxInList = stages.indexOf(clearedStage).coerceAtLeast(nextIdxInList)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -658,215 +746,250 @@ private fun SolitaireStageRoadmapOverlay(
                     color = titlePink.copy(alpha = 0.90f)
                 )
                 Text(
-                    text = if (nextStage % 3 == 0) "国王挑战 · 第 $nextStage 关" else "第 $nextStage 关",
+                    text = if (nextIsBoss) "国王挑战 · 第 $nextStage 关" else "第 $nextStage 关",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Black,
-                    color = if (nextStage % 3 == 0) SolitaireGlowYellow else Color.White
+                    color = if (nextIsBoss) SolitaireGlowYellow else Color.White
                 )
             }
 
-            // Frameless vertical progression rail (solitaire(ish)-inspired open ladder, zero boxed cards)
-            val nextIdxInList = stages.indexOf(nextStage).coerceAtLeast(0)
-            val clearedIdxInList = stages.indexOf(clearedStage).coerceAtLeast(nextIdxInList)
+            // Frameless vertical rolling ladder with a fixed center highlight slot.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(viewportHeight)
                     .padding(horizontal = 4.dp)
+                    .clipToBounds()
             ) {
-                // Continuous vertical spine connecting stage nodes
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    val railX = 24.dp.toPx()
-                    val n = stages.size.coerceAtLeast(2)
-                    val topY = size.height * (0.5f / n)
-                    val botY = size.height * ((n - 0.5f) / n)
-                    val nextY = size.height * ((nextIdxInList + 0.5f) / n)
-                    val clearedY = size.height * ((clearedIdxInList + 0.5f) / n)
-                    val activeTipY = clearedY + (nextY - clearedY) * climbProgress.value
-
-                    // Full subtle future dashed track
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.18f),
-                        start = Offset(railX, topY),
-                        end = Offset(railX, botY),
-                        strokeWidth = 1.6.dp.toPx(),
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-                    )
-                    // Completed + climbing luminous track from bottom up to active stage
-                    drawLine(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                if (nextStage % 3 == 0) SolitaireGlowYellow else titlePink,
-                                Color(0xFF34D399)
-                            ),
-                            startY = activeTipY,
-                            endY = botY
-                        ),
-                        start = Offset(railX, botY),
-                        end = Offset(railX, activeTipY),
-                        strokeWidth = 2.6.dp.toPx()
-                    )
+                val p = climbProgress.value
+                // Fixed center highlight band (slot 2 of 0..4)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer {
+                            translationY = rowHeight.toPx() * 2f
+                        }
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    centerAccent.copy(alpha = 0.14f + 0.10f * p),
+                                    centerAccent.copy(alpha = 0.08f + 0.08f * p),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                ) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val lineBrush = Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                centerAccent.copy(alpha = 0.35f + 0.25f * p),
+                                Color.Transparent
+                            )
+                        )
+                        drawLine(lineBrush, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+                        drawLine(lineBrush, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+                    }
                 }
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                // Scrolling ladder (spine + rows) translates downward 1 row height (-rowHeight -> 0)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight * stages.size)
+                        .graphicsLayer {
+                            val rowPx = rowHeight.toPx()
+                            val deltaRows = (clearedIdxInList - nextIdxInList).toFloat()
+                            translationY = -deltaRows * rowPx * (1f - p)
+                        }
                 ) {
-                    stages.forEachIndexed { idx, st ->
-                        val isCleared = st <= clearedStage
-                        val isNext = st == nextStage
-                        val isBoss = st % 3 == 0
-                        val target = SolitaireRoguelikeEngine.targetScoreForStage(st)
-                        val coinCount = (2 + (if (isBoss) 2 else 0) + (st / 6)).coerceIn(1, 5)
-                        val highlight = if (isNext) climbProgress.value else 0f
-                        val accentColor = if (isBoss) SolitaireGlowYellow else titlePink
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val railX = 24.dp.toPx()
+                        val rowPx = rowHeight.toPx()
+                        val topY = rowPx * 0.5f
+                        val botY = rowPx * (stages.size - 0.5f)
+                        val nextY = rowPx * (nextIdxInList + 0.5f)
+                        val clearedY = rowPx * (clearedIdxInList + 0.5f)
+                        val activeTipY = clearedY + (nextY - clearedY) * p
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (isNext) {
-                                        Modifier.background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    Color.Transparent,
-                                                    accentColor.copy(alpha = 0.16f + 0.08f * highlight),
-                                                    accentColor.copy(alpha = 0.10f + 0.06f * highlight),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        )
-                                    } else Modifier
-                                )
-                        ) {
-                            if (isNext) {
-                                // Delicate fading top & bottom hairlines (no rigid card frame)
-                                Canvas(modifier = Modifier.matchParentSize()) {
-                                    val lineBrush = Brush.horizontalGradient(
-                                        listOf(Color.Transparent, accentColor.copy(alpha = 0.55f * highlight), Color.Transparent)
-                                    )
-                                    drawLine(lineBrush, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
-                                    drawLine(lineBrush, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-                                }
-                            } else if (idx < stages.lastIndex && stages[idx + 1] != nextStage) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .fillMaxWidth()
-                                        .padding(start = 58.dp, end = 8.dp)
-                                        .height(0.6.dp)
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                )
-                            }
+                        // Full subtle future dashed track
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.18f),
+                            start = Offset(railX, topY),
+                            end = Offset(railX, botY),
+                            strokeWidth = 1.6.dp.toPx(),
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                        )
+                        // Completed + climbing luminous track from bottom up to active stage
+                        drawLine(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    centerAccent,
+                                    Color(0xFF34D399)
+                                ),
+                                startY = activeTipY,
+                                endY = botY
+                            ),
+                            start = Offset(railX, botY),
+                            end = Offset(railX, activeTipY),
+                            strokeWidth = 2.6.dp.toPx()
+                        )
+                    }
 
-                            Row(
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        stages.forEachIndexed { idx, st ->
+                            val isCleared = st <= clearedStage
+                            val isNext = st == nextStage
+                            val isJustCleared = st == clearedStage
+                            val isBoss = st % 3 == 0
+                            val target = SolitaireRoguelikeEngine.targetScoreForStage(st)
+                            val coinCount = (2 + (if (isBoss) 2 else 0) + (st / 6)).coerceIn(1, 5)
+                            val highlight = if (isNext) p else 0f
+                            val accentColor = if (isBoss) SolitaireGlowYellow else titlePink
+
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .graphicsLayer {
-                                        if (isNext) {
-                                            val sc = 0.96f + 0.05f * highlight
-                                            scaleX = sc
-                                            scaleY = sc
-                                        } else if (isCleared) {
-                                            alpha = 0.58f
-                                        } else {
-                                            alpha = 0.72f
-                                        }
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = if (isNext) 16.dp else 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    .height(rowHeight),
+                                contentAlignment = Alignment.Center
                             ) {
-                                // Stage node centered at x = 24.dp on the vertical spine
-                                Box(
-                                    modifier = Modifier.size(40.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isNext) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            drawCircle(
-                                                color = accentColor.copy(alpha = 0.24f * highlight),
-                                                radius = size.minDimension * (0.48f + 0.14f * highlight)
-                                            )
-                                        }
-                                    }
+                                if (idx < stages.lastIndex && !isNext && stages[idx + 1] != nextStage) {
                                     Box(
                                         modifier = Modifier
-                                            .size(if (isNext) 36.dp else 26.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when {
-                                                    isCleared -> Color(0xFF065F46)
-                                                    isNext && isBoss -> Color(0xFFB45309)
-                                                    isNext -> titlePink
-                                                    isBoss -> Color(0xFF5C2610)
-                                                    else -> Color(0xFF2B1028)
+                                            .align(Alignment.BottomEnd)
+                                            .fillMaxWidth()
+                                            .padding(start = 58.dp, end = 8.dp)
+                                            .height(0.6.dp)
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            when {
+                                                isNext -> {
+                                                    val sc = 0.92f + 0.08f * p
+                                                    scaleX = sc
+                                                    scaleY = sc
+                                                    alpha = 0.78f + 0.22f * p
                                                 }
-                                            )
-                                            .border(
-                                                width = if (isNext) 1.8.dp else 1.dp,
-                                                color = when {
-                                                    isNext -> Color.White
-                                                    isCleared -> Color(0xFF6EE7B7).copy(alpha = 0.70f)
-                                                    isBoss -> SolitaireGlowYellow.copy(alpha = 0.65f)
-                                                    else -> Color.White.copy(alpha = 0.28f)
-                                                },
-                                                shape = CircleShape
-                                            ),
+                                                isJustCleared -> {
+                                                    val sc = 1.0f - 0.06f * p
+                                                    scaleX = sc
+                                                    scaleY = sc
+                                                    alpha = 0.92f - 0.34f * p
+                                                }
+                                                isCleared -> {
+                                                    alpha = 0.56f
+                                                }
+                                                else -> {
+                                                    alpha = 0.72f
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    // Stage node centered at x = 24.dp on the vertical spine
+                                    Box(
+                                        modifier = Modifier.size(40.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isCleared) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = "已通关",
-                                                tint = Color(0xFFA7F3D0),
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        } else {
-                                            Text(
-                                                text = "$st",
-                                                fontSize = if (isNext) 15.sp else 11.5.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = if (isNext || isBoss) Color.White else Color.White.copy(alpha = 0.80f),
-                                                fontFamily = FontFamily.Monospace
-                                            )
+                                        if (isNext) {
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                drawCircle(
+                                                    color = accentColor.copy(alpha = 0.24f * highlight),
+                                                    radius = size.minDimension * (0.46f + 0.16f * highlight)
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (isNext) 36.dp else 26.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    when {
+                                                        isCleared -> Color(0xFF065F46)
+                                                        isNext && isBoss -> Color(0xFFB45309)
+                                                        isNext -> titlePink
+                                                        isBoss -> Color(0xFF5C2610)
+                                                        else -> Color(0xFF2B1028)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isNext) 1.8.dp else 1.dp,
+                                                    color = when {
+                                                        isNext -> Color.White
+                                                        isCleared -> Color(0xFF6EE7B7).copy(alpha = 0.70f)
+                                                        isBoss -> SolitaireGlowYellow.copy(alpha = 0.65f)
+                                                        else -> Color.White.copy(alpha = 0.28f)
+                                                    },
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isCleared) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "已通关",
+                                                    tint = Color(0xFFA7F3D0),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = "$st",
+                                                    fontSize = if (isNext) 15.sp else 11.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = if (isNext || isBoss) Color.White else Color.White.copy(alpha = 0.80f),
+                                                    fontFamily = FontFamily.Monospace
+                                                )
+                                            }
                                         }
                                     }
-                                }
 
-                                // Target score & subtle inline status
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isNext && isBoss -> "◆ 国王关 · 即将开始"
-                                            isNext -> "◆ 即将开始"
-                                            isBoss -> "国王挑战"
-                                            isCleared -> "已达成"
-                                            else -> "目标分数"
-                                        },
-                                        fontSize = if (isNext) 11.sp else 10.sp,
-                                        fontWeight = if (isNext) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        color = when {
-                                            isNext -> accentColor
-                                            isCleared -> Color(0xFF6EE7B7)
-                                            isBoss -> SolitaireGlowYellow.copy(alpha = 0.80f)
-                                            else -> titlePink.copy(alpha = 0.72f)
-                                        },
-                                        letterSpacing = 0.4.sp
-                                    )
-                                    Text(
-                                        text = SolitaireRoguelikeEngine.formatScore(target),
-                                        fontSize = if (isNext) 26.sp else 18.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (isNext) Color.White else Color.White.copy(alpha = 0.86f),
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                }
+                                    // Target score & subtle inline status
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                isNext && isBoss -> "◆ 国王关 · 即将开始"
+                                                isNext -> "◆ 即将开始"
+                                                isBoss -> "国王挑战"
+                                                isCleared -> "已达成"
+                                                else -> "目标分数"
+                                            },
+                                            fontSize = if (isNext) 11.sp else 10.sp,
+                                            fontWeight = if (isNext) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = when {
+                                                isNext -> accentColor
+                                                isCleared -> Color(0xFF6EE7B7)
+                                                isBoss -> SolitaireGlowYellow.copy(alpha = 0.80f)
+                                                else -> titlePink.copy(alpha = 0.72f)
+                                            },
+                                            letterSpacing = 0.4.sp
+                                        )
+                                        Text(
+                                            text = SolitaireRoguelikeEngine.formatScore(target),
+                                            fontSize = if (isNext) 26.sp else 18.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (isNext) Color.White else Color.White.copy(alpha = 0.86f),
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
 
-                                GoldCoinStrip(count = coinCount)
+                                    GoldCoinStrip(count = coinCount)
+                                }
                             }
                         }
                     }

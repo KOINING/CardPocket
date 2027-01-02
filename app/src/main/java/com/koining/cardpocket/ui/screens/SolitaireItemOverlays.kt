@@ -680,21 +680,21 @@ internal fun ConsumableItemOverlayFace(
     val accent = powerItemAccent(item)
     val glyph = powerItemGlyph(item)
     val isSwitcher = item in SolitaireRoguelikeEngine.SWITCHER_TYPES
-    val cardShape = RoundedCornerShape(7.dp)
+    val cardShape = RoundedCornerShape(6.dp)
     Box(
         modifier = modifier
             .shadow(elevationDp, cardShape)
             .clip(cardShape)
             .background(Color.White)
             .border(
-                width = if (hasTargetHit) 2.2.dp else 1.dp,
-                color = if (hasTargetHit) SolitaireGlowYellow else if (isSwitcher) Color.Black.copy(alpha = 0.12f) else accent.copy(alpha = 0.65f),
+                width = if (hasTargetHit) 2.2.dp else 0.7.dp,
+                color = if (hasTargetHit) SolitaireGlowYellow else Color.Black.copy(alpha = 0.08f),
                 shape = cardShape
             ),
         contentAlignment = Alignment.Center
     ) {
         if (isSwitcher) {
-            Canvas(modifier = Modifier.size(22.dp, 28.dp)) {
+            Canvas(modifier = Modifier.size(24.dp, 32.dp)) {
                 val w = size.width
                 val h = size.height
                 val red = Color(0xFFEF3455)
@@ -702,32 +702,32 @@ internal fun ConsumableItemOverlayFace(
                 when (item) {
                     SolitaireRoguelikeEngine.PowerItemType.RANK_UP -> {
                         val top = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.12f, h * 0.44f); lineTo(w * 0.50f, h * 0.10f); lineTo(w * 0.88f, h * 0.44f)
-                            lineTo(w * 0.88f, h * 0.58f); lineTo(w * 0.50f, h * 0.25f); lineTo(w * 0.12f, h * 0.58f); close()
+                            moveTo(w * 0.10f, h * 0.44f); lineTo(w * 0.50f, h * 0.08f); lineTo(w * 0.90f, h * 0.44f)
+                            lineTo(w * 0.90f, h * 0.60f); lineTo(w * 0.50f, h * 0.25f); lineTo(w * 0.10f, h * 0.60f); close()
                         }
                         val bot = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.12f, h * 0.72f); lineTo(w * 0.50f, h * 0.38f); lineTo(w * 0.88f, h * 0.72f)
-                            lineTo(w * 0.88f, h * 0.86f); lineTo(w * 0.50f, h * 0.53f); lineTo(w * 0.12f, h * 0.86f); close()
+                            moveTo(w * 0.10f, h * 0.72f); lineTo(w * 0.50f, h * 0.36f); lineTo(w * 0.90f, h * 0.72f)
+                            lineTo(w * 0.90f, h * 0.88f); lineTo(w * 0.50f, h * 0.53f); lineTo(w * 0.10f, h * 0.88f); close()
                         }
                         drawPath(top, red); drawPath(bot, ink)
                     }
                     SolitaireRoguelikeEngine.PowerItemType.COLOR_FLIP -> {
                         val redHalf = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.16f, h * 0.12f); lineTo(w * 0.84f, h * 0.12f); lineTo(w * 0.16f, h * 0.62f); close()
+                            moveTo(w * 0.14f, h * 0.10f); lineTo(w * 0.86f, h * 0.10f); lineTo(w * 0.14f, h * 0.62f); close()
                         }
                         val blackHalf = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.84f, h * 0.38f); lineTo(w * 0.84f, h * 0.88f); lineTo(w * 0.16f, h * 0.88f); close()
+                            moveTo(w * 0.86f, h * 0.38f); lineTo(w * 0.86f, h * 0.90f); lineTo(w * 0.14f, h * 0.90f); close()
                         }
                         drawPath(redHalf, red); drawPath(blackHalf, ink)
                     }
                     SolitaireRoguelikeEngine.PowerItemType.RANK_DOWN -> {
                         val top = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.12f, h * 0.28f); lineTo(w * 0.50f, h * 0.62f); lineTo(w * 0.88f, h * 0.28f)
-                            lineTo(w * 0.88f, h * 0.14f); lineTo(w * 0.50f, h * 0.47f); lineTo(w * 0.12f, h * 0.14f); close()
+                            moveTo(w * 0.10f, h * 0.28f); lineTo(w * 0.50f, h * 0.64f); lineTo(w * 0.90f, h * 0.28f)
+                            lineTo(w * 0.90f, h * 0.12f); lineTo(w * 0.50f, h * 0.47f); lineTo(w * 0.10f, h * 0.12f); close()
                         }
                         val bot = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(w * 0.12f, h * 0.56f); lineTo(w * 0.50f, h * 0.90f); lineTo(w * 0.88f, h * 0.56f)
-                            lineTo(w * 0.88f, h * 0.42f); lineTo(w * 0.50f, h * 0.75f); lineTo(w * 0.12f, h * 0.42f); close()
+                            moveTo(w * 0.10f, h * 0.56f); lineTo(w * 0.50f, h * 0.92f); lineTo(w * 0.90f, h * 0.56f)
+                            lineTo(w * 0.90f, h * 0.40f); lineTo(w * 0.50f, h * 0.75f); lineTo(w * 0.10f, h * 0.40f); close()
                         }
                         drawPath(top, ink); drawPath(bot, red)
                     }
@@ -762,19 +762,19 @@ internal fun ConsumableItemDragOverlay(
 ) {
     val density = LocalDensity.current
     val halfW = with(density) { 19.dp.toPx() }
-    val halfH = with(density) { 24.dp.toPx() }
+    val halfH = with(density) { 25.dp.toPx() }
 
-    // Match Tableau / Waste card pickup spring scale & dynamic horizontal drag tilt
+    // Match perk & tableau card drag scale/tilt feel and exact 38×50.dp docked geometry
     val dragScale = remember { Animatable(1f) }
     LaunchedEffect(draggingItem, hasTargetHit, reduceMotion) {
         if (draggingItem == null) {
             dragScale.snapTo(1f)
         } else {
-            val targetScale = if (hasTargetHit) 1.14f else 1.08f
+            val targetScale = if (hasTargetHit) 1.12f else 1.18f
             if (reduceMotion) {
                 dragScale.snapTo(targetScale)
             } else {
-                dragScale.animateTo(targetScale, spring(dampingRatio = 0.65f, stiffness = 700f))
+                dragScale.animateTo(targetScale, spring(dampingRatio = 0.62f, stiffness = 420f))
             }
         }
     }
@@ -789,7 +789,7 @@ internal fun ConsumableItemDragOverlay(
             elevationDp = 10.dp,
             modifier = Modifier
                 .zIndex(52f)
-                .size(width = 38.dp, height = 48.dp)
+                .size(width = 38.dp, height = 50.dp)
                 .graphicsLayer {
                     translationX = localPos.x - halfW
                     translationY = localPos.y - halfH
@@ -805,7 +805,7 @@ internal fun ConsumableItemDragOverlay(
     if (returningItem != null) {
         val retX = remember(returningTick) { Animatable(returningStart.x) }
         val retY = remember(returningTick) { Animatable(returningStart.y) }
-        val retScale = remember(returningTick) { Animatable(if (reduceMotion) 1f else 1.08f) }
+        val retScale = remember(returningTick) { Animatable(if (reduceMotion) 1f else 1.18f) }
         val retRot = remember(returningTick) { Animatable(if (reduceMotion) 0f else returningStartRot) }
         LaunchedEffect(returningTick) {
             if (reduceMotion) {
@@ -827,14 +827,14 @@ internal fun ConsumableItemDragOverlay(
             onReturnFinished()
         }
         val localPos = Offset(retX.value, retY.value) - tableOriginInRoot
-        val elevFrac = ((retScale.value - 1f) / 0.08f).coerceIn(0f, 1f)
+        val elevFrac = ((retScale.value - 1f) / 0.18f).coerceIn(0f, 1f)
         ConsumableItemOverlayFace(
             item = returningItem,
             hasTargetHit = false,
             elevationDp = (2f + 8f * elevFrac).dp,
             modifier = Modifier
                 .zIndex(51f)
-                .size(width = 38.dp, height = 48.dp)
+                .size(width = 38.dp, height = 50.dp)
                 .graphicsLayer {
                     translationX = localPos.x - halfW
                     translationY = localPos.y - halfH

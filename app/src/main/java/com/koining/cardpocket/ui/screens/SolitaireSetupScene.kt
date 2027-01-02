@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -246,10 +247,19 @@ internal fun SolitaireSetupScene(
 
             // 2. Centerpiece Horizontal Big-Card Carousel + Cardless Info Area
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
             ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val pagerHeight = (maxHeight * 0.92f).coerceIn(210.dp, 316.dp)
                 HorizontalPager(
                     state = pagerState,
                     contentPadding = PaddingValues(horizontal = 82.dp),
@@ -257,7 +267,7 @@ internal fun SolitaireSetupScene(
                     beyondViewportPageCount = 2,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(312.dp)
+                        .height(pagerHeight)
                 ) { page ->
                     val entry = entries[page]
                     val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
@@ -297,6 +307,8 @@ internal fun SolitaireSetupScene(
                 }
 
                 // Clean centered title + status badge + description directly on tabletop
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -775,6 +787,7 @@ private fun SetupModeChip(
     accent: Color = Color.White,
     onClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .clip(CircleShape)
@@ -787,7 +800,10 @@ private fun SetupModeChip(
                 color = if (selected) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f),
                 shape = CircleShape
             )
-            .clickable(onClick = onClick)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(horizontal = 12.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {

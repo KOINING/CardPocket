@@ -1830,7 +1830,7 @@ internal fun SolitaireDeckStackBrowser(
                         )
                         Box(
                             modifier = Modifier
-                                .width(cardW + 30.dp)
+                                .width(cardW + 24.dp)
                                 .height(stackH)
                         ) {
                             colCards.forEachIndexed { idx, card ->
@@ -1846,7 +1846,7 @@ internal fun SolitaireDeckStackBrowser(
                                         }
                                         .clickable { onCardClick(card) },
                                     verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     SolitairePlayingCardFace(
                                         card = card.copy(faceUp = true),

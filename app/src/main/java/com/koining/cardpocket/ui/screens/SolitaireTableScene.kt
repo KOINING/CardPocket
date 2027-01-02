@@ -302,11 +302,11 @@ internal fun SolitaireTableScene(
             if (reduceMotion) {
                 scoreRollProgress.snapTo(1f)
             } else {
-                val dur = if (fastMode) 160 else 360
+                val dur = if (fastMode) 240 else 420
                 if (targetDisplayScore > rollFromScore) {
                     launch {
-                        scorePulseScale.snapTo(1.16f)
-                        scorePulseScale.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 360f))
+                        scorePulseScale.snapTo(1.24f)
+                        scorePulseScale.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 340f))
                     }
                 }
                 scoreRollProgress.snapTo(0f)
@@ -937,6 +937,7 @@ internal fun SolitaireTableScene(
             handsLeft = run.handsLeft,
             canSubmit = canSubmit,
             previewTotalScore = preview.totalScore,
+            willClearStage = canSubmit && !isEvalRunning && (run.currentScore + preview.totalScore >= run.targetScore),
             hasActiveChallenges = run.activeChallenges.isNotEmpty(),
             onOpenMenu = onOpenMenu,
             onOpenRules = onOpenRules,
@@ -1140,6 +1141,7 @@ private fun SolitaireTableTopScoreBar(
     onOpenStageInfo: () -> Unit
 ) {
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1159,7 +1161,10 @@ private fun SolitaireTableTopScoreBar(
                         )
                     )
                 }
-                .clickable(onClick = onOpenScoreDetail)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenScoreDetail()
+                }
                 .padding(vertical = 1.dp, horizontal = 2.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
@@ -2481,6 +2486,7 @@ internal fun SolitaireTableBottomBar(
     handsLeft: Int,
     canSubmit: Boolean,
     previewTotalScore: Double,
+    willClearStage: Boolean = false,
     hasActiveChallenges: Boolean = false,
     onOpenMenu: () -> Unit,
     onOpenRules: () -> Unit,
@@ -2511,15 +2517,37 @@ internal fun SolitaireTableBottomBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val menuInteraction = remember { MutableInteractionSource() }
+            val menuPressed by menuInteraction.collectIsPressedAsState()
+            val menuScale by animateFloatAsState(
+                targetValue = if (menuPressed) 0.92f else 1f,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                label = "table_menu_press"
+            )
+            val rulesInteraction = remember { MutableInteractionSource() }
+            val rulesPressed by rulesInteraction.collectIsPressedAsState()
+            val rulesScale by animateFloatAsState(
+                targetValue = if (rulesPressed) 0.92f else 1f,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                label = "table_rules_press"
+            )
             Box(
                 modifier = Modifier
                     .size(38.dp)
+                    .graphicsLayer {
+                        scaleX = menuScale
+                        scaleY = menuScale
+                    }
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.10f))
                     .border(1.1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
-                    .clickable(onClick = onOpenMenu),
+                    .clickable(
+                        interactionSource = menuInteraction,
+                        indication = null,
+                        onClick = onOpenMenu
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -2527,7 +2555,15 @@ internal fun SolitaireTableBottomBar(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clickable(onClick = onOpenRules),
+                    .graphicsLayer {
+                        scaleX = rulesScale
+                        scaleY = rulesScale
+                    }
+                    .clickable(
+                        interactionSource = rulesInteraction,
+                        indication = null,
+                        onClick = onOpenRules
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -2558,23 +2594,40 @@ internal fun SolitaireTableBottomBar(
             }
 
             val isLastHand = handsLeft <= 1
+            val submitInteraction = remember { MutableInteractionSource() }
+            val submitPressed by submitInteraction.collectIsPressedAsState()
+            val submitScale by animateFloatAsState(
+                targetValue = if (submitPressed) 0.94f else 1f,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                label = "table_submit_press"
+            )
             val submitBorder = when {
+                willClearStage -> Color(0xFFFDE047)
                 isLastHand -> Color(0xFFF87171)
                 canSubmit -> SolitaireGlowYellow
                 else -> Color.White.copy(alpha = 0.34f)
             }
             val submitBg = when {
+                willClearStage -> Color(0xFF059669).copy(alpha = 0.98f)
                 canSubmit -> Color(0xFF10B981).copy(alpha = 0.90f)
                 else -> Color.White.copy(alpha = 0.14f)
             }
             Row(
                 modifier = Modifier
                     .height(42.dp)
-                    .shadow(if (canSubmit) 5.dp else 0.dp, CircleShape)
+                    .graphicsLayer {
+                        scaleX = submitScale
+                        scaleY = submitScale
+                    }
+                    .shadow(if (willClearStage) 9.dp else if (canSubmit) 5.dp else 0.dp, CircleShape)
                     .clip(CircleShape)
                     .background(submitBg)
-                    .border(1.3.dp, submitBorder, CircleShape)
-                    .clickable(onClick = onSubmit)
+                    .border(if (willClearStage) 1.8.dp else 1.3.dp, submitBorder, CircleShape)
+                    .clickable(
+                        interactionSource = submitInteraction,
+                        indication = null,
+                        onClick = onSubmit
+                    )
                     .padding(horizontal = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -2583,7 +2636,7 @@ internal fun SolitaireTableBottomBar(
                     text = if (canSubmit) "+${SolitaireRoguelikeEngine.formatScore(previewTotalScore)}" else "重发",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White,
+                    color = if (willClearStage) Color(0xFFFEF9C3) else Color.White,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -2591,13 +2644,13 @@ internal fun SolitaireTableBottomBar(
                     text = "·$handsLeft",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isLastHand) Color(0xFFFECACA) else Color.White.copy(alpha = 0.85f),
+                    color = if (isLastHand && !willClearStage) Color(0xFFFECACA) else Color.White.copy(alpha = 0.85f),
                     maxLines = 1
                 )
                 Icon(
                     imageVector = if (canSubmit) Icons.Filled.PlayArrow else Icons.Filled.Refresh,
-                    contentDescription = if (canSubmit) "结算本轮" else "弃牌重整",
-                    tint = Color.White,
+                    contentDescription = if (canSubmit) "结算本轮" else "重发牌面",
+                    tint = if (willClearStage) Color(0xFFFDE047) else Color.White,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -2941,6 +2994,7 @@ internal fun SolitaireTableTableauArea(
         var prevSolitaireCount by remember(run.stage) { mutableStateOf(preview.solitaireCount) }
         var prevPerfectBoard by remember(run.stage) { mutableStateOf(preview.isPerfectBoard) }
         var bonusMilestoneToast by remember(run.stage) { mutableStateOf<Triple<String, Color, Color>?>(null) }
+        var bonusToastTick by remember(run.stage) { mutableStateOf(0) }
         val bonusToastProgress = remember(run.stage) { Animatable(1f) }
         LaunchedEffect(preview.solitaireCount, preview.isPerfectBoard, isPlaybackActive) {
             val curSol = preview.solitaireCount
@@ -2967,15 +3021,19 @@ internal fun SolitaireTableTableauArea(
                         Color(0xFFFDE047)
                     )
                 }
-                bonusToastProgress.snapTo(0f)
-                val dur = when {
-                    reduceMotion -> 900
-                    fastMode -> 1050
-                    else -> 1450
-                }
-                bonusToastProgress.animateTo(1f, tween(durationMillis = dur))
-                bonusMilestoneToast = null
+                bonusToastTick++
             }
+        }
+        LaunchedEffect(bonusToastTick, run.stage) {
+            if (bonusToastTick == 0) return@LaunchedEffect
+            bonusToastProgress.snapTo(0f)
+            val dur = when {
+                reduceMotion -> 900
+                fastMode -> 1050
+                else -> 1450
+            }
+            bonusToastProgress.animateTo(1f, tween(durationMillis = dur))
+            bonusMilestoneToast = null
         }
         val tierScale = SolitaireRoguelikeEngine.heightTierScale(run)
         val heightTiers = SolitaireRoguelikeEngine.HEIGHT_BONUS_TIERS.map { tier ->
@@ -2986,8 +3044,9 @@ internal fun SolitaireTableTableauArea(
             )
         }
         var prevMaxChainLen by remember(run.stage) { mutableStateOf(preview.maxChainLength) }
-        var burstTierInfo by remember { mutableStateOf<Triple<Int, String, Float>?>(null) }
-        val tierBurstProgress = remember { Animatable(1f) }
+        var burstTierInfo by remember(run.stage) { mutableStateOf<Triple<Int, String, Float>?>(null) }
+        var tierBurstTick by remember(run.stage) { mutableStateOf(0) }
+        val tierBurstProgress = remember(run.stage) { Animatable(1f) }
         LaunchedEffect(preview.maxChainLength, reduceMotion) {
             val cur = preview.maxChainLength
             val crossed = heightTiers.lastOrNull { (_, minLen, _) ->
@@ -3009,10 +3068,14 @@ internal fun SolitaireTableTableauArea(
                 } ?: 2
                 val colFrac = ((longestCol + 0.5f) / 6f).coerceIn(0.12f, 0.88f)
                 burstTierInfo = Triple(crossed.second, crossed.third, colFrac)
-                tierBurstProgress.snapTo(0f)
-                tierBurstProgress.animateTo(1f, tween(durationMillis = if (fastMode) 560 else 860))
-                burstTierInfo = null
+                tierBurstTick++
             }
+        }
+        LaunchedEffect(tierBurstTick, run.stage) {
+            if (tierBurstTick == 0) return@LaunchedEffect
+            tierBurstProgress.snapTo(0f)
+            tierBurstProgress.animateTo(1f, tween(durationMillis = if (fastMode) 560 else 860))
+            burstTierInfo = null
         }
         BoxWithConstraints(
             modifier = modifier
@@ -3026,7 +3089,7 @@ internal fun SolitaireTableTableauArea(
             val tierIdealStep = if (compactStacks) 17.dp else 24.dp
             val containerH = maxHeight.coerceAtLeast(1.dp)
             val resolvedHeightTiers = heightTiers.map { (_, minLen, bonus) ->
-                val targetYDp = (tierColTopPad + tierIdealStep * (minLen - 1) + tierCardH)
+                val targetYDp = (tierColTopPad + tierIdealStep * minLen + tierCardH)
                     .coerceIn(tierCardH, (containerH - 8.dp).coerceAtLeast(tierCardH))
                 val frac = (targetYDp / containerH).coerceIn(0.05f, 0.98f)
                 Triple(frac, minLen, bonus)
@@ -3449,7 +3512,7 @@ internal fun SolitaireTableTableauArea(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                            .padding(vertical = 2.dp),
                         contentAlignment = Alignment.BottomCenter
                     ) {
                         if (colChainLen >= 2 && stageDealProgress >= 0.99f) {
@@ -3460,13 +3523,17 @@ internal fun SolitaireTableTableauArea(
                             } else null
                             val chainLabelText = if (bonusLabel != null) "${colChainLen}连 $bonusLabel" else "${colChainLen}连"
                             val labelFontSize = when {
-                                chainLabelText.length >= 9 -> 9.5.sp
+                                chainLabelText.length >= 10 -> 8.5.sp
+                                chainLabelText.length >= 8 -> 9.2.sp
                                 chainLabelText.length >= 7 -> 10.2.sp
                                 else -> 11.5.sp
                             }
+                            val labelLetterSpacing = if (chainLabelText.length >= 9) (-0.3).sp else 0.sp
                             val chainStrokePx = with(density) { 2.4.dp.toPx() }
                             Box(
-                                modifier = Modifier.padding(bottom = 2.dp),
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .padding(bottom = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -3475,6 +3542,7 @@ internal fun SolitaireTableTableauArea(
                                     softWrap = false,
                                     style = TextStyle(
                                         fontSize = labelFontSize,
+                                        letterSpacing = labelLetterSpacing,
                                         fontWeight = FontWeight.Black,
                                         color = Color(0xFF1C1406),
                                         drawStyle = Stroke(width = chainStrokePx, join = StrokeJoin.Round),
@@ -3492,6 +3560,7 @@ internal fun SolitaireTableTableauArea(
                                     softWrap = false,
                                     style = TextStyle(
                                         fontSize = labelFontSize,
+                                        letterSpacing = labelLetterSpacing,
                                         fontWeight = FontWeight.Black,
                                         color = SolitaireGlowYellow,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -3621,7 +3690,7 @@ internal fun SolitaireTableDeadlockToast(
     modifier: Modifier = Modifier
 ) {
         // --- Floating Deadlock Toast Overlay (zero layout shift on tableau) ---
-        val statusPillText = if (!hasValidMove && !canSubmit) "当前已无合法移动，可使用道具或弃牌重整" else null
+        val statusPillText = if (!hasValidMove && !canSubmit) "无合法移动，可使用道具或点击「重发」" else null
         var lastStatusPillText by remember { mutableStateOf("") }
         if (statusPillText != null) {
             lastStatusPillText = statusPillText
